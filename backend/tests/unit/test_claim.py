@@ -125,3 +125,13 @@ def test_exclusion_hints():
     codes = ["7 Personen im Gleis", "43 Bauarbeiten", "TECHNICAL_PROBLEM", "Notarzteinsatz am Gleis"]
     assert claim.exclusion_hints(codes) == ["Personen im Gleis", "Notarzteinsatz am Gleis"]
     assert claim.exclusion_hints(["21 Warten auf Anschlussreisende", "9 Streik"]) == []
+
+
+def test_different_trains_same_day_all_count():
+    """Umstieg und Rückfahrt am selben Tag sind verschiedene Züge: alle zählen."""
+    cases = [
+        case(1, 25, train="19212"),  # Reutlingen -> Wendlingen
+        case(2, 30, train="4205"),  # Wendlingen -> Ulm, Anschluss
+        case(3, 40, train="19237"),  # abends zurück
+    ]
+    assert [x["id"] for x in evaluate("2026-12", cases, P63).cases] == [1, 2, 3]

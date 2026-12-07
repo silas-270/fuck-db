@@ -2,7 +2,8 @@
 
 import * as React from "react";
 import useSWR from "swr";
-import { Check, MapPin } from "lucide-react";
+import { Popover as PopoverPrimitive } from "radix-ui";
+import { Check } from "lucide-react";
 
 import type { Station } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -18,7 +19,7 @@ function useDebounced<T>(value: T, ms: number): T {
   return v;
 }
 
-/** Bahnhofssuche mit Trefferliste; `value` ist der gewählte Bahnhof (oder null) */
+/** Bahnhofssuche. Die Trefferliste liegt in einem Portal und wird so nicht vom Dialog abgeschnitten. */
 export function StationPicker({
   id,
   label,
@@ -35,20 +36,19 @@ export function StationPicker({
   autoFocus?: boolean;
 }) {
   const [q, setQ] = React.useState(value?.name ?? "");
-  const [open, setOpen] = React.useState(false);
+  const [focused, setFocused] = React.useState(false);
   const [active, setActive] = React.useState(0);
-  const dq = useDebounced(q.trim(), 200);
+  const dq = useDebounced(q.trim(), 150);
   const searching = !value && dq.length >= 2;
-  const { data: hits, isLoading } = useSWR<Station[]>(
-    searching ? `/api/stations?q=${encodeURIComponent(dq)}` : null,
-    { keepPreviousData: true },
-  );
-  const list = (hits ?? []).slice(0, 8);
+  const { data: hits } = useSWR<Station[]>(searching ? `/api/stations?q=${encodeURIComponent(dq)}` : null, {
+    keepPreviousData: true,
+  });
+  const list = (hits ?? []).slice(0, 7);
+  const open = focused && searching && hits !== undefined;
 
   function pick(s: Station) {
     onChange(s);
     setQ(s.name);
-    setOpen(false);
   }
 
   function onKey(e: React.KeyboardEvent) {
@@ -56,68 +56,77 @@ export function StationPicker({
     if (e.key === "ArrowDown") setActive((a) => Math.min(a + 1, list.length - 1));
     else if (e.key === "ArrowUp") setActive((a) => Math.max(a - 1, 0));
     else if (e.key === "Enter") pick(list[active]);
-    else if (e.key === "Escape") setOpen(false);
+    else if (e.key === "Escape") setFocused(false);
     else return;
     e.preventDefault();
     e.stopPropagation();
   }
 
   return (
-    <div className="relative grid gap-2">
-      <Label htmlFor={id}>{label}</Label>
-      <div className="relative">
-        <MapPin className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          id={id}
-          value={q}
-          placeholder={placeholder}
-          autoComplete="off"
-          autoFocus={autoFocus}
-          className={cn("pl-9", value && "border-success/60 pr-9 font-medium")}
-          onChange={(e) => {
-            setQ(e.target.value);
-            setOpen(true);
-            setActive(0);
-            if (value) onChange(null);
-          }}
-          onFocus={() => setOpen(true)}
-          onBlur={() => setTimeout(() => setOpen(false), 120)}
-          onKeyDown={onKey}
-          role="combobox"
-          aria-expanded={open}
-          aria-controls={`${id}-list`}
-        />
-        {value && <Check className="absolute top-1/2 right-3 size-4 -translate-y-1/2 text-success" />}
-      </div>
-      {open && searching && (
-        <div
-          id={`${id}-list`}
-          role="listbox"
-          className="absolute top-full z-50 mt-1 w-full overflow-hidden rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
-        >
-          {list.length ? (
-            list.map((s, i) => (
-              <button
-                key={s.eva}
-                type="button"
-                role="option"
-                aria-selected={i === active}
-                onMouseDown={(e) => e.preventDefault()}
-                onMouseEnter={() => setActive(i)}
-                onClick={() => pick(s)}
-                className={cn(
-                  "flex w-full items-center rounded-sm px-2 py-1.5 text-left text-sm",
-                  i === active && "bg-accent text-accent-foreground",
-                )}
-              >
-                {s.name}
-              </button>
-            ))
-          ) : (
-            <p className="px-2 py-1.5 text-sm text-muted-foreground">{isLoading ? "Suche …" : "Keine Treffer."}</p>
-          )}
-        </div>
-      )}
+    <div className="grid gap-2">
+      <Label htmlFor={id} className="text-xs text-muted-foreground">
+        {label}
+      </Label>
+      <PopoverPrimitive.Root open={open}>
+        <PopoverPrimitive.Anchor asChild>
+          <div className="relative">
+            <Input
+              id={id}
+              value={value ? value.name : q} // gewählter Bahnhof gewinnt, z. B. nach dem Tauschen
+              placeholder={placeholder}
+              autoComplete="off"
+              autoFocus={autoFocus}
+              className={cn("h-10 bg-background", value && "pr-9 font-medium")}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setActive(0);
+                setFocused(true);
+                if (value) onChange(null);
+              }}
+              onFocus={() => setFocused(true)}
+              onBlur={() => setFocused(false)}
+              onKeyDown={onKey}
+              role="combobox"
+              aria-expanded={open}
+              aria-controls={`${id}-list`}
+            />
+            {value && <Check className="absolute top-1/2 right-3 size-4 -translate-y-1/2 text-primary" />}
+          </div>
+        </PopoverPrimitive.Anchor>
+        <PopoverPrimitive.Portal>
+          <PopoverPrimitive.Content
+            id={`${id}-list`}
+            role="listbox"
+            align="start"
+            sideOffset={4}
+            onOpenAutoFocus={(e) => e.preventDefault()}
+            onCloseAutoFocus={(e) => e.preventDefault()}
+            className="z-50 w-(--radix-popover-trigger-width) overflow-hidden rounded-md border bg-popover p-1 text-popover-foreground shadow-md data-[state=open]:animate-in data-[state=open]:fade-in-0"
+          >
+            {list.length ? (
+              list.map((s, i) => (
+                <button
+                  key={s.eva}
+                  type="button"
+                  role="option"
+                  aria-selected={i === active}
+                  onMouseDown={(e) => e.preventDefault()} // Fokus bleibt im Feld
+                  onMouseEnter={() => setActive(i)}
+                  onClick={() => pick(s)}
+                  className={cn(
+                    "flex w-full items-center rounded-sm px-2 py-1.5 text-left text-sm",
+                    i === active && "bg-accent text-accent-foreground",
+                  )}
+                >
+                  {s.name}
+                </button>
+              ))
+            ) : (
+              <p className="px-2 py-1.5 text-sm text-muted-foreground">Kein Bahnhof gefunden.</p>
+            )}
+          </PopoverPrimitive.Content>
+        </PopoverPrimitive.Portal>
+      </PopoverPrimitive.Root>
     </div>
   );
 }

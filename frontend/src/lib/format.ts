@@ -7,7 +7,6 @@ const dateFmt = new Intl.DateTimeFormat("de-DE", {
   weekday: "short",
   day: "2-digit",
   month: "2-digit",
-  year: "numeric",
   timeZone: TZ,
 });
 const dtFmt = new Intl.DateTimeFormat("de-DE", {
@@ -22,7 +21,7 @@ const monthFmt = new Intl.DateTimeFormat("de-DE", { month: "long", year: "numeri
 export const hm = (s?: string | null) => (s ? hmFmt.format(new Date(s)) : "–");
 export const dateTime = (s?: string | null) => (s ? dtFmt.format(new Date(s)) : "–");
 
-/** "2026-12-07" -> "Mo., 07.12.2026" */
+/** "2026-12-07" -> "Mo., 07.12." */
 export const serviceDate = (d: string) => dateFmt.format(new Date(`${d}T12:00:00Z`));
 
 /** "2026-12" -> "Dezember 2026" */

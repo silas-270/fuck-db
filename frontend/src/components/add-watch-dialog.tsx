@@ -3,11 +3,10 @@
 import * as React from "react";
 import useSWR from "swr";
 import { toast } from "sonner";
-import { ArrowLeft, ArrowLeftRight, ArrowRight, Info, Link2, Loader2, Plus } from "lucide-react";
+import { ArrowLeftRight, Loader2, Plus } from "lucide-react";
 
 import { api } from "@/lib/api";
-import type { Connections, Direction, Leg, Station } from "@/lib/types";
-import { Badge } from "@/components/ui/badge";
+import type { Connections, Direction, Station } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -18,9 +17,10 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Skeleton } from "@/components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { StationPicker } from "@/components/station-picker";
+import { LineBadge } from "@/components/bits";
+import { useStatus } from "@/components/app-shell";
 
 export function AddWatchDialog({ onAdded }: { onAdded: () => void }) {
   const [open, setOpen] = React.useState(false);
@@ -38,7 +38,7 @@ export function AddWatchDialog({ onAdded }: { onAdded: () => void }) {
           <Plus /> Strecke
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className="sm:max-w-md">
         <AddWatchForm
           key={key}
           onDone={() => {
@@ -56,14 +56,20 @@ function AddWatchForm({ onDone }: { onDone: () => void }) {
   const [to, setTo] = React.useState<Station | null>(null);
   const [direction, setDirection] = React.useState<Direction>("both");
   const [saving, setSaving] = React.useState(false);
+  const { data: status } = useStatus();
 
-  const ready = from && to;
+  const ready = from && to && from.eva !== to.eva;
+  // Immer beide Richtungen holen: Richtungswechsel braucht dann keine neue Anfrage
   const { data, error, isLoading } = useSWR<Connections>(
     ready ? `/api/connections?from_eva=${from.eva}&to_eva=${to.eva}&direction=both` : null,
     { revalidateOnFocus: false },
   );
-  const legs = (["fwd", "back"] as const).filter((k) => direction === "both" || direction === k);
-  const canSave = !!data && legs.every((k) => data[k]?.lines.length);
+  const wanted = (["fwd", "back"] as const).filter((k) => direction === "both" || direction === k);
+  const missing = data ? wanted.filter((k) => !data[k]?.lines.length) : [];
+  const lines = data
+    ? [...new Set(wanted.flatMap((k) => data[k]?.lines.map((g) => g.line_name) ?? []))]
+    : [];
+  const canSave = !!data && missing.length === 0;
 
   async function save() {
     if (!from || !to) return;
@@ -73,7 +79,7 @@ function AddWatchForm({ onDone }: { onDone: () => void }) {
         method: "POST",
         body: JSON.stringify({ from_eva: from.eva, to_eva: to.eva, direction }),
       });
-      toast.success("Strecke gespeichert", { description: `${from.name} → ${to.name}` });
+      toast.success("Strecke wird jetzt überwacht");
       onDone();
     } catch (e) {
       toast.error("Nicht gespeichert", { description: (e as Error).message });
@@ -82,115 +88,74 @@ function AddWatchForm({ onDone }: { onDone: () => void }) {
     }
   }
 
+  function swap() {
+    setFrom(to);
+    setTo(from);
+  }
+
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Strecke hinzufügen</DialogTitle>
-        <DialogDescription>Einstieg und Ausstieg wählen. Überwacht werden alle Nahverkehrszüge dazwischen.</DialogDescription>
+        <DialogTitle>Neue Strecke</DialogTitle>
+        <DialogDescription>Wo steigst du ein, wo aus?</DialogDescription>
       </DialogHeader>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <StationPicker id="from" label="Von" placeholder="z. B. Heilbronn Hbf" value={from} onChange={setFrom} autoFocus />
-        <StationPicker id="to" label="Nach" placeholder="z. B. Stuttgart Hbf" value={to} onChange={setTo} />
+      <div className="grid gap-3">
+        <StationPicker id="from" label="Von" placeholder="Bahnhof suchen" value={from} onChange={setFrom} autoFocus />
+        <div className="-my-1 flex justify-center">
+          <Button variant="ghost" size="icon-sm" onClick={swap} disabled={!from && !to} title="Tauschen">
+            <ArrowLeftRight className="rotate-90 text-muted-foreground" />
+          </Button>
+        </div>
+        <StationPicker id="to" label="Nach" placeholder="Bahnhof suchen" value={to} onChange={setTo} />
       </div>
 
-      {ready && (
-        <div className="grid gap-4">
-          <ToggleGroup
-            type="single"
-            value={direction}
-            onValueChange={(v) => v && setDirection(v as Direction)}
-            aria-label="Richtung"
-          >
-            <ToggleGroupItem value="both">
-              <ArrowLeftRight /> Hin und zurück
-            </ToggleGroupItem>
-            <ToggleGroupItem value="fwd">
-              <ArrowRight /> Hinfahrt
-            </ToggleGroupItem>
-            <ToggleGroupItem value="back">
-              <ArrowLeft /> Rückfahrt
-            </ToggleGroupItem>
-          </ToggleGroup>
+      <ToggleGroup type="single" value={direction} onValueChange={(v) => v && setDirection(v as Direction)}>
+        <ToggleGroupItem value="both">Hin und zurück</ToggleGroupItem>
+        <ToggleGroupItem value="fwd">Nur hin</ToggleGroupItem>
+        <ToggleGroupItem value="back">Nur zurück</ToggleGroupItem>
+      </ToggleGroup>
 
+      {ready && (
+        <div className="rounded-lg bg-muted/60 p-3 text-sm">
           {error ? (
-            <p className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-              {error.message}
-            </p>
+            <p className="text-sev-3">{error.message}</p>
           ) : isLoading || !data ? (
-            <div className="grid gap-3">
-              <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Loader2 className="size-4 animate-spin" /> Suche direkte Verbindungen …
-              </p>
-              <Skeleton className="h-24" />
-            </div>
+            <p className="flex items-center gap-2 text-muted-foreground">
+              <Loader2 className="size-4 animate-spin" /> Suche direkte Züge …
+            </p>
           ) : (
-            <div className="grid gap-3">
-              {legs.map((k) => data[k] && <LegView key={k} leg={data[k]} />)}
-              <p className="flex items-start gap-2 text-xs text-muted-foreground">
-                <Info className="mt-px size-3.5 shrink-0" />
-                Die Liste ist nur eine Stichprobe. Überwacht werden alle Nahverkehrszüge zwischen beiden Bahnhöfen, auch
-                Linien, die hier gerade nicht auftauchen.
-              </p>
+            <div className="grid gap-2">
+              {lines.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="mr-1 text-muted-foreground">Direkt mit</span>
+                  {lines.map((l) => (
+                    <LineBadge key={l} name={l} />
+                  ))}
+                </div>
+              )}
+              {missing.map((k) => (
+                <p key={k} className="text-sev-3">
+                  {k === "fwd" ? `${from.name} → ${to.name}` : `${to.name} → ${from.name}`}: kein direkter
+                  Nahverkehrszug.
+                </p>
+              ))}
+              {missing.length > 0 && status?.demo && (
+                <p className="text-xs text-muted-foreground">
+                  Demo-Modus: Es fahren nur simulierte Züge (z. B. Adorf – Grünau).
+                </p>
+              )}
             </div>
           )}
         </div>
       )}
 
       <DialogFooter>
-        <Button onClick={save} disabled={!canSave || saving}>
+        <Button onClick={save} disabled={!canSave || saving} className="w-full sm:w-auto">
           {saving && <Loader2 className="animate-spin" />}
-          Strecke speichern
+          Überwachen
         </Button>
       </DialogFooter>
     </>
-  );
-}
-
-function LegView({ leg }: { leg: Leg }) {
-  return (
-    <div className="rounded-lg border p-4">
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <p className="font-medium">
-          {leg.from_name} <span className="text-muted-foreground">→</span> {leg.to_name}
-        </p>
-        <span className="text-xs text-muted-foreground">Stichprobe {leg.sample}, 12–20 Uhr</span>
-      </div>
-      {leg.lines.length ? (
-        <ul className="grid gap-3">
-          {leg.lines.map((g) => (
-            <li key={g.line_name} className="grid gap-1 text-sm">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="secondary" className="font-semibold">
-                  {g.line_name}
-                </Badge>
-                <span className="text-muted-foreground">Richtung {g.towards.join(" / ")}</span>
-              </div>
-              <p className="text-xs text-muted-foreground tabular-nums">
-                {g.trains} {g.trains === 1 ? "Fahrt" : "Fahrten"} · {g.times.join(", ")}
-                {g.trains > g.times.length && " …"}
-              </p>
-              {g.coupled.map((n) => (
-                <p key={n} className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <Link2 className="size-3" /> {n}
-                </p>
-              ))}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="text-sm text-destructive">Keine Nahverkehrszüge gefunden.</p>
-      )}
-      {leg.stops.length > 0 && (
-        <p className="mt-3 border-t pt-3 text-xs leading-relaxed text-muted-foreground">
-          {leg.stops.length} Halte: {leg.stops.map((s) => s.name).join(" → ")}
-        </p>
-      )}
-      {leg.excluded.length > 0 && (
-        <p className="mt-2 text-xs text-muted-foreground">
-          Nicht berücksichtigt (Fernverkehr, nicht im Deutschlandticket): {leg.excluded.join(", ")}
-        </p>
-      )}
-    </div>
   );
 }

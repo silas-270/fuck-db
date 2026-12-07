@@ -3,21 +3,20 @@
 import * as React from "react";
 import useSWR from "swr";
 import { toast } from "sonner";
-import { AlertTriangle, Check, CircleCheckBig, X } from "lucide-react";
+import { AlertTriangle, Check, PartyPopper, X } from "lucide-react";
 
 import { api } from "@/lib/api";
-import { dateTime, minutesSince, serviceDate } from "@/lib/format";
-import type { DelayCase, Status } from "@/lib/types";
-import { Badge } from "@/components/ui/badge";
+import { dateTime, hm, serviceDate } from "@/lib/format";
+import type { DelayCase } from "@/lib/types";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { EmptyState, PageHeader, useStatus } from "@/components/app-shell";
-import { CoupledNote, DelayFigure, StopsTable, TimePair } from "@/components/case-parts";
+import { EmptyState, PageHeader, health, useStatus } from "@/components/app-shell";
+import { DelayTile, LineBadge, Route } from "@/components/bits";
 
 export default function ReviewPage() {
-  const { data: cases, error, isLoading, mutate } = useSWR<DelayCase[]>("/api/review", { refreshInterval: 30_000 });
+  const { data: cases, error, mutate } = useSWR<DelayCase[]>("/api/review", { refreshInterval: 30_000 });
   const { data: status, mutate: mutateStatus } = useStatus();
+  const h = status && health(status);
 
   async function decide(c: DelayCase, action: "accept" | "reject") {
     const rest = (cases ?? []).filter((x) => x.id !== c.id);
@@ -30,126 +29,90 @@ export default function ReviewPage() {
         { optimisticData: rest, rollbackOnError: true, revalidate: false },
       );
       mutateStatus();
-      toast.success(action === "accept" ? "In den Monatsspeicher gelegt" : "Verworfen", {
-        description: `${c.line} ${c.train_number} · ${serviceDate(c.service_date)}`,
-      });
+      toast.success(action === "accept" ? "Für den Antrag vorgemerkt" : "Verworfen");
     } catch (e) {
       toast.error("Hat nicht geklappt", { description: (e as Error).message });
     }
   }
 
+  const n = cases?.length ?? 0;
   return (
     <>
       <PageHeader
-        title="Erkannte Verspätungen"
-        description="Bestätigen legt die Fahrt in den Monatsspeicher, Verwerfen löscht sie endgültig."
+        title="Prüfen"
+        description={
+          n > 0 ? `${n} ${n === 1 ? "Verspätung wartet" : "Verspätungen warten"} auf dich. Warst du im Zug?` : undefined
+        }
       />
-      {status && <StatusBar status={status} />}
+
+      {h && !h.ok && (
+        <div className="mb-6 flex items-start gap-3 rounded-lg border border-sev-2/30 bg-sev-2/10 p-4 text-sm">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-sev-2" />
+          <div>
+            <p className="font-medium">{h.problem}</p>
+            <p className="text-muted-foreground">
+              Neue Verspätungen werden erst wieder erkannt, wenn das behoben ist
+              {h.since && ` (zuletzt ok: ${dateTime(h.since)})`}.
+            </p>
+          </div>
+        </div>
+      )}
+
       {error ? (
         <EmptyState icon={<AlertTriangle />} title="Konnte nicht laden">
           {error.message}
         </EmptyState>
-      ) : isLoading || !cases ? (
-        <div className="grid gap-4">
+      ) : !cases ? (
+        <div className="grid gap-3">
           {[0, 1].map((i) => (
-            <Skeleton key={i} className="h-44 rounded-xl" />
+            <Skeleton key={i} className="h-[88px] rounded-xl" />
           ))}
         </div>
-      ) : cases.length === 0 ? (
-        <EmptyState icon={<CircleCheckBig />} title="Alles geprüft">
-          Keine offenen Verspätungen.
+      ) : n === 0 ? (
+        <EmptyState icon={<PartyPopper />} title="Alles geprüft">
+          Neue Verspätungen auf deinen Strecken tauchen hier automatisch auf.
         </EmptyState>
       ) : (
-        <div className="grid gap-4">
+        <ul className="grid gap-3">
           {cases.map((c) => (
-            <CaseCard key={c.id} c={c} onDecide={(a) => decide(c, a)} />
+            <CaseRow key={c.id} c={c} onDecide={(a) => decide(c, a)} />
           ))}
-        </div>
+        </ul>
       )}
     </>
   );
 }
 
-function StatusBar({ status }: { status: Status }) {
-  const tick = status.heartbeat.tick?.last_ok_at;
-  const src = status.heartbeat.source;
-  const srcError = src?.last_error_at && (!src.last_ok_at || src.last_error_at > src.last_ok_at);
-  const age = minutesSince(tick, status.now);
-  const stale = age === null || age > 5;
+function CaseRow({ c, onDecide }: { c: DelayCase; onDecide: (a: "accept" | "reject") => void }) {
   return (
-    <div className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
-      <span className="flex items-center gap-2">
-        <span className={`size-2 rounded-full ${stale ? "bg-warning" : "bg-success"}`} />
-        {stale ? "Takt hängt" : "Läuft"} · letzter Takt {dateTime(tick)}
-      </span>
-      <span>{status.watches} Strecken</span>
-      <span>{status.open_runs} Fahrten unterwegs</span>
-      <span>Stand {dateTime(status.now)}</span>
-      {srcError && (
-        <Badge variant="destructive" className="max-w-full truncate" title={src.last_error ?? ""}>
-          Datenquelle: {src.last_error}
-        </Badge>
-      )}
-    </div>
-  );
-}
-
-function CaseCard({ c, onDecide }: { c: DelayCase; onDecide: (a: "accept" | "reject") => void }) {
-  return (
-    <Card className="gap-0 py-0 transition-shadow hover:shadow-sm">
-      <div className="flex flex-col gap-5 p-5 sm:flex-row sm:items-start">
-        <div className="min-w-0 flex-1 space-y-4">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="secondary" className="font-semibold">
-                {c.line}
-              </Badge>
-              <span className="text-sm text-muted-foreground">Zug {c.train_number}</span>
-              <span className="text-sm text-muted-foreground">· {serviceDate(c.service_date)}</span>
-            </div>
-            <h2 className="text-lg font-medium">
-              {c.from_name} <span className="text-muted-foreground">→</span> {c.to_name}
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Zuglauf {c.origin} → {c.destination}
-            </p>
-          </div>
-
-          <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 text-sm">
-            <dt className="text-muted-foreground">Abfahrt</dt>
-            <dd>
-              <TimePair planned={c.planned_dep} actual={c.actual_dep} />
-            </dd>
-            <dt className="text-muted-foreground">Ankunft</dt>
-            <dd>
-              <TimePair planned={c.planned_arr} actual={c.actual_arr} delay={c.arr_delay_min} />
-            </dd>
-            {c.cause_codes.length > 0 && (
-              <>
-                <dt className="text-muted-foreground">Grund</dt>
-                <dd>{c.cause_codes.join(", ")}</dd>
-              </>
-            )}
-          </dl>
-          <CoupledNote c={c} />
-          <StopsTable c={c} />
-        </div>
-
-        <div className="flex items-center justify-between gap-4 sm:flex-col sm:items-end sm:justify-start">
-          <div className="sm:text-right">
-            <DelayFigure minutes={c.max_delay_min} className="sm:justify-end" />
-            {c.max_delay_station && <p className="text-xs text-muted-foreground">max. in {c.max_delay_station}</p>}
-          </div>
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={() => onDecide("reject")} aria-label="Verwerfen">
-              <X /> Verwerfen
-            </Button>
-            <Button onClick={() => onDecide("accept")} aria-label="Bestätigen">
-              <Check /> Bestätigen
-            </Button>
-          </div>
-        </div>
+    <li className="flex items-center gap-4 rounded-xl border bg-background p-4 shadow-xs">
+      <DelayTile minutes={c.max_delay_min} />
+      <div className="min-w-0 flex-1 space-y-1">
+        <p className="truncate font-medium">
+          <Route from={c.from_name} to={c.to_name} />
+        </p>
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+          <span>
+            {serviceDate(c.service_date)}, {hm(c.planned_dep)}
+          </span>
+          <LineBadge name={c.line} />
+        </p>
       </div>
-    </Card>
+      <div className="flex shrink-0 gap-2">
+        <Button
+          variant="outline"
+          size="icon"
+          className="rounded-full"
+          onClick={() => onDecide("reject")}
+          title="Verwerfen"
+          aria-label="Verwerfen"
+        >
+          <X />
+        </Button>
+        <Button size="icon" className="rounded-full" onClick={() => onDecide("accept")} title="Bestätigen" aria-label="Bestätigen">
+          <Check />
+        </Button>
+      </div>
+    </li>
   );
 }

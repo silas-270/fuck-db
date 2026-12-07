@@ -1,3 +1,4 @@
+# Backend (Python)
 __pycache__/
 *.pyc
 .venv/
@@ -5,7 +6,15 @@ __pycache__/
 .ruff_cache/
 .coverage
 htmlcov/
-data/
+/backend/data/
 *.db
 *.db-*
 .env
+
+# Frontend (Next.js)
+node_modules/
+.next/
+/frontend/out/
+next-env.d.ts
+*.tsbuildinfo
+.env*.local

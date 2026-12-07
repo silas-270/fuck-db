@@ -1,0 +1,384 @@
+"use client";
+
+import * as React from "react";
+import useSWR, { useSWRConfig } from "swr";
+import { toast } from "sonner";
+import { FileText, Loader2, Mail, Receipt, Upload } from "lucide-react";
+
+import { api, receiptObjectUrl, uploadReceipt } from "@/lib/api";
+import { dayMonth, duration, euro, monthLabel } from "@/lib/format";
+import type { Claim, ClaimDraft } from "@/lib/types";
+import { useMonth } from "@/lib/use-month";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Flip } from "@/components/board";
+
+/** Was gerade Sache ist, in einem Satz */
+function headline(c: Claim): string {
+  const send = dayMonth(c.sendable_from);
+  switch (c.phase) {
+    case "sammeln":
+      if (!c.due && c.min_for_due !== null)
+        return `Noch ${duration(c.min_for_due - c.total_min)} Verspätung, dann zahlt die Bahn`;
+      return `Noch ${duration(Math.max(0, c.min_for_cap - c.total_min))} bis zur Obergrenze · Antrag geht am ${send} raus`;
+    case "obergrenze":
+      return `Obergrenze erreicht · der Antrag steht und geht am ${send} raus`;
+    case "beleg_fehlt":
+      return "Der Antrag steht, es fehlt nur noch die Rechnung";
+    case "bereit":
+      return "Antrag fertig zum Senden";
+    case "verfallen":
+      return "Unter 4 €: für diesen Monat zahlt die Bahn nichts";
+    case "verjaehrt":
+      return "Verjährt: ein Jahr nach Monatsende ist Schluss";
+    case "gesendet":
+      return "Beantragt";
+  }
+}
+
+/** Entschädigung des Monats: Betrag groß, darunter die Leiste in 1,50-€-Feldern mit Auszahlungsgrenze */
+export function ClaimMeter() {
+  const { month } = useMonth();
+  const { data: c, error } = useSWR<Claim>(`/api/claim?month=${month}`, {
+    keepPreviousData: true,
+    refreshInterval: 60_000,
+  });
+  if (error && !c) return null; // die Monatstafel darunter zeigt die Störung schon
+  if (!c) return <MeterSkeleton />;
+  const stale = c.month !== month;
+
+  return (
+    <section
+      className={cn(
+        "space-y-5 rounded-xl bg-tafel px-5 py-5 text-tafel-foreground transition-opacity sm:px-6",
+        stale && "opacity-50",
+      )}
+      aria-label={`Entschädigung ${monthLabel(c.month)}`}
+    >
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <div>
+          <p className="text-sm text-tafel-foreground/70">
+            Entschädigung {monthLabel(c.month)}
+          </p>
+          <p className="flex items-baseline gap-2">
+            <Flip
+              value={euro(c.payable_cents)}
+              className="text-5xl font-bold tracking-tight text-gelb"
+            />
+            <span className="text-lg text-tafel-foreground/60">
+              von {euro(c.cap_cents)}
+            </span>
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <ReceiptDialog claim={c} />
+          {c.prepared && <DraftDialog month={c.month} />}
+        </div>
+      </div>
+
+      <Bar c={c} />
+
+      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 text-sm">
+        <p className="font-medium">{headline(c)}</p>
+        <p className="text-tafel-foreground/70">
+          {c.cases} {c.cases === 1 ? "Fahrt" : "Fahrten"} ·{" "}
+          {duration(c.total_min)} · je volle Stunde {euro(c.rate_cents)}
+        </p>
+      </div>
+    </section>
+  );
+}
+
+function Bar({ c }: { c: Claim }) {
+  // Geld-Achse 0 … Obergrenze, ein Feld je 1,50 €; das letzte Feld ist kürzer, wenn die Grenze krumm ist
+  const n = Math.ceil(c.cap_cents / c.rate_cents);
+  const fields = Array.from({ length: n }, (_, i) =>
+    Math.min(c.rate_cents, c.cap_cents - i * c.rate_cents),
+  );
+  // Weg zum nächsten Feld, nur solange der Monat läuft
+  const partial =
+    c.phase === "sammeln" ? (c.total_min % c.unit_min) / c.unit_min : 0;
+  const mark = (c.bagatelle_cents / c.cap_cents) * 100;
+
+  return (
+    <div className="space-y-1.5">
+      <div className="relative">
+        <div
+          className="flex gap-1"
+          role="img"
+          aria-label={`${euro(c.payable_cents)} von ${euro(c.cap_cents)}`}
+        >
+          {fields.map((v, i) => {
+            const fill = i < c.units ? 1 : i === c.units ? partial : 0;
+            return (
+              <div
+                key={i}
+                className="relative h-7 overflow-hidden rounded-[5px] bg-tafel-foreground/10"
+                style={{ flexGrow: v, flexBasis: 0 }}
+              >
+                <div
+                  className={cn(
+                    "absolute inset-y-0 left-0 transition-[width] duration-700 ease-out",
+                    i < c.units
+                      ? c.due
+                        ? "bg-gelb"
+                        : "bg-gelb/45"
+                      : "bg-gelb/25",
+                  )}
+                  style={{ width: `${fill * 100}%` }}
+                />
+              </div>
+            );
+          })}
+        </div>
+        {c.min_for_due !== null && (
+          <div
+            className="pointer-events-none absolute -inset-y-1.5 w-0.5 rounded-full bg-tafel-foreground"
+            style={{ left: `${mark}%` }}
+          />
+        )}
+      </div>
+      <div className="relative h-4 text-xs text-tafel-foreground/70">
+        {c.min_for_due !== null && (
+          <span
+            className="absolute -translate-x-1/2 whitespace-nowrap"
+            style={{ left: `${mark}%` }}
+          >
+            über {euro(c.bagatelle_cents)} wird ausgezahlt
+          </span>
+        )}
+        <span className="absolute right-0 hidden sm:inline">Obergrenze</span>
+      </div>
+    </div>
+  );
+}
+
+function MeterSkeleton() {
+  return (
+    <div
+      className="space-y-5 rounded-xl bg-tafel px-5 py-5 sm:px-6"
+      aria-hidden
+    >
+      <div className="space-y-2">
+        <Skeleton className="h-4 w-48 bg-tafel-foreground/10" />
+        <Skeleton className="h-12 w-56 bg-tafel-foreground/10" />
+      </div>
+      <Skeleton className="h-7 w-full bg-tafel-foreground/10" />
+      <Skeleton className="h-4 w-2/3 bg-tafel-foreground/10" />
+    </div>
+  );
+}
+
+const ghost =
+  "border-tafel-foreground/25 bg-transparent text-tafel-foreground hover:bg-tafel-foreground/10 hover:text-tafel-foreground";
+
+/** Rechnung des Monats: hochladen, Preis eintragen. Ohne Rechnung rechnet die Leiste mit einer Prognose. */
+function ReceiptDialog({ claim: c }: { claim: Claim }) {
+  const [open, setOpen] = React.useState(false);
+  const [file, setFile] = React.useState<File | null>(null);
+  const [price, setPrice] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const { mutate } = useSWRConfig();
+  const r = c.receipt;
+
+  React.useEffect(() => {
+    if (open) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setFile(null);
+      setPrice((c.price.cents / 100).toFixed(2).replace(".", ","));
+    }
+  }, [open, c.price.cents]);
+
+  const cents = Math.round(
+    Number(price.replace(/\s|€/g, "").replace(",", ".")) * 100,
+  );
+  const priceOk = Number.isFinite(cents) && cents >= 100 && cents <= 20_000;
+  const changed = file !== null || (r !== null && cents !== r.price_cents);
+
+  async function save() {
+    setBusy(true);
+    try {
+      if (file) await uploadReceipt(c.month, file, cents);
+      else
+        await api(`/api/receipts/${c.month}/price`, {
+          method: "POST",
+          body: JSON.stringify({ price_cents: cents }),
+        });
+      await mutate(`/api/claim?month=${c.month}`);
+      mutate((k) => typeof k === "string" && k.startsWith("/api/claim"));
+      toast.success(`Rechnung für ${monthLabel(c.month)} gespeichert`);
+      setOpen(false);
+    } catch (e) {
+      toast.error("Hat nicht geklappt", { description: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function view() {
+    try {
+      window.open(await receiptObjectUrl(c.month), "_blank", "noopener");
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
+  }
+
+  const forecast =
+    c.price.source === "vormonat" && c.price.from_month
+      ? `Prognose mit dem Preis aus ${monthLabel(c.price.from_month)}`
+      : c.price.source === "regulaer"
+        ? "Prognose mit dem regulären Preis"
+        : null;
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        {r ? (
+          <Button variant="outline" size="sm" className={ghost}>
+            <Receipt /> 25 % von {euro(c.price.cents)}
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            className="bg-gelb text-gelb-foreground hover:bg-gelb/90"
+            title={forecast ?? undefined}
+          >
+            <Upload /> Rechnung fehlt · Prognose
+          </Button>
+        )}
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Rechnung {monthLabel(c.month)}</DialogTitle>
+          <DialogDescription>
+            Das Deutschland-Ticket hat keinen Preisaufdruck, deshalb geht die
+            Rechnung mit dem Antrag raus. Der gezahlte Preis bestimmt die
+            Obergrenze (25 %).
+            {forecast && ` Bis dahin: ${forecast} (${euro(c.price.cents)}).`}
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          {r && (
+            <button
+              type="button"
+              onClick={view}
+              className="flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-left text-sm hover:bg-accent"
+            >
+              <FileText className="size-4 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 flex-1 truncate font-medium">
+                {r.filename}
+              </span>
+              <span className="text-muted-foreground">ansehen</span>
+            </button>
+          )}
+          <div className="space-y-1.5">
+            <Label htmlFor="receipt-file">{r ? "Andere Datei" : "Datei"}</Label>
+            <Input
+              id="receipt-file"
+              type="file"
+              accept="application/pdf,image/jpeg,image/png,image/gif,image/tiff"
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            />
+            <p className="text-xs text-muted-foreground">
+              PDF oder Bild, höchstens 5 MB
+            </p>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="receipt-price">Gezahlter Preis</Label>
+            <div className="relative">
+              <Input
+                id="receipt-price"
+                inputMode="decimal"
+                value={price}
+                onChange={(e) => setPrice(e.target.value)}
+                aria-invalid={!priceOk}
+                className="pr-8"
+              />
+              <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-sm text-muted-foreground">
+                €
+              </span>
+            </div>
+            {priceOk && (
+              <p className="text-xs text-muted-foreground">
+                Obergrenze: {euro(Math.floor(cents / 4))}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button
+            onClick={save}
+            disabled={busy || !priceOk || (!r && !file) || (!!r && !changed)}
+          >
+            {busy && <Loader2 className="animate-spin" />} Speichern
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Fertiger Text des Antrags, so wie er rausgeht (IBAN gekürzt) */
+function DraftDialog({ month }: { month: string }) {
+  const [open, setOpen] = React.useState(false);
+  const { data: d, error } = useSWR<ClaimDraft>(
+    open ? `/api/claim/draft?month=${month}` : null,
+  );
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button
+          size="sm"
+          className="bg-gelb text-gelb-foreground hover:bg-gelb/90"
+        >
+          <Mail /> Antrag ansehen
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>Antrag {monthLabel(month)}</DialogTitle>
+          <DialogDescription>{d ? `An ${d.to}` : " "}</DialogDescription>
+        </DialogHeader>
+        {error ? (
+          <p className="text-sm text-destructive">{(error as Error).message}</p>
+        ) : !d ? (
+          <Skeleton className="h-72 w-full" />
+        ) : (
+          <div className="space-y-3 text-sm">
+            <p>
+              <span className="text-muted-foreground">Betreff:</span>{" "}
+              <span className="font-medium">{d.subject}</span>
+            </p>
+            <p className="flex items-center gap-1.5">
+              <span className="text-muted-foreground">Anhang:</span>
+              {d.attachment ? (
+                <span className="font-medium">{d.attachment}</span>
+              ) : (
+                <span className="font-medium text-sev-2">
+                  Rechnung fehlt noch
+                </span>
+              )}
+            </p>
+            <pre className="max-h-[55vh] overflow-auto rounded-lg border bg-muted/50 p-4 font-sans text-sm leading-relaxed whitespace-pre-wrap">
+              {d.body}
+            </pre>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

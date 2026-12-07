@@ -1,33 +1,41 @@
 "use client";
 
 import * as React from "react";
-import { useRouter, useSearchParams } from "next/navigation";
 import useSWR from "swr";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
-import { currentMonth, monthLabel, serviceDate, shiftMonth } from "@/lib/format";
-import type { MonthDelays, Profile } from "@/lib/types";
-import { Board, BoardRow, BoardSkeleton, ErrorNotice, Flip, Notice } from "@/components/board";
+import { monthLabel, serviceDate, shiftMonth } from "@/lib/format";
+import type { Claim, MonthDelays, Profile } from "@/lib/types";
+import { useMonth } from "@/lib/use-month";
+import { cn } from "@/lib/utils";
+import {
+  Board,
+  BoardRow,
+  BoardSkeleton,
+  ErrorNotice,
+  Flip,
+  Notice,
+} from "@/components/board";
 import { DelayTile, LineBadge, Route, Stamp } from "@/components/bits";
-import { useStatus } from "@/components/app-shell";
-
-const MONTH = /^\d{4}-\d{2}$/;
 
 const navBtn =
   "flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-30 [&_svg]:size-4";
 
 /** Bestätigte Fahrten eines Monats, blätterbar über ?month= */
 export function MonthBoard() {
-  const router = useRouter();
-  const params = useSearchParams();
-  const { data: status } = useStatus();
-  const q = params.get("month");
-  // Standard: aktueller Monat der Tracker-Uhr (im Demo-Modus läuft sie im Zeitraffer)
-  const thisMonth = status?.now.slice(0, 7) ?? currentMonth();
-  const month = q && MONTH.test(q) ? q : thisMonth;
-  const setMonth = (m: string) => router.replace(m === thisMonth ? "?" : `?month=${m}`, { scroll: false });
+  const { month, thisMonth, setMonth } = useMonth();
 
-  const { data, error, mutate } = useSWR<MonthDelays>(`/api/delays?month=${month}`, { keepPreviousData: true });
+  const { data, error, mutate } = useSWR<MonthDelays>(
+    `/api/delays?month=${month}`,
+    { keepPreviousData: true },
+  );
+  const { data: claim } = useSWR<Claim>(`/api/claim?month=${month}`, {
+    keepPreviousData: true,
+  });
+  // Fälle, die im Antrag nicht zählen (Ankunft unter 20 min nach alter Regel, derselbe Zug doppelt)
+  const skipped = new Map(
+    (claim?.month === month ? claim.skipped : []).map((s) => [s.id, s.reason]),
+  );
   const stale = !!data && data.month !== month; // beim Blättern: alte Liste gedimmt, statt Skeleton-Flackern
   const cases = data?.cases;
   const n = cases?.length ?? 0;
@@ -48,7 +56,11 @@ export function MonthBoard() {
         }
         aside={
           <div className="-mr-2 flex items-center">
-            <button className={navBtn} onClick={() => setMonth(shiftMonth(month, -1))} aria-label="Vormonat">
+            <button
+              className={navBtn}
+              onClick={() => setMonth(shiftMonth(month, -1))}
+              aria-label="Vormonat"
+            >
               <ChevronLeft />
             </button>
             <button
@@ -67,7 +79,9 @@ export function MonthBoard() {
         ) : !cases ? (
           <BoardSkeleton rows={2} />
         ) : n === 0 ? (
-          <Notice title="Noch keine Fahrten in diesem Monat.">Bestätigte Verspätungen landen hier.</Notice>
+          <Notice title="Noch keine Fahrten in diesem Monat.">
+            Bestätigte Verspätungen landen hier.
+          </Notice>
         ) : (
           cases.map((c) => (
             <BoardRow key={c.id}>
@@ -78,12 +92,20 @@ export function MonthBoard() {
                 <p className="text-pretty">
                   <Route from={c.from_name} to={c.to_name} />
                 </p>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <LineBadge name={c.line} />
                   {c.claimed && <Stamp>beantragt</Stamp>}
+                  {skipped.has(c.id) && (
+                    <span className="text-xs text-muted-foreground">
+                      zählt nicht: {skipped.get(c.id)}
+                    </span>
+                  )}
                 </div>
               </div>
-              <DelayTile minutes={c.max_delay_min} />
+              <DelayTile
+                minutes={c.arr_delay_min ?? 0}
+                className={cn(skipped.has(c.id) && "opacity-40")}
+              />
             </BoardRow>
           ))
         )}
@@ -95,12 +117,15 @@ export function MonthBoard() {
 
 /** Für wen der Antrag rausgeht, in einer Zeile */
 function Applicant() {
-  const { data: p } = useSWR<Profile>("/api/profile", { revalidateOnFocus: false });
+  const { data: p } = useSWR<Profile>("/api/profile", {
+    revalidateOnFocus: false,
+  });
   return (
     <p className="min-h-4 px-1 text-xs text-muted-foreground">
       {p && (
         <>
-          Antrag auf {p.first_name} {p.last_name} · Deutschlandticket {p.contract_number} · Auszahlung auf {p.iban}
+          Antrag auf {p.first_name} {p.last_name} · Deutschlandticket{" "}
+          {p.contract_number} · Auszahlung auf {p.iban}
         </>
       )}
     </p>

@@ -8,9 +8,18 @@ export type StopTime = {
   cancelled: boolean;
 } | null;
 
-export type StopDetail = { eva: string; name: string; arr: StopTime; dep: StopTime };
+export type StopDetail = {
+  eva: string;
+  name: string;
+  arr: StopTime;
+  dep: StopTime;
+};
 
-export type CoupledPart = { line: string; train_number: string; destination?: string | null };
+export type CoupledPart = {
+  line: string;
+  train_number: string;
+  destination?: string | null;
+};
 
 export type DelayCase = {
   id: number;
@@ -27,10 +36,11 @@ export type DelayCase = {
   actual_dep: string | null;
   planned_arr: string | null;
   actual_arr: string | null;
-  max_delay_min: number;
-  max_delay_station: string | null;
+  /** echte Ankunft in B, Minuten zu spät: maßgeblich für den Antrag */
   arr_delay_min: number | null;
   cause_codes: string[];
+  /** gemeldete Ursachen, für die die Bahn meist nicht zahlt (Teil A Nr. 8.2.6) */
+  exclusion_hints: string[];
   coupled: CoupledPart[];
   stops: StopDetail[];
   claimed?: boolean;
@@ -103,3 +113,59 @@ export type Profile = {
 };
 
 export type MonthDelays = { month: string; cases: DelayCase[] };
+
+export type Receipt = {
+  month: string;
+  price_cents: number;
+  filename: string;
+  content_type: string;
+  size: number;
+  uploaded_at: string;
+};
+
+export type ClaimPhase =
+  | "sammeln"
+  | "obergrenze"
+  | "beleg_fehlt"
+  | "bereit"
+  | "verfallen"
+  | "verjaehrt"
+  | "gesendet";
+
+/** Anspruch eines Monats (backend/src/tracker/claim.py) */
+export type Claim = {
+  month: string;
+  phase: ClaimPhase;
+  cases: number;
+  skipped: { id: number; reason: string }[];
+  total_min: number;
+  units: number;
+  unit_min: number;
+  rate_cents: number;
+  raw_cents: number;
+  payable_cents: number;
+  cap_cents: number;
+  bagatelle_cents: number;
+  due: boolean;
+  cap_reached: boolean;
+  min_for_due: number | null;
+  min_for_cap: number;
+  /** beleg = laut Rechnung; sonst Prognose aus der letzten Rechnung (vormonat) oder dem regulären Preis */
+  price: {
+    cents: number;
+    source: "beleg" | "vormonat" | "regulaer";
+    from_month: string | null;
+  };
+  receipt: Receipt | null;
+  sendable_from: string;
+  expires: string;
+  prepared: { reason: "cap" | "month_end"; at: string } | null;
+  sent_at: string | null;
+};
+
+export type ClaimDraft = {
+  to: string;
+  subject: string;
+  body: string;
+  attachment: string | null;
+};

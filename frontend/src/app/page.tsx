@@ -11,14 +11,25 @@ import { dateTime, hm, monthLabel, serviceDate } from "@/lib/format";
 import type { DelayCase } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { health, useStatus } from "@/components/app-shell";
-import { Board, BoardRow, BoardSkeleton, Count, ErrorNotice } from "@/components/board";
+import {
+  Board,
+  BoardRow,
+  BoardSkeleton,
+  Count,
+  ErrorNotice,
+} from "@/components/board";
 import { DelayTile, LineBadge, Route } from "@/components/bits";
 import { MonthBoard } from "@/components/month-board";
+import { ClaimMeter } from "@/components/claim-meter";
 
 const OUT_MS = 180; // so lange klappt eine Zeile weg
 
 export default function BoardPage() {
-  const { data: cases, error, mutate } = useSWR<DelayCase[]>("/api/review", { refreshInterval: 30_000 });
+  const {
+    data: cases,
+    error,
+    mutate,
+  } = useSWR<DelayCase[]>("/api/review", { refreshInterval: 30_000 });
   const { data: status, mutate: mutateStatus } = useStatus();
   const { mutate: mutateKey } = useSWRConfig();
   const [leaving, setLeaving] = React.useState<Set<number>>(new Set());
@@ -40,6 +51,7 @@ export default function BoardPage() {
       if (action === "accept") {
         const m = c.service_date.slice(0, 7);
         mutateKey(`/api/delays?month=${m}`);
+        mutateKey(`/api/claim?month=${m}`);
         toast.success(`Vorgemerkt für ${monthLabel(m)}`);
       } else {
         toast("Verworfen");
@@ -63,7 +75,10 @@ export default function BoardPage() {
       <h1 className="sr-only">Tafel</h1>
 
       {h && !h.ok && (
-        <div role="alert" className="flex gap-3 rounded-xl border border-sev-2/30 bg-sev-2/8 px-5 py-4 text-sm">
+        <div
+          role="alert"
+          className="flex gap-3 rounded-xl border border-sev-2/30 bg-sev-2/8 px-5 py-4 text-sm"
+        >
           <AlertTriangle className="mt-0.5 size-4 shrink-0 text-sev-2" />
           <div>
             <p className="font-semibold">Betriebsstörung: {h.problem}</p>
@@ -75,7 +90,16 @@ export default function BoardPage() {
         </div>
       )}
 
-      <div className={cn("grid items-start gap-6", showReview && "lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]")}>
+      <React.Suspense fallback={null}>
+        <ClaimMeter />
+      </React.Suspense>
+
+      <div
+        className={cn(
+          "grid items-start gap-6",
+          showReview && "lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]",
+        )}
+      >
         {showReview && (
           <Board title={<>Zu prüfen {n > 0 && <Count n={n} />}</>}>
             {error ? (
@@ -84,7 +108,12 @@ export default function BoardPage() {
               <BoardSkeleton rows={Math.min(status?.review ?? 2, 4)} />
             ) : (
               cases.map((c) => (
-                <CaseRow key={c.id} c={c} leaving={leaving.has(c.id)} onDecide={(a) => decide(c, a)} />
+                <CaseRow
+                  key={c.id}
+                  c={c}
+                  leaving={leaving.has(c.id)}
+                  onDecide={(a) => decide(c, a)}
+                />
               ))
             )}
           </Board>
@@ -116,18 +145,34 @@ function CaseRow({
   return (
     <BoardRow leaving={leaving}>
       <div className="w-16 shrink-0 sm:w-20">
-        <p className="text-lg leading-tight font-semibold tabular-nums">{hm(c.planned_dep)}</p>
-        <p className="text-xs text-muted-foreground">{serviceDate(c.service_date)}</p>
+        <p className="text-lg leading-tight font-semibold tabular-nums">
+          {hm(c.planned_dep)}
+        </p>
+        <p className="text-xs text-muted-foreground">
+          {serviceDate(c.service_date)}
+        </p>
       </div>
       <div className="min-w-0 flex-1 space-y-1">
         <p className="text-pretty">
           <Route from={c.from_name} to={c.to_name} />
         </p>
         <LineBadge name={c.line} />
+        {c.exclusion_hints.length > 0 && (
+          <p className="flex items-start gap-1.5 text-xs text-sev-2">
+            <AlertTriangle className="mt-px size-3.5 shrink-0" />
+            <span>
+              Gemeldet: {c.exclusion_hints.join(", ")}. Dafür zahlt die Bahn
+              meist nicht.
+            </span>
+          </p>
+        )}
       </div>
-      <DelayTile minutes={c.max_delay_min} className="hidden sm:inline-flex" />
+      <DelayTile
+        minutes={c.arr_delay_min ?? 0}
+        className="hidden sm:inline-flex"
+      />
       <div className="flex shrink-0 flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-2">
-        <DelayTile minutes={c.max_delay_min} className="sm:hidden" />
+        <DelayTile minutes={c.arr_delay_min ?? 0} className="sm:hidden" />
         <div className="flex gap-1.5 sm:gap-2">
           <Button
             variant="outline"
@@ -140,7 +185,13 @@ function CaseRow({
           >
             <X />
           </Button>
-          <Button size="icon" onClick={() => onDecide("accept")} disabled={leaving} title="Bestätigen" aria-label="Bestätigen">
+          <Button
+            size="icon"
+            onClick={() => onDecide("accept")}
+            disabled={leaving}
+            title="Mitgefahren: in den Antrag"
+            aria-label="Mitgefahren: in den Antrag"
+          >
             <Check strokeWidth={2.5} />
           </Button>
         </div>

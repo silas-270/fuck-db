@@ -2,7 +2,20 @@
 
 Überwacht die eigene Strecke (Einstieg A bis Ausstieg B, eine oder beide Richtungen, alle Nahverkehrszüge)
 rund um die Uhr. Jede Fahrt merkt sich ihre höchste **tatsächlich gemeldete** Verspätung zwischen A und B.
-Ist der Zug echt in B angekommen und lag das Maximum bei **≥ 20 min**, landet die Fahrt in der Prüfliste.
+Ist der Zug **echt in B angekommen und dort ≥ 20 min zu spät**, landet die Fahrt in der Prüfliste
+(maßgeblich ist die Ankunft am Zielbahnhof, nicht eine Spitze unterwegs).
+
+## Rechtsgrundlage des Antrags
+Tarifbedingungen für das Deutschland-Ticket Nr. 1.6 → **Deutschlandtarif Teil C Nr. 8.1/8.2** (Zeitkarten) und
+Teil A Nr. 8 ([deutschlandtarifverbund.de/tarif](https://www.deutschlandtarifverbund.de/tarif)), umgesetzt in
+`backend/src/tracker/claim.py`:
+- Fälle ab 20 min Ankunftsverspätung werden je Kalendermonat zusammengerechnet, **je volle 60 min 1,50 €**.
+- Höchstens **25 % des gezahlten Preises**; ausgezahlt wird erst, wenn der Anspruch **4 € übersteigt**.
+- Eingereicht wird gesammelt **nach Monatsende**, mit Beleg über den gezahlten Preis (das Ticket hat keinen
+  Preisaufdruck). Verjährung ein Jahr nach Monatsende.
+- Kein Anspruch bei außergewöhnlichen Umständen oder Verhalten Dritter (Personen im Gleis, Polizei …):
+  die Prüfliste weist auf solche gemeldeten Ursachen hin.
+- Derselbe Zug am selben Tag zählt nur einmal.
 
 Monorepo:
 - `backend/`: Python (FastAPI), Takt-Schleife, SQLite, reine JSON-API. Läuft auf Railway.
@@ -15,8 +28,13 @@ Dashboard, drei Seiten:
   Überwacht werden automatisch **alle Nahverkehrszüge** zwischen A und B (linienunabhängig);
   Fernverkehr (ICE/IC/EC) zählt nicht, weil das Deutschlandticket dort nicht gilt.
 - **Monat** (`/monat`): bestätigte Verspätungen mit allen Details und Profil des Antragstellers.
+- **Entschädigung** (oben auf der Tafel): Betrag des Monats, Leiste in 1,50-€-Feldern mit Auszahlungsgrenze und
+  Obergrenze. Dort wird die **Rechnung** des Monats hochgeladen und der gezahlte Preis eingetragen; ohne Rechnung
+  rechnet die Leiste mit dem Preis der letzten Rechnung (sonst dem regulären Preis) als Prognose.
+  Sobald die Obergrenze erreicht oder der Monat vorbei ist (Anspruch über 4 €), steht der Antragstext bereit.
 
-`GET /api/delays?month=YYYY-MM` liefert die bestätigten Fälle (später Grundlage für den Antrag),
+`GET /api/delays?month=YYYY-MM` liefert die bestätigten Fälle, `GET /api/claim` den Anspruch, `GET /api/claim/draft`
+den Antragstext (Versand per Gmail folgt),
 die ganze API ist unter `/api/docs` beschrieben.
 
 ## Lokal starten

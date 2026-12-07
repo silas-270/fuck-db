@@ -4,7 +4,18 @@
 // einfach, Linienliste mit und ohne Treffer. Was sich gegenseitig ausschließt (Störung, leer, Fehler,
 // langsam, Demo), schaltet das Mock-Feld unten links um.
 
-import type { Connections, DelayCase, LineGroup, Profile, Station, Status, Watch } from "@/lib/types";
+import type {
+  Claim,
+  ClaimDraft,
+  Connections,
+  DelayCase,
+  LineGroup,
+  Profile,
+  Receipt,
+  Station,
+  Status,
+  Watch,
+} from "@/lib/types";
 import { ApiError } from "@/lib/api";
 
 const MOCK_KEY = "tracker.mock";
@@ -18,7 +29,13 @@ export type Scenario = {
   demo: boolean;
 };
 
-const DEFAULT: Scenario = { stoerung: "aus", leer: false, fehler: false, langsam: false, demo: false };
+const DEFAULT: Scenario = {
+  stoerung: "aus",
+  leer: false,
+  fehler: false,
+  langsam: false,
+  demo: false,
+};
 
 // ?mock=1 / ?mock=0 merkt sich der Browser
 if (typeof window !== "undefined") {
@@ -28,12 +45,18 @@ if (typeof window !== "undefined") {
 }
 
 export function isMock(): boolean {
-  return typeof window !== "undefined" && window.localStorage.getItem(MOCK_KEY) === "1";
+  return (
+    typeof window !== "undefined" &&
+    window.localStorage.getItem(MOCK_KEY) === "1"
+  );
 }
 
 export function getScenario(): Scenario {
   try {
-    return { ...DEFAULT, ...JSON.parse(window.localStorage.getItem(SCENARIO_KEY) ?? "{}") };
+    return {
+      ...DEFAULT,
+      ...JSON.parse(window.localStorage.getItem(SCENARIO_KEY) ?? "{}"),
+    };
   } catch {
     return DEFAULT;
   }
@@ -113,7 +136,16 @@ function iso(date: string, hm: string, plusMin = 0): string {
 
 let nextId = 100;
 
-function mkCase(date: string, dep: string, from: string, to: string, line: string, delay: number, claimed?: boolean): DelayCase {
+function mkCase(
+  date: string,
+  dep: string,
+  from: string,
+  to: string,
+  line: string,
+  delay: number,
+  claimed?: boolean,
+  hints: string[] = [],
+): DelayCase {
   const travel = 55;
   return {
     id: nextId++,
@@ -130,10 +162,9 @@ function mkCase(date: string, dep: string, from: string, to: string, line: strin
     actual_dep: iso(date, dep, Math.round(delay / 2)),
     planned_arr: iso(date, dep, travel),
     actual_arr: iso(date, dep, travel + delay),
-    max_delay_min: delay,
-    max_delay_station: ST[to].name,
     arr_delay_min: delay,
-    cause_codes: [],
+    cause_codes: hints,
+    exclusion_hints: hints,
     coupled: [],
     stops: [],
     claimed,
@@ -149,19 +180,212 @@ const H = "8000157";
 let review: DelayCase[] = [
   mkCase(dayOffset(0), "07:12", S, O, "MEX18", 24),
   mkCase(dayOffset(-1), "17:48", O, S, "RE8", 47),
-  mkCase(dayOffset(-1), "06:42", S, T, "MEX12", 83),
+  mkCase(dayOffset(-1), "06:42", S, T, "MEX12", 83, false, [
+    "Personen im Gleis",
+  ]),
   mkCase(dayOffset(-3), "18:05", T, S, "RB12", 21),
 ];
 
-// Bestätigt: dieser Monat offen, Vormonat schon beantragt, der Monat davor leer
+// Bestätigt: dieser Monat knapp unter der Auszahlungsgrenze (✓ in der Prüfliste schiebt ihn drüber),
+// Vormonat mit Anspruch, aber ohne Rechnung; der Monat davor bleibt unter 4 € (verfallen)
 const confirmed: DelayCase[] = [
   mkCase(monthOffset(0, 2), "07:12", S, O, "MEX18", 31),
   mkCase(monthOffset(0, 3), "17:48", O, S, "MEX18", 62),
   mkCase(monthOffset(0, 1), "06:42", S, H, "RE8", 44),
-  mkCase(monthOffset(-1, 27), "07:12", S, O, "MEX18", 22, true),
-  mkCase(monthOffset(-1, 14), "18:05", T, S, "MEX12", 105, true),
-  mkCase(monthOffset(-1, 8), "06:42", S, T, "RB12", 39, true),
+  mkCase(monthOffset(-1, 27), "07:12", S, O, "MEX18", 22),
+  mkCase(monthOffset(-1, 14), "18:05", T, S, "MEX12", 105),
+  mkCase(monthOffset(-1, 8), "06:42", S, T, "RB12", 39),
+  mkCase(monthOffset(-1, 9), "06:42", S, T, "RB12", 58),
+  mkCase(monthOffset(-1, 10), "17:48", O, S, "RE8", 71),
+  mkCase(monthOffset(-1, 21), "07:12", S, O, "MEX18", 12),
+  mkCase(monthOffset(-2, 5), "07:12", S, O, "MEX18", 47),
 ].filter((c) => c.service_date <= dayOffset(0));
+
+// ---------- Antrag (Regeln wie backend/src/tracker/claim.py) ----------
+
+const RATE = 150;
+const UNIT = 60;
+const BAGATELLE = 400;
+const REGULAR: [string, number][] = [
+  ["2025-01", 5800],
+  ["2026-01", 6300],
+  ["2027-01", 6680],
+];
+
+const receipts = new Map<string, Receipt & { blob: Blob }>();
+// Vor-Vormonat hat eine Rechnung: Vormonat und dieser Monat rechnen mit ihrem Preis als Prognose
+receipts.set(monthOffset(-2, 1).slice(0, 7), {
+  month: monthOffset(-2, 1).slice(0, 7),
+  price_cents: 6300,
+  filename: "Rechnung-Deutschlandticket.pdf",
+  content_type: "application/pdf",
+  size: 48_213,
+  uploaded_at: new Date().toISOString(),
+  blob: new Blob(["%PDF-1.4 Mock-Rechnung"], { type: "application/pdf" }),
+});
+
+function receiptInfo(month: string): Receipt | null {
+  const r = receipts.get(month);
+  if (!r) return null;
+  const {
+    month: m,
+    price_cents,
+    filename,
+    content_type,
+    size,
+    uploaded_at,
+  } = r;
+  return { month: m, price_cents, filename, content_type, size, uploaded_at };
+}
+
+function nextMonth(m: string): string {
+  const [y, mo] = m.split("-").map(Number);
+  return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, "0")}`;
+}
+
+function priceFor(month: string): Claim["price"] {
+  const r = receipts.get(month);
+  if (r) return { cents: r.price_cents, source: "beleg", from_month: month };
+  const earlier = [...receipts.keys()].filter((m) => m < month).sort();
+  if (earlier.length) {
+    const m = earlier[earlier.length - 1];
+    return {
+      cents: receipts.get(m)!.price_cents,
+      source: "vormonat",
+      from_month: m,
+    };
+  }
+  const reg = [...REGULAR].reverse().find(([m]) => m <= month) ?? REGULAR[0];
+  return { cents: reg[1], source: "regulaer", from_month: null };
+}
+
+function claimFor(
+  month: string,
+  sc: Scenario,
+): { claim: Claim; counted: DelayCase[] } {
+  const cases = sc.leer
+    ? []
+    : confirmed.filter((c) => c.service_date.startsWith(month));
+  const counted: DelayCase[] = [];
+  const skipped: Claim["skipped"] = [];
+  for (const c of [...cases].sort((a, b) =>
+    (a.planned_dep ?? "").localeCompare(b.planned_dep ?? ""),
+  )) {
+    if ((c.arr_delay_min ?? 0) < 20)
+      skipped.push({
+        id: c.id,
+        reason: `Ankunft in ${c.to_name} unter 20 min zu spät`,
+      });
+    else counted.push(c);
+  }
+  const price = priceFor(month);
+  const total = counted.reduce((n, c) => n + (c.arr_delay_min ?? 0), 0);
+  const units = Math.floor(total / UNIT);
+  const cap = Math.floor((price.cents * 25) / 100);
+  const raw = units * RATE;
+  const payable = Math.min(raw, cap);
+  const due = payable > BAGATELLE;
+  const capReached = raw >= cap;
+  const sendable = `${nextMonth(month)}-01`;
+  const today = dayOffset(0);
+  const phase: Claim["phase"] =
+    today < sendable
+      ? capReached
+        ? "obergrenze"
+        : "sammeln"
+      : !due
+        ? "verfallen"
+        : price.source !== "beleg"
+          ? "beleg_fehlt"
+          : "bereit";
+  const prepared = (today < sendable ? capReached : due)
+    ? {
+        reason: today < sendable ? ("cap" as const) : ("month_end" as const),
+        at: new Date().toISOString(),
+      }
+    : null;
+  const [y, mo] = sendable.split("-").map(Number);
+  return {
+    counted,
+    claim: {
+      month,
+      phase,
+      cases: counted.length,
+      skipped,
+      total_min: total,
+      units,
+      unit_min: UNIT,
+      rate_cents: RATE,
+      raw_cents: raw,
+      payable_cents: payable,
+      cap_cents: cap,
+      bagatelle_cents: BAGATELLE,
+      due,
+      cap_reached: capReached,
+      min_for_due:
+        cap > BAGATELLE ? (Math.floor(BAGATELLE / RATE) + 1) * UNIT : null,
+      min_for_cap: Math.ceil(cap / RATE) * UNIT,
+      price,
+      receipt: receiptInfo(month),
+      sendable_from: sendable,
+      expires: `${y + 1}-${String(mo).padStart(2, "0")}-01`,
+      prepared,
+      sent_at: null,
+    },
+  };
+}
+
+const eur = (c: number) =>
+  new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR" }).format(
+    c / 100,
+  );
+
+function draftFor(month: string, sc: Scenario): ClaimDraft {
+  const { claim: c, counted } = claimFor(month, sc);
+  const p = PROFILE;
+  const hm = (s: string | null) =>
+    s
+      ? new Date(s).toLocaleTimeString("de-DE", {
+          hour: "2-digit",
+          minute: "2-digit",
+          timeZone: "Europe/Berlin",
+        })
+      : "–";
+  const lines = counted.map(
+    (k, i) =>
+      `${String(i + 1).padStart(2)}. ${new Date(k.service_date).toLocaleDateString("de-DE")}, ${k.line} (Zug ${k.train_number})\n` +
+      `    ${k.from_name} ab ${hm(k.planned_dep)} → ${k.to_name}: planmäßig an ${hm(k.planned_arr)}, tatsächlich an ${hm(k.actual_arr)}, ${k.arr_delay_min} Minuten verspätet`,
+  );
+  const r = receipts.get(month);
+  return {
+    to: "EUAntragFGR@deutschebahn.com",
+    subject: `Fahrgastrechte: EU-Antragsformular – Deutschland-Ticket ${p.contract_number}, ${month}`,
+    attachment: r?.filename ?? null,
+    body: [
+      "Sehr geehrte Damen und Herren,",
+      "",
+      `als Inhaber eines Deutschland-Tickets (Vertragsnummer ${p.contract_number}) beantrage ich die Entschädigung nach Teil C Nr. 8.1 und 8.2 der Tarifbedingungen für Zeitkarten im Deutschlandtarif.`,
+      "",
+      ...lines,
+      "",
+      `Zusammen sind das ${c.total_min} Minuten Verspätung, ${c.units} volle Stunden zu je ${eur(RATE)}.`,
+      `Ich beantrage daher eine Entschädigung von ${eur(c.payable_cents)}.`,
+      "",
+      `Kontoinhaber: ${p.account_holder}`,
+      `IBAN: ${p.iban}`,
+      "",
+      "Mit freundlichen Grüßen",
+      "",
+      `${p.first_name} ${p.last_name}`,
+    ].join("\n"),
+  };
+}
+
+export function mockReceiptUrl(month: string): string {
+  const r = receipts.get(month);
+  if (!r) throw new ApiError(404, "Keine Rechnung für diesen Monat");
+  return URL.createObjectURL(r.blob);
+}
 
 let watches: Watch[] = [
   mkWatch(1, S, O, true, ["MEX18", "RE8"]),
@@ -169,7 +393,13 @@ let watches: Watch[] = [
   mkWatch(3, H, "8004128", false, ["S41", "RE8"]),
 ];
 
-function mkWatch(id: number, from: string, to: string, both: boolean, lines: string[]): Watch {
+function mkWatch(
+  id: number,
+  from: string,
+  to: string,
+  both: boolean,
+  lines: string[],
+): Watch {
   return {
     id,
     lines,
@@ -196,7 +426,13 @@ function linesBetween(from: string, to: string): string[] | null {
 
 function leg(from: string, to: string) {
   const lines = linesBetween(from, to) ?? [];
-  const groups: LineGroup[] = lines.map((l) => ({ line_name: l, towards: [ST[to].name], times: [], trains: 4, coupled: [] }));
+  const groups: LineGroup[] = lines.map((l) => ({
+    line_name: l,
+    towards: [ST[to].name],
+    times: [],
+    trains: 4,
+    coupled: [],
+  }));
   return {
     from_eva: from,
     from_name: ST[from].name,
@@ -211,7 +447,8 @@ function leg(from: string, to: string) {
 
 function status(sc: Scenario): Status {
   const now = new Date();
-  const ago = (min: number) => new Date(now.getTime() - min * 60_000).toISOString();
+  const ago = (min: number) =>
+    new Date(now.getTime() - min * 60_000).toISOString();
   const hb = (job: string, ok: string | null, err: string | null = null) => ({
     job,
     last_ok_at: ok,
@@ -227,14 +464,21 @@ function status(sc: Scenario): Status {
     confirmed: confirmed.length,
     heartbeat: {
       tick: hb("tick", sc.stoerung === "tracker" ? ago(47) : ago(1)),
-      source: sc.stoerung === "schnittstelle" ? hb("source", ago(23), ago(1)) : hb("source", ago(1)),
+      source:
+        sc.stoerung === "schnittstelle"
+          ? hb("source", ago(23), ago(1))
+          : hb("source", ago(1)),
     },
   };
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export async function mockApi<T>(path: string, init: RequestInit, token: string | null): Promise<T> {
+export async function mockApi<T>(
+  path: string,
+  init: RequestInit,
+  token: string | null,
+): Promise<T> {
   const sc = getScenario();
   await wait(sc.langsam ? 1800 : 250);
 
@@ -245,13 +489,22 @@ export async function mockApi<T>(path: string, init: RequestInit, token: string 
   // Login: jedes Passwort außer „falsch“
   if (!token) throw new ApiError(401, "Nicht angemeldet");
   try {
-    if (atob(token).endsWith(":falsch")) throw new ApiError(401, "Benutzer oder Passwort falsch");
+    if (atob(token).endsWith(":falsch"))
+      throw new ApiError(401, "Benutzer oder Passwort falsch");
   } catch (e) {
     if (e instanceof ApiError) throw e;
   }
 
-  const failing = sc.fehler && method === "GET" && url.pathname !== "/api/status" && url.pathname !== "/api/profile";
-  if (failing) throw new ApiError(503, "Backend nicht erreichbar (Mock: Fehler eingeschaltet)");
+  const failing =
+    sc.fehler &&
+    method === "GET" &&
+    url.pathname !== "/api/status" &&
+    url.pathname !== "/api/profile";
+  if (failing)
+    throw new ApiError(
+      503,
+      "Backend nicht erreichbar (Mock: Fehler eingeschaltet)",
+    );
 
   let m: RegExpMatchArray | null;
 
@@ -270,19 +523,77 @@ export async function mockApi<T>(path: string, init: RequestInit, token: string 
 
   if (route === "GET /api/delays") {
     const month = url.searchParams.get("month") ?? dayOffset(0).slice(0, 7);
-    const cases = sc.leer ? [] : confirmed.filter((c) => c.service_date.startsWith(month));
+    const cases = sc.leer
+      ? []
+      : confirmed.filter((c) => c.service_date.startsWith(month));
     cases.sort((a, b) => b.service_date.localeCompare(a.service_date));
     return { month, cases } as T;
+  }
+
+  if (route === "GET /api/claim") {
+    const month = url.searchParams.get("month") ?? dayOffset(0).slice(0, 7);
+    return claimFor(month, sc).claim as T;
+  }
+
+  if (route === "GET /api/claim/draft") {
+    const month = url.searchParams.get("month") ?? dayOffset(0).slice(0, 7);
+    if (!claimFor(month, sc).claim.prepared)
+      throw new ApiError(
+        404,
+        "Für diesen Monat ist noch kein Antrag vorbereitet",
+      );
+    return draftFor(month, sc) as T;
+  }
+
+  if ((m = route.match(/^PUT \/api\/receipts\/(\d{4}-\d{2})$/))) {
+    const body = init.body as Blob;
+    const r = {
+      month: m[1],
+      price_cents: Number(url.searchParams.get("price_cents")),
+      filename: url.searchParams.get("filename") ?? "Rechnung.pdf",
+      content_type: body.type,
+      size: body.size,
+      uploaded_at: new Date().toISOString(),
+      blob: body,
+    };
+    receipts.set(m[1], r);
+    return r as T;
+  }
+
+  if ((m = route.match(/^POST \/api\/receipts\/(\d{4}-\d{2})\/price$/))) {
+    const r = receipts.get(m[1]);
+    if (!r)
+      throw new ApiError(
+        404,
+        "Für diesen Monat ist keine Rechnung hochgeladen",
+      );
+    r.price_cents = (
+      JSON.parse(String(init.body)) as { price_cents: number }
+    ).price_cents;
+    return r as T;
   }
 
   if (route === "GET /api/watches") return (sc.leer ? [] : watches) as T;
 
   if (route === "POST /api/watches") {
-    const b = JSON.parse(String(init.body)) as { from_eva: string; to_eva: string; direction: "both" | "fwd" | "back" };
-    const [from, to] = b.direction === "back" ? [b.to_eva, b.from_eva] : [b.from_eva, b.to_eva];
-    const lines = [...new Set([...(linesBetween(from, to) ?? []), ...(b.direction === "both" ? linesBetween(to, from) ?? [] : [])])];
+    const b = JSON.parse(String(init.body)) as {
+      from_eva: string;
+      to_eva: string;
+      direction: "both" | "fwd" | "back";
+    };
+    const [from, to] =
+      b.direction === "back" ? [b.to_eva, b.from_eva] : [b.from_eva, b.to_eva];
+    const lines = [
+      ...new Set([
+        ...(linesBetween(from, to) ?? []),
+        ...(b.direction === "both" ? (linesBetween(to, from) ?? []) : []),
+      ]),
+    ];
     const id = Math.max(0, ...watches.map((w) => w.id)) + 1;
-    watches = [...watches, mkWatch(id, from, to, b.direction === "both", lines)];
+    watches = [
+      ...watches,
+      mkWatch(id, from, to, b.direction === "both", lines),
+    ];
     return { id, watch_ids: [id] } as T;
   }
 
@@ -293,7 +604,9 @@ export async function mockApi<T>(path: string, init: RequestInit, token: string 
 
   if (route === "GET /api/stations") {
     const q = (url.searchParams.get("q") ?? "").toLowerCase();
-    return Object.values(ST).filter((s) => s.name.toLowerCase().includes(q)) as T;
+    return Object.values(ST).filter((s) =>
+      s.name.toLowerCase().includes(q),
+    ) as T;
   }
 
   if (route === "GET /api/connections") {

@@ -5,7 +5,7 @@ Muster für neue Tests:
         h.world.train(line, "100", at(6, 0), delays=[0, 5, 25, 25, 20, 20, 21])
         h.watch(line)
         h.run_until(at(8, 0))
-        assert h.case("100")["max_delay_min"] == 25
+        assert h.case("100")["arr_delay_min"] == 21
 """
 
 from __future__ import annotations

@@ -7,20 +7,31 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel
 
-from tracker import repo
+from tracker import claim, repo
 from tracker.clock import Clock, to_berlin
 from tracker.config import Settings
 from tracker.db import Database, dt
+from tracker.engine.claims import month_claim
 from tracker.model import Kind, coupled_through, norm_line
 from tracker.source.base import Source, SourceError
 from tracker.web import auth
 
 MONTH = re.compile(r"^\d{4}-\d{2}$")
+
+# Rechnung: Dateitypen, die das Servicecenter per Mail verarbeitet (bahn.de, EU-Formular), höchstens 5 MB
+RECEIPT_TYPES = {
+    "application/pdf": ".pdf",
+    "image/jpeg": ".jpg",
+    "image/png": ".png",
+    "image/gif": ".gif",
+    "image/tiff": ".tif",
+}
+RECEIPT_MAX_BYTES = 5 * 1024 * 1024
 
 
 _basic = HTTPBasic(auto_error=False)
@@ -42,6 +53,10 @@ User = Annotated[str, Depends(require_user)]
 
 
 Direction = Literal["fwd", "back", "both"]
+
+
+class PriceIn(BaseModel):
+    price_cents: int
 
 
 class WatchIn(BaseModel):
@@ -78,7 +93,7 @@ def create_app(settings: Settings, db: Database, source: Source, clock: Clock) -
     app.add_middleware(  # Frontend liegt auf einer anderen Origin (GitHub Pages)
         CORSMiddleware,
         allow_origins=list(settings.cors_origins),
-        allow_methods=["GET", "POST", "DELETE"],
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
         max_age=600,
     )
@@ -239,8 +254,11 @@ def create_app(settings: Settings, db: Database, source: Source, clock: Clock) -
 
     @app.post("/api/review/{case_id}/accept")
     def api_accept(_: User, case_id: int) -> dict:
-        with db.connect() as conn:
-            cid = repo.accept_case(conn, case_id, clock.now())
+        try:
+            with db.connect() as conn:
+                cid = repo.accept_case(conn, case_id, clock.now())
+        except repo.DuplicateCase as e:
+            raise HTTPException(409, str(e)) from e
         if cid is None:
             raise HTTPException(404, "Fall nicht gefunden")
         return {"confirmed_id": cid}
@@ -257,6 +275,102 @@ def create_app(settings: Settings, db: Database, source: Source, clock: Clock) -
         month = check_month(month)
         with db.connect() as conn:
             return {"month": month, "cases": repo.list_confirmed(conn, month)}
+
+    def claim_summary(conn, month: str) -> dict:
+        c = month_claim(conn, month)
+        row = repo.get_claim(conn, month)
+        today = to_berlin(clock.now()).date()
+        return {
+            "month": month,
+            "phase": c.phase(today, sent=bool(row and row["sent_at"])),
+            "cases": len(c.cases),
+            "skipped": [{"id": s.id, "reason": s.reason} for s in c.skipped],
+            "total_min": c.total_min,
+            "units": c.units,
+            "unit_min": claim.UNIT_MIN,
+            "rate_cents": claim.RATE_CENTS,
+            "raw_cents": c.raw_cents,
+            "payable_cents": c.payable_cents,
+            "cap_cents": c.cap_cents,
+            "bagatelle_cents": claim.BAGATELLE_CENTS,
+            "due": c.due,
+            "cap_reached": c.cap_reached,
+            "min_for_due": c.min_for_due,
+            "min_for_cap": c.min_for_cap,
+            "price": {"cents": c.price.cents, "source": c.price.source, "from_month": c.price.from_month},
+            "receipt": repo.receipt_info(conn, month),
+            "sendable_from": c.sendable_from.isoformat(),
+            "expires": c.expires.isoformat(),
+            "prepared": None if row is None else {"reason": row["reason"], "at": row["prepared_at"]},
+            "sent_at": row["sent_at"] if row else None,
+        }
+
+    @app.get("/api/claim")
+    def api_claim(_: User, month: str | None = None) -> dict:
+        """Anspruch eines Monats: Fortschritt zur Auszahlungsgrenze (über 4 €) und zur Obergrenze (25 %)."""
+        month = check_month(month)
+        with db.connect() as conn:
+            return claim_summary(conn, month)
+
+    @app.get("/api/claim/draft")
+    def api_claim_draft(_: User, month: str | None = None) -> dict:
+        """Text des Antrags (IBAN maskiert). Gibt es erst, wenn der Antrag vorbereitet ist."""
+        month = check_month(month)
+        with db.connect() as conn:
+            if repo.get_claim(conn, month) is None:
+                raise HTTPException(404, "Für diesen Monat ist noch kein Antrag vorbereitet")
+            c = month_claim(conn, month)
+            receipt = repo.receipt_info(conn, month)
+        return claim.render(c, settings.profile, receipt["filename"] if receipt else None)
+
+    @app.put("/api/receipts/{month}", status_code=201)
+    async def api_put_receipt(_: User, request: Request, month: str, price_cents: int, filename: str) -> dict:
+        """Rechnung hochladen: Datei als Body (Content-Type = Dateityp), gezahlter Preis in Cent."""
+        month = check_month(month)
+        ctype = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
+        if ctype not in RECEIPT_TYPES:
+            raise HTTPException(415, "Nur PDF, JPG, PNG, GIF oder TIF")
+        if not 100 <= price_cents <= 20_000:
+            raise HTTPException(422, "Preis zwischen 1 € und 200 € angeben")
+        data = await request.body()
+        if not data:
+            raise HTTPException(422, "Leere Datei")
+        if len(data) > RECEIPT_MAX_BYTES:
+            raise HTTPException(413, "Datei größer als 5 MB")
+        name = re.sub(r"[^\w.\- ]", "_", filename).strip() or f"Rechnung-{month}{RECEIPT_TYPES[ctype]}"
+        with db.connect() as conn:
+            repo.save_receipt(conn, month, price_cents, name[:120], ctype, data, clock.now())
+            return repo.receipt_info(conn, month)
+
+    @app.post("/api/receipts/{month}/price")
+    def api_receipt_price(_: User, month: str, p: PriceIn) -> dict:
+        month = check_month(month)
+        if not 100 <= p.price_cents <= 20_000:
+            raise HTTPException(422, "Preis zwischen 1 € und 200 € angeben")
+        with db.connect() as conn:
+            if not repo.set_receipt_price(conn, month, p.price_cents):
+                raise HTTPException(404, "Für diesen Monat ist keine Rechnung hochgeladen")
+            return repo.receipt_info(conn, month)
+
+    @app.get("/api/receipts/{month}/file")
+    def api_receipt_file(_: User, month: str) -> Response:
+        month = check_month(month)
+        with db.connect() as conn:
+            r = repo.receipt_file(conn, month)
+        if r is None:
+            raise HTTPException(404, "Keine Rechnung für diesen Monat")
+        return Response(
+            r["data"],
+            media_type=r["content_type"],
+            headers={"Content-Disposition": f'inline; filename="{r["filename"]}"'},
+        )
+
+    @app.delete("/api/receipts/{month}", status_code=204)
+    def api_delete_receipt(_: User, month: str) -> None:
+        month = check_month(month)
+        with db.connect() as conn:
+            if not repo.delete_receipt(conn, month):
+                raise HTTPException(404, "Keine Rechnung für diesen Monat")
 
     @app.get("/api/watches")
     def api_watches(_: User) -> list[dict]:

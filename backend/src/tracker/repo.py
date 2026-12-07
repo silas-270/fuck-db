@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
+from tracker.claim import exclusion_hints
 from tracker.clock import to_berlin
 from tracker.db import dt, ts
 from tracker.model import Coupled, StopEvent, StopRef, Watch, norm, norm_line
@@ -171,8 +172,6 @@ class RunRow:
     to_eva: str
     planned_start: datetime | None
     planned_end: datetime | None
-    max_delay_min: int
-    max_delay_eva: str | None
     end_delay_min: int | None
     end_type: str | None
 
@@ -187,8 +186,6 @@ class RunRow:
             r["to_eva"],
             dt(r["planned_start"]),
             dt(r["planned_end"]),
-            r["max_delay_min"],
-            r["max_delay_eva"],
             r["end_delay_min"],
             r["end_type"],
         )
@@ -387,11 +384,9 @@ def _review_item(conn: sqlite3.Connection, r: sqlite3.Row) -> dict:
         "actual_dep": dep["actual"] if dep else None,
         "planned_arr": _local(r["planned_end"]),
         "actual_arr": arr["actual"] if arr else None,
-        "max_delay_min": r["max_delay_min"],
-        "max_delay_station": r["max_delay_station"],
-        "max_delay_planned": _local(r["max_delay_planned"]),
         "arr_delay_min": r["end_delay_min"],
         "cause_codes": json.loads(r["cause_codes"]),
+        "exclusion_hints": exclusion_hints(json.loads(r["cause_codes"])),
         "coupled": json.loads(r["coupled"]),
         "stops": stops,
     }
@@ -409,17 +404,43 @@ def review_count(conn: sqlite3.Connection) -> int:
     return conn.execute("SELECT count(*) FROM delay_cases").fetchone()[0]
 
 
+class DuplicateCase(Exception):
+    """Derselbe Zug ist für den Tag schon bestätigt (zwei Strecken, ein Zug): kein doppelter Antrag."""
+
+
+def _numbers(train_number: str, coupled: list[dict]) -> set[str]:
+    return {train_number, *(p["train_number"] for p in coupled)}
+
+
+def confirmed_twin(conn: sqlite3.Connection, c: dict) -> sqlite3.Row | None:
+    """Bestätigter Fall mit demselben Zug (oder einem gekuppelten Teil) am selben Tag."""
+    mine = _numbers(c["train_number"], c["coupled"])
+    for r in conn.execute(
+        "SELECT * FROM confirmed_cases WHERE substr(planned_dep, 1, 10) = ?", (c["planned_dep"][:10],)
+    ):
+        if _numbers(r["train_number"], json.loads(r["coupled"])) & mine:
+            return r
+    return None
+
+
 def accept_case(conn: sqlite3.Connection, case_id: int, now: datetime) -> int | None:
-    """✓: Schnappschuss in den Monatsspeicher, offenen Fall löschen. Gibt die neue id zurück."""
+    """✓: Schnappschuss in den Monatsspeicher, offenen Fall löschen. Gibt die neue id zurück.
+
+    Ist derselbe Zug am selben Tag schon bestätigt, wird nichts gespeichert (DuplicateCase)."""
     r = conn.execute(_REVIEW_SQL + " WHERE c.id = ?", (case_id,)).fetchone()
     if r is None:
         return None
     c = _review_item(conn, r)
+    if (twin := confirmed_twin(conn, c)) is not None:
+        raise DuplicateCase(
+            f"{c['line']} am {to_berlin(dt(r['planned_start'])):%d.%m.} ist schon bestätigt "
+            f"({twin['from_name']} → {twin['to_name']})"
+        )
     cur = conn.execute(
         "INSERT INTO confirmed_cases(month, confirmed_at, line, train_number, journey_id, origin, "
         "destination, from_eva, from_name, to_eva, to_name, planned_dep, actual_dep, planned_arr, "
-        "actual_arr, max_delay_min, max_delay_station, max_delay_planned, arr_delay_min, cause_codes, "
-        "stops, coupled) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "actual_arr, arr_delay_min, cause_codes, stops, coupled) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             c["month"],
             ts(now),
@@ -436,9 +457,6 @@ def accept_case(conn: sqlite3.Connection, case_id: int, now: datetime) -> int | 
             c["actual_dep"],
             c["planned_arr"],
             c["actual_arr"],
-            c["max_delay_min"],
-            c["max_delay_station"],
-            c["max_delay_planned"],
             c["arr_delay_min"],
             json.dumps(c["cause_codes"], ensure_ascii=False),
             json.dumps(c["stops"], ensure_ascii=False),
@@ -462,12 +480,85 @@ def list_confirmed(conn: sqlite3.Connection, month: str | None = None) -> list[d
     for r in conn.execute(sql + " ORDER BY planned_dep", args):
         d = dict(r)
         d["cause_codes"] = json.loads(d["cause_codes"])
+        d["exclusion_hints"] = exclusion_hints(d["cause_codes"])
         d["stops"] = json.loads(d["stops"])
         d["coupled"] = json.loads(d["coupled"])
         d["service_date"] = d["planned_dep"][:10]
         d["claimed"] = d.pop("claim_id") is not None
         out.append(d)
     return out
+
+
+def confirmed_months(conn: sqlite3.Connection) -> list[str]:
+    return [r[0] for r in conn.execute("SELECT DISTINCT month FROM confirmed_cases ORDER BY month")]
+
+
+# --- Anträge ----------------------------------------------------------------
+def get_claim(conn: sqlite3.Connection, month: str) -> sqlite3.Row | None:
+    return conn.execute("SELECT * FROM claims WHERE month = ?", (month,)).fetchone()
+
+
+def prepare_claim(conn: sqlite3.Connection, month: str, reason: str, now: datetime) -> None:
+    """Antrag als vorbereitet markieren; bei Monatsende wird aus 'cap' 'month_end' (endgültige Fassung)."""
+    conn.execute(
+        "INSERT INTO claims(month, reason, prepared_at) VALUES (?, ?, ?) "
+        "ON CONFLICT(month) DO UPDATE SET reason = excluded.reason, prepared_at = excluded.prepared_at "
+        "WHERE claims.sent_at IS NULL AND claims.reason <> excluded.reason",
+        (month, reason, ts(now)),
+    )
+
+
+def drop_claim(conn: sqlite3.Connection, month: str) -> None:
+    """Vorbereiteten (nicht gesendeten) Antrag verwerfen, z. B. wenn er nach ✗ nicht mehr reicht."""
+    conn.execute("DELETE FROM claims WHERE month = ? AND sent_at IS NULL", (month,))
+
+
+# --- Rechnungen ------------------------------------------------------------
+def receipt_prices(conn: sqlite3.Connection) -> dict[str, int]:
+    return {r["month"]: r["price_cents"] for r in conn.execute("SELECT month, price_cents FROM receipts")}
+
+
+def receipt_info(conn: sqlite3.Connection, month: str) -> dict | None:
+    r = conn.execute(
+        "SELECT month, price_cents, filename, content_type, length(data) AS size, uploaded_at "
+        "FROM receipts WHERE month = ?",
+        (month,),
+    ).fetchone()
+    return dict(r) if r else None
+
+
+def receipt_file(conn: sqlite3.Connection, month: str) -> sqlite3.Row | None:
+    return conn.execute(
+        "SELECT filename, content_type, data FROM receipts WHERE month = ?", (month,)
+    ).fetchone()
+
+
+def save_receipt(
+    conn: sqlite3.Connection,
+    month: str,
+    price_cents: int,
+    filename: str,
+    content_type: str,
+    data: bytes,
+    now: datetime,
+) -> None:
+    conn.execute(
+        "INSERT INTO receipts(month, price_cents, filename, content_type, data, uploaded_at) "
+        "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(month) DO UPDATE SET price_cents = excluded.price_cents, "
+        "filename = excluded.filename, content_type = excluded.content_type, data = excluded.data, "
+        "uploaded_at = excluded.uploaded_at",
+        (month, price_cents, filename, content_type, data, ts(now)),
+    )
+
+
+def set_receipt_price(conn: sqlite3.Connection, month: str, price_cents: int) -> bool:
+    return (
+        conn.execute("UPDATE receipts SET price_cents = ? WHERE month = ?", (price_cents, month)).rowcount > 0
+    )
+
+
+def delete_receipt(conn: sqlite3.Connection, month: str) -> bool:
+    return conn.execute("DELETE FROM receipts WHERE month = ?", (month,)).rowcount > 0
 
 
 # --- Aufräumen --------------------------------------------------------------

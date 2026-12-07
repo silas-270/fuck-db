@@ -9,13 +9,27 @@ from datetime import UTC, datetime
 from importlib import resources
 from pathlib import Path
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 # Verlustfreie Schritte: Version -> Anweisungen auf die nächste Version
 MIGRATIONS = {
     3: [
         "ALTER TABLE runs ADD COLUMN coupled TEXT NOT NULL DEFAULT '[]'",
         "ALTER TABLE confirmed_cases ADD COLUMN coupled TEXT NOT NULL DEFAULT '[]'",
+    ],
+    # Fall = echte Ankunft in B ab 20 min (Teil C Nr. 8.1), nicht mehr das Maximum unterwegs.
+    # Offene Fälle nach alter Regel fliegen raus; bestätigte bleiben, zählen aber nur mit Ankunft >= 20.
+    4: [
+        "DELETE FROM delay_cases WHERE run_id IN (SELECT id FROM runs WHERE end_type IS NOT 'REAL' "
+        "OR end_delay_min IS NULL OR end_delay_min < 20)",
+        *(
+            f"ALTER TABLE runs DROP COLUMN {c}"
+            for c in ("max_delay_min", "max_delay_eva", "max_delay_station", "max_delay_planned")
+        ),
+        *(
+            f"ALTER TABLE confirmed_cases DROP COLUMN {c}"
+            for c in ("max_delay_min", "max_delay_station", "max_delay_planned")
+        ),
     ],
 }
 

@@ -3,9 +3,11 @@
 tick():
   1. Abfragen  – fällige Strecken (festes Intervall): alle Halte der Teilstrecke A..B
   2. Ingest    – passende Tafeleinträge (Linie + Fahrtrichtung) in runs/run_stops schreiben
-  3. Bewerten  – laufendes Maximum aus *echten* Werten fortschreiben (sinkt nie)
-  4. Abschluss – Fahrt endet mit echter Ankunft an B; Maximum >= Grenzwert -> Fall in die Prüfliste
-  5. Aufräumen – alte geschlossene Fahrten ohne offenen Fall löschen
+  3. Bewerten  – Soll-Zeiten und Ankunft an B fortschreiben
+  4. Abschluss – Fahrt endet mit echter Ankunft an B; Ankunft >= 20 min zu spät -> Fall in die Prüfliste
+     (Teil C Nr. 8.1 Deutschlandtarif: maßgeblich ist die Verspätung am Zielbahnhof, siehe claim.py)
+  5. Anträge   – Monat mit erreichter Obergrenze oder abgelaufener Monat mit Anspruch: Antrag vorbereiten
+  6. Aufräumen – alte geschlossene Fahrten ohne offenen Fall löschen
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ from tracker import repo
 from tracker.clock import Clock, to_berlin
 from tracker.config import Settings
 from tracker.db import Database, dt, ts
+from tracker.engine.claims import update_claims
 from tracker.model import Kind, StopEvent, TimeType, Watch, coupled_through
 from tracker.source.base import AuthError, Source, SourceError
 
@@ -35,6 +38,7 @@ class TickReport:
     new_runs: int = 0
     closed: int = 0
     cases: int = 0
+    claims: list[str] = field(default_factory=list)
     purged: int = 0
 
 
@@ -63,6 +67,7 @@ class Engine:
             for run_id in touched:
                 self._evaluate(conn, run_id)
             self._finalize(conn, now, rep)
+            rep.claims = update_claims(conn, now)
             rep.purged = repo.purge(conn, now - self.s.purge_after)
             if rep.failed or rep.auth_error:
                 repo.heartbeat_error(
@@ -149,19 +154,6 @@ class Engine:
         dep_a = rows.get(run.from_eva, {}).get("dep")
         arr_b = rows.get(run.to_eva, {}).get("arr")
 
-        # Wert je Halt: an A die Abfahrt, an B die Ankunft, dazwischen Ankunft (sonst Abfahrt)
-        per_station: list[sqlite3.Row] = []
-        for eva, ev in rows.items():
-            if eva == run.from_eva:
-                cands = [ev.get("dep")]
-            elif eva == run.to_eva:
-                cands = [ev.get("arr")]
-            else:
-                cands = [ev.get("arr"), ev.get("dep")]
-            usable = [r for r in cands if r is not None and not r["cancelled"]]
-            if usable:
-                per_station.append(usable[0])
-
         planned = [dt(r["planned"]) for ev in rows.values() for r in ev.values()]
         start = dt(dep_a["planned"]) if dep_a else min(planned)
         end = dt(arr_b["planned"]) if arr_b else max(planned)
@@ -171,18 +163,6 @@ class Engine:
             "service_date": to_berlin(start).date().isoformat(),
         }
 
-        # Nur tatsächlich gemeldete Zeiten zählen; das Maximum sinkt nie
-        real = [
-            r for r in per_station if r["time_type"] == TimeType.REAL.value and r["delay_min"] is not None
-        ]
-        best = max(real, key=lambda r: (r["delay_min"], r["planned"]), default=None)
-        if best is not None and (run.max_delay_eva is None or best["delay_min"] > run.max_delay_min):
-            fields |= {
-                "max_delay_min": best["delay_min"],
-                "max_delay_eva": best["eva"],
-                "max_delay_station": best["station_name"],
-                "max_delay_planned": best["planned"],
-            }
         if arr_b is not None:
             fields["end_delay_min"] = None if arr_b["cancelled"] else arr_b["delay_min"]
             fields["end_type"] = "CANCELLED" if arr_b["cancelled"] else arr_b["time_type"]
@@ -212,12 +192,19 @@ class Engine:
         return None
 
     def _is_case(self, conn: sqlite3.Connection, run: repo.RunRow) -> bool:
-        """Fall nur, wenn der Zug A wirklich bedient hat und das echte Maximum den Grenzwert erreicht."""
+        """Fall nur, wenn der Zug A wirklich bedient hat und *tatsächlich* mindestens 20 min zu spät in B
+        angekommen ist. Verspätungen unterwegs zählen nicht, Prognosen auch nicht."""
         dep_a = conn.execute(
             "SELECT cancelled FROM run_stops WHERE run_id = ? AND eva = ? AND kind = 'dep'",
             (run.id, run.from_eva),
         ).fetchone()
-        return dep_a is not None and not dep_a["cancelled"] and run.max_delay_min >= self.s.case_threshold_min
+        return (
+            dep_a is not None
+            and not dep_a["cancelled"]
+            and run.end_type == TimeType.REAL.value
+            and run.end_delay_min is not None
+            and run.end_delay_min >= self.s.case_threshold_min
+        )
 
 
 __all__ = ["Engine", "TickReport", "ts"]

@@ -12,6 +12,17 @@ def _int(name: str, default: int) -> int:
     return int(os.environ.get(name, default))
 
 
+# Regulärer Monatspreis des Deutschland-Tickets ab Monat (YYYY-MM). Nur Rückfall für die Prognose, solange
+# für keinen Monat eine Rechnung hochgeladen ist; maßgeblich ist der gezahlte Preis (Teil C Nr. 8.1).
+# 63,00 € seit 01/2026, 66,80 € ab 01/2027 (Beschluss Koordinierungsrat 30.09.2026).
+REGULAR_PRICES_CENTS = {"2025-01": 5800, "2026-01": 6300, "2027-01": 6680}
+
+
+def regular_price_cents(month: str) -> int:
+    prices = sorted(REGULAR_PRICES_CENTS.items())
+    return next((v for k, v in reversed(prices) if k <= month), prices[0][1])
+
+
 @dataclass(frozen=True)
 class Profile:
     """Antragsteller (Deutschlandticket-Abo). Nur aus Env-Variablen, nie im Repo."""
@@ -97,7 +108,7 @@ class Profile:
 class Settings:
     # Engine
     collect_interval: timedelta = timedelta(minutes=5)  # jede Strecke in festem Takt
-    case_threshold_min: int = 20  # ab hier ist es ein Fall
+    case_threshold_min: int = 20  # Ankunftsverspätung in B, ab der ein Fall entsteht (Teil C Nr. 8.1)
     board_lookback: timedelta = timedelta(minutes=60)  # echte Werte bleiben so lange sichtbar
     board_window_min: int = 120
     close_timeout: timedelta = timedelta(hours=4)  # ohne echte Ankunft: nach Soll-Ende ohne Fall schließen

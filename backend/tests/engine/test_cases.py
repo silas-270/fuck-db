@@ -15,7 +15,7 @@ def test_punctual_train_creates_no_case(h, line):
     run = h.run("100")
     assert run["state"] == "closed"
     assert run["close_reason"] == "arrived"
-    assert run["max_delay_min"] == 2
+    assert run["end_delay_min"] == 2
 
 
 def test_delay_at_end_creates_case(h, line):
@@ -23,8 +23,6 @@ def test_delay_at_end_creates_case(h, line):
     h.watch(line)
     h.run_until(at(9, 0))
     c = h.case("101")
-    assert c["max_delay_min"] == 25
-    assert c["max_delay_station"] == "Grünau"
     assert c["arr_delay_min"] == 25
     assert c["month"] == "2026-12"
     assert (c["from_name"], c["to_name"]) == ("Adorf", "Grünau")
@@ -34,20 +32,18 @@ def test_case_appears_only_after_arrival(h, line):
     t = h.world.train(line, "150", at(6, 0), delays=[0, 30, 30, 30, 30, 30, 30])
     h.watch(line)
     h.run_until(t.true_time(6) - timedelta(minutes=2))
-    assert h.run("150")["max_delay_min"] == 30  # schon bekannt ...
-    assert h.cases() == []  # ... aber erst nach Ankunft an B in der Prüfliste
+    assert h.cases() == []  # +30 schon bekannt, aber erst nach echter Ankunft an B ein Fall
     h.run_until(at(9, 0))
-    assert h.case("150")["max_delay_min"] == 30
+    assert h.case("150")["arr_delay_min"] == 30
 
 
-def test_peak_mid_route_counts_even_if_train_catches_up(h, line):
+def test_peak_mid_route_is_no_case_if_train_catches_up(h, line):
+    """Teil C Nr. 8.1 / Teil A Nr. 8.2: maßgeblich ist die Ankunft am Zielbahnhof, nicht die Spitze."""
     h.world.train(line, "102", at(6, 0), delays=[0, 12, 35, 30, 20, 15, 12])
     h.watch(line)
     h.run_until(at(9, 0))
-    c = h.case("102")
-    assert c["max_delay_min"] == 35
-    assert c["max_delay_station"] == "Celle-Süd"
-    assert c["arr_delay_min"] == 12
+    assert h.cases() == []
+    assert h.run("102")["end_delay_min"] == 12
 
 
 def test_below_threshold_is_no_case(h, line):
@@ -55,14 +51,21 @@ def test_below_threshold_is_no_case(h, line):
     h.watch(line)
     h.run_until(at(9, 0))
     assert h.cases() == []
-    assert h.run("103")["max_delay_min"] == 19
+    assert h.run("103")["end_delay_min"] == 3
 
 
 def test_exactly_twenty_minutes_is_a_case(h, line):
-    h.world.train(line, "104", at(6, 0), delays=[0, 0, 0, 20, 0, 0, 0])
+    h.world.train(line, "104", at(6, 0), delays=[0, 0, 0, 5, 10, 15, 20])
     h.watch(line)
     h.run_until(at(9, 0))
-    assert h.case("104")["max_delay_min"] == 20
+    assert h.case("104")["arr_delay_min"] == 20
+
+
+def test_nineteen_minutes_at_arrival_is_no_case(h, line):
+    h.world.train(line, "108", at(6, 0), delays=[0, 30, 30, 30, 30, 25, 19])
+    h.watch(line)
+    h.run_until(at(9, 0))
+    assert h.cases() == []
 
 
 def test_overstated_forecast_that_never_happens_is_no_case(h, line):
@@ -74,26 +77,22 @@ def test_overstated_forecast_that_never_happens_is_no_case(h, line):
 
 
 def test_forecast_never_counts_only_real_values(h, line):
-    """Prognose +25 auf allen Halten, real nur +18: Maximum 18, kein Fall."""
+    """Prognose +25 auf allen Halten, real nur +18: kein Fall."""
     h.world.train(line, "151", at(6, 0), delays=18, pre_departure_delay=25)
     h.watch(line)
     h.run_until(at(5, 55))
-    assert h.run("151")["max_delay_min"] == 0  # Prognose allein setzt kein Maximum
     h.run_until(at(9, 0))
     assert h.cases() == []
-    assert h.run("151")["max_delay_min"] == 18
+    assert h.run("151")["end_delay_min"] == 18
 
 
-def test_running_maximum_never_drops(h, line):
-    """Eine echte Meldung wird später nach unten korrigiert: das gemerkte Maximum bleibt."""
-    t = h.world.train(line, "152", at(6, 0), delays=[0, 0, 28, 5, 5, 5, 5])
+def test_forecast_at_arrival_does_not_close_or_count(h, line):
+    """Bis kurz vor B prognostiziert die Tafel +30 für B, echt kommt der Zug mit +15 an: kein Fall."""
+    h.world.train(line, "152", at(6, 0), delays=[0, 30, 30, 30, 30, 30, 15])
     h.watch(line)
-    h.run_until(t.true_time(2) + timedelta(minutes=6))
-    assert h.run("152")["max_delay_min"] == 28
-    t.delays[2] = 3  # Korrektur der Quelle
     h.run_until(at(9, 0))
-    c = h.case("152")
-    assert c["max_delay_min"] == 28 and c["max_delay_station"] == "Celle-Süd"
+    assert h.cases() == []
+    assert h.run("152")["end_type"] == "REAL"
 
 
 def test_full_cancellation_is_no_case(h, line):
@@ -135,7 +134,7 @@ def test_long_outage_without_real_arrival_is_no_case(h, line):
     h.run_until(at(12, 0))
     assert h.cases() == []
     run = h.run("121")
-    assert run["max_delay_min"] == 25 and run["close_reason"] == "timeout"
+    assert run["close_reason"] == "timeout"
 
 
 def test_other_direction_and_other_line_are_ignored(h, world, line, back):
@@ -172,15 +171,15 @@ def test_segment_ignores_delay_outside(h, line):
     h.watch(line, "Celle-Süd", "Feldkirch Hbf")
     h.run_until(at(9, 0))
     assert h.cases() == []
-    assert h.run("140")["max_delay_min"] == 5
+    assert h.run("140")["end_delay_min"] == 5
 
 
 def test_segment_counts_delay_inside(h, line):
-    h.world.train(line, "141", at(6, 0), delays=[0, 0, 0, 22, 15, 0, 0])
+    h.world.train(line, "141", at(6, 0), delays=[0, 0, 0, 22, 24, 0, 0])
     h.watch(line, "Celle-Süd", "Eschental")
     h.run_until(at(9, 0))
     c = h.case("141")
-    assert c["max_delay_station"] == "Dornstadt"
+    assert c["arr_delay_min"] == 24
     assert [s["name"] for s in c["stops"]] == ["Celle-Süd", "Dornstadt", "Eschental"]
     assert c["stops"][0]["arr"] is None and c["stops"][-1]["dep"] is None
 
@@ -238,7 +237,7 @@ def test_every_regional_line_serving_both_stations_counts(h, world, line):
     h.watch(line, "Bergheim", "Dornstadt")
     h.run_until(at(9, 0))
     c = h.case("700")
-    assert c["line"] == "RB 5" and c["max_delay_min"] == 25
+    assert c["line"] == "RB 5" and c["arr_delay_min"] == 25
     assert {r["train_number"] for r in h.runs()} == {"700", "701"}
 
 
@@ -279,7 +278,7 @@ def test_coupled_wing_train_is_one_case(h, line):
     h.watch(line, "Adorf", "Celle-Süd")
     h.run_until(at(9, 0))
     (c,) = h.cases()
-    assert c["max_delay_min"] == 30
+    assert c["arr_delay_min"] == 30
     other = {"100": "200", "200": "100"}[c["train_number"]]
     assert [p["train_number"] for p in c["coupled"]] == [other]
     h.accept(c["train_number"])

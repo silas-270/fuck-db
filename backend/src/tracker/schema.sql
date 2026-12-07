@@ -1,4 +1,4 @@
--- Schema v3. Zeiten immer als ISO-8601 in UTC.
+-- Schema v5. Zeiten immer als ISO-8601 in UTC.
 CREATE TABLE IF NOT EXISTS stations (
     eva TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -47,12 +47,8 @@ CREATE TABLE IF NOT EXISTS runs (
     planned_start TEXT,                          -- Soll-Abfahrt an A
     planned_end TEXT,                            -- Soll-Ankunft an B
     state TEXT NOT NULL DEFAULT 'open',          -- open | closed
-    max_delay_min INTEGER NOT NULL DEFAULT 0,    -- laufendes Maximum, nur echte Werte, sinkt nie
-    max_delay_eva TEXT,
-    max_delay_station TEXT,
-    max_delay_planned TEXT,
-    end_delay_min INTEGER,                       -- Ankunft an B
-    end_type TEXT,
+    end_delay_min INTEGER,                       -- Ankunft an B: maßgeblich für den Fall
+    end_type TEXT,                               -- REAL = echte Ankunft
     cause_codes TEXT NOT NULL DEFAULT '[]',
     coupled TEXT NOT NULL DEFAULT '[]',          -- JSON: angekuppelte Zugteile (Flügelzug), siehe repo.add_coupled
     close_reason TEXT,                           -- arrived | cancelled | timeout | removed
@@ -115,10 +111,7 @@ CREATE TABLE IF NOT EXISTS confirmed_cases (
     actual_dep TEXT,
     planned_arr TEXT NOT NULL,
     actual_arr TEXT,
-    max_delay_min INTEGER NOT NULL,
-    max_delay_station TEXT,
-    max_delay_planned TEXT,
-    arr_delay_min INTEGER,
+    arr_delay_min INTEGER,                       -- echte Ankunft in B; zählt ab 20 min (claim.py)
     cause_codes TEXT NOT NULL DEFAULT '[]',
     stops TEXT NOT NULL DEFAULT '[]',            -- JSON: Halte der Teilstrecke mit Soll/Ist
     coupled TEXT NOT NULL DEFAULT '[]',          -- JSON: angekuppelte Zugteile (Flügelzug)
@@ -126,9 +119,30 @@ CREATE TABLE IF NOT EXISTS confirmed_cases (
 );
 CREATE INDEX IF NOT EXISTS confirmed_month ON confirmed_cases(month);
 
+-- Antrag je Geltungsmonat (Deutschland-Ticket = Kalendermonat). Eine Zeile entsteht, sobald der Text
+-- fertig ist: Obergrenze erreicht (reason 'cap') oder Monat vorbei mit Anspruch über 4 € ('month_end').
+-- Der Text selbst wird aus den bestätigten Fällen und dem Profil (Env) erzeugt, die IBAN liegt nie in der DB.
+CREATE TABLE IF NOT EXISTS claims (
+    month TEXT PRIMARY KEY,                      -- YYYY-MM
+    reason TEXT NOT NULL,                        -- cap | month_end
+    prepared_at TEXT NOT NULL,
+    sent_at TEXT
+);
+
 CREATE TABLE IF NOT EXISTS heartbeat (
     job TEXT PRIMARY KEY,
     last_ok_at TEXT,
     last_error TEXT,
     last_error_at TEXT
+);
+
+-- Rechnung des Deutschland-Tickets je Monat: Beleg über den gezahlten Preis (Teil C Nr. 8.2), geht als
+-- Anhang mit dem Antrag raus. Der Preis wird von Hand eingetragen; er bestimmt die Obergrenze (25 %).
+CREATE TABLE IF NOT EXISTS receipts (
+    month TEXT PRIMARY KEY,                      -- YYYY-MM
+    price_cents INTEGER NOT NULL,
+    filename TEXT NOT NULL,
+    content_type TEXT NOT NULL,
+    data BLOB NOT NULL,
+    uploaded_at TEXT NOT NULL
 );

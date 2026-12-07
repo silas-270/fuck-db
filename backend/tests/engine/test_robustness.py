@@ -11,7 +11,6 @@ def test_case_survives_api_outage_around_arrival(h, line):
     h.watch(line)
     h.run_until(at(9, 0))
     c = h.case("120")
-    assert c["max_delay_min"] == 28
     assert c["arr_delay_min"] == 28
 
 
@@ -33,7 +32,7 @@ def test_restart_mid_run_continues(h, line):
     h.restart()
     h.run_until(at(9, 0))
     c = h.case("123")
-    assert c["max_delay_min"] == 33
+    assert c["arr_delay_min"] == 30
 
 
 def test_gap_in_ticks_is_caught_up(h, line):
@@ -44,7 +43,7 @@ def test_gap_in_ticks_is_caught_up(h, line):
     h.clock.advance(timedelta(minutes=20))
     h.restart()
     h.run_until(at(9, 0))
-    assert h.case("124")["max_delay_min"] == 25
+    assert h.case("124")["arr_delay_min"] == 25
 
 
 def test_auth_error_stops_querying_in_same_tick(h, line):
@@ -115,7 +114,7 @@ def test_dst_change_day(h, line, clock):
     h.run_until(berlin(2027, 3, 28, 6, 0))
     c = h.case("130")
     assert c["month"] == "2027-03"
-    assert c["max_delay_min"] == 25
+    assert c["arr_delay_min"] == 25
 
 
 def test_accept_moves_case_to_month_store(h, line):
@@ -128,7 +127,6 @@ def test_accept_moves_case_to_month_store(h, line):
     assert h.cases() == []
     (c,) = h.confirmed("2026-12")
     assert c["train_number"] == "160" and c["line"] == "RE 99"
-    assert c["max_delay_min"] == 25 and c["max_delay_station"] == "Grünau"
     assert c["planned_dep"].startswith("2026-12-07T06:00") and c["actual_dep"].startswith("2026-12-07T06:00")
     assert c["arr_delay_min"] == 25 and c["cause_codes"] == ["43 Bauarbeiten"]
     assert len(c["stops"]) == 7 and c["stops"][-1]["arr"]["type"] == "REAL"

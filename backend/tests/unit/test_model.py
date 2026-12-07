@@ -110,20 +110,66 @@ def test_fake_clock_needs_timezone():
         FakeClock(datetime(2026, 1, 1))
 
 
+def _old_schema(d, version: int) -> None:
+    """Heutiges Schema auf alte Version zurückbauen (v4: mit Maximum-Spalten, v3: auch ohne coupled)."""
+    d.migrate()
+    with d.connect() as conn:
+        for t, cols in (
+            ("runs", ("max_delay_min INTEGER NOT NULL DEFAULT 0", "max_delay_eva TEXT",
+                      "max_delay_station TEXT", "max_delay_planned TEXT")),
+            ("confirmed_cases", ("max_delay_min INTEGER NOT NULL DEFAULT 0", "max_delay_station TEXT",
+                                 "max_delay_planned TEXT")),
+        ):  # fmt: skip
+            for c in cols:
+                conn.execute(f"ALTER TABLE {t} ADD COLUMN {c}")
+        if version == 3:
+            conn.execute("ALTER TABLE runs DROP COLUMN coupled")
+            conn.execute("ALTER TABLE confirmed_cases DROP COLUMN coupled")
+        conn.execute(f"PRAGMA user_version = {version}")
+
+
 def test_migration_from_v3_keeps_data(tmp_path):
-    """Schema 3 -> 4 (Spalte `coupled`) ohne Datenverlust: Strecken und Monatsspeicher bleiben."""
+    """Schema 3 -> 5 ohne Datenverlust: Strecken und Monatsspeicher bleiben."""
     from tracker.db import SCHEMA_VERSION, Database
 
     d = Database(tmp_path / "t.db")
-    d.migrate()
+    _old_schema(d, 3)
     with d.connect() as conn:
-        conn.execute("ALTER TABLE runs DROP COLUMN coupled")
-        conn.execute("ALTER TABLE confirmed_cases DROP COLUMN coupled")
         conn.execute("INSERT INTO stations(eva, name, name_norm) VALUES ('1', 'Adorf', 'adorf')")
-        conn.execute("PRAGMA user_version = 3")
     d.migrate()
     with d.connect() as conn:
         assert conn.execute("SELECT name FROM stations").fetchall()[0][0] == "Adorf"
         assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
         cols = {r[1] for r in conn.execute("PRAGMA table_info(runs)")}
-        assert "coupled" in cols
+        assert "coupled" in cols and "max_delay_min" not in cols
+
+
+def test_migration_from_v4_drops_cases_of_old_rule(tmp_path):
+    """v4 -> v5: offene Fälle ohne echte Ankunft >= 20 min fliegen raus, bestätigte bleiben."""
+    from tracker.db import Database
+
+    d = Database(tmp_path / "t.db")
+    _old_schema(d, 4)
+    with d.connect() as conn:
+        conn.execute(
+            "INSERT INTO watches(id, from_eva, from_name, to_eva, to_name, created_at, next_collect_at) "
+            "VALUES (1, 'a', 'A', 'b', 'B', 'x', 'x')"
+        )
+        for rid, end in ((1, 25), (2, 12)):
+            conn.execute(
+                "INSERT INTO runs(id, watch_id, run_key, line_name, train_number, origin, destination, "
+                "from_eva, from_name, to_eva, to_name, state, max_delay_min, end_delay_min, end_type, "
+                "first_seen_at, last_seen_at) VALUES (?, 1, ?, 'RE 1', ?, 'A', 'B', 'a', 'A', 'b', 'B', "
+                "'closed', 30, ?, 'REAL', 'x', 'x')",
+                (rid, f"k{rid}", str(rid), end),
+            )
+            conn.execute("INSERT INTO delay_cases(run_id, created_at) VALUES (?, 'x')", (rid,))
+        conn.execute(
+            "INSERT INTO confirmed_cases(month, confirmed_at, line, train_number, origin, destination, "
+            "from_eva, from_name, to_eva, to_name, planned_dep, planned_arr, max_delay_min, arr_delay_min) "
+            "VALUES ('2026-12', 'x', 'RE 1', '9', 'A', 'B', 'a', 'A', 'b', 'B', 'p', 'p', 30, 12)"
+        )
+    d.migrate()
+    with d.connect() as conn:
+        assert [r[0] for r in conn.execute("SELECT run_id FROM delay_cases")] == [1]
+        assert conn.execute("SELECT arr_delay_min FROM confirmed_cases").fetchone()[0] == 12

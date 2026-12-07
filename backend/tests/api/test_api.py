@@ -60,8 +60,8 @@ def test_review_accept_reject_and_month(client, h, line):
     assert client.get("/api/review").json() == []
     r = client.get("/api/delays", params={"month": "2026-12"})
     (c,) = r.json()["cases"]
-    assert c["train_number"] == "101" and c["line"] == "RE 99" and c["max_delay_min"] == 25
-    assert c["max_delay_station"] == "Grünau" and c["planned_dep"].startswith("2026-12-07T06:00")
+    assert c["train_number"] == "101" and c["line"] == "RE 99" and c["arr_delay_min"] == 25
+    assert c["planned_dep"].startswith("2026-12-07T06:00")
     assert [s["name"] for s in c["stops"]][0] == "Adorf"
     assert client.get("/api/delays", params={"month": "2027-01"}).json()["cases"] == []
     assert client.get("/api/delays").json()["month"] == "2026-12"  # Default: aktueller Monat

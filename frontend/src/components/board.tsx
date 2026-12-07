@@ -23,8 +23,8 @@ export function Board({
 }) {
   return (
     <section className={cn("overflow-hidden rounded-xl border bg-card", className)}>
-      <header className="flex min-h-14 items-center justify-between gap-3 border-b px-5">
-        <h2 className="flex items-center gap-2 font-semibold">{title}</h2>
+      <header className="flex min-h-14 items-center justify-between gap-3 border-b px-4 sm:px-5">
+        <h2 className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 font-semibold">{title}</h2>
         {aside}
       </header>
       <ul
@@ -49,7 +49,7 @@ export function BoardRow({
   return (
     <li
       className={cn(
-        "flex animate-in items-center gap-3 px-5 py-4 duration-200 fade-in-0 slide-in-from-left-1 sm:gap-5",
+        "flex animate-in items-center gap-3 px-4 py-4 duration-200 fade-in-0 slide-in-from-left-1 sm:gap-5 sm:px-5",
         leaving && "animate-row-out",
         className,
       )}
@@ -64,9 +64,9 @@ export function BoardSkeleton({ rows = 3, tile = true }: { rows?: number; tile?:
   return (
     <>
       {Array.from({ length: rows }, (_, i) => (
-        <li key={i} className="flex items-center gap-3 px-5 py-4 sm:gap-5" aria-hidden>
+        <li key={i} className="flex items-center gap-3 px-4 py-4 sm:gap-5 sm:px-5" aria-hidden>
           {tile && (
-            <div className="w-16 shrink-0 space-y-1.5 sm:w-20">
+            <div className="w-14 shrink-0 space-y-1.5 sm:w-20">
               <Skeleton className="h-3.5 w-14" />
               <Skeleton className="h-5 w-12" />
             </div>
@@ -86,7 +86,7 @@ export function BoardSkeleton({ rows = 3, tile = true }: { rows?: number; tile?:
 /** Durchsage statt Leerzustand mit Icon-Kreis */
 export function Notice({ title, children }: { title: React.ReactNode; children?: React.ReactNode }) {
   return (
-    <li className="flex items-start gap-3 px-5 py-6">
+    <li className="flex items-start gap-3 px-4 py-6 sm:px-5">
       <Megaphone className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
       <div className="space-y-0.5 text-sm">
         <p className="font-medium text-pretty">{title}</p>
@@ -98,7 +98,7 @@ export function Notice({ title, children }: { title: React.ReactNode; children?:
 
 export function ErrorNotice({ error, onRetry }: { error: Error; onRetry?: () => void }) {
   return (
-    <li className="flex flex-wrap items-start gap-3 px-5 py-6">
+    <li className="flex flex-wrap items-start gap-3 px-4 py-6 sm:px-5">
       <Megaphone className="mt-0.5 size-4 shrink-0 text-destructive" />
       <div className="min-w-0 flex-1 space-y-0.5 text-sm">
         <p className="font-medium text-pretty">

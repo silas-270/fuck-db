@@ -41,7 +41,7 @@ export function health(st: Status): { ok: boolean; problem: string | null; since
 function TopBar({ children }: { children?: React.ReactNode }) {
   return (
     <header className="sticky top-0 z-40 border-b bg-card dark:bg-background">
-      <div className={cn(WIDTH, "flex h-16 items-center gap-2 sm:gap-6")}>
+      <div className={cn(WIDTH, "flex h-16 items-center gap-1.5 sm:gap-6")}>
         <Link
           href="/"
           className="flex items-center gap-2 rounded-lg pr-1 outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
@@ -60,18 +60,19 @@ function StatusLight({ status }: { status: Status | undefined }) {
   const h = status && health(status);
   return (
     <span
-      className="flex min-w-20 items-center justify-end gap-2 text-sm text-muted-foreground"
+      className="flex min-w-0 items-center justify-end gap-1.5 text-sm text-muted-foreground sm:min-w-20 sm:gap-2"
       title={h ? (h.ok ? `Letzter Abruf ${dateTime(h.since)}` : h.problem!) : undefined}
     >
       {h && (
         <>
-          <span className={cn("size-2 rounded-full", h.ok ? "bg-success" : "bg-sev-3")} />
+          <span className={cn("size-2 shrink-0 rounded-full", h.ok ? "bg-success" : "bg-sev-3")} />
           {h.ok ? (
             <>
-              Läuft <span className="hidden sm:inline">· {hm(h.since)}</span>
+              <span className="hidden min-[380px]:inline">Läuft</span>{" "}
+              <span className="hidden sm:inline">· {hm(h.since)}</span>
             </>
           ) : (
-            <span className="font-medium text-destructive">Störung</span>
+            <span className="hidden font-medium text-destructive min-[380px]:inline">Störung</span>
           )}
         </>
       )}
@@ -87,7 +88,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col">
       <TopBar>
-        <nav className="flex items-center gap-1">
+        <nav className="flex items-center gap-0.5 sm:gap-1">
           {NAV.map((n) => {
             const active = norm(pathname) === norm(n.href);
             return (
@@ -96,7 +97,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 href={n.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring",
+                  "flex h-9 items-center gap-1.5 rounded-lg px-2 text-sm font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring sm:gap-2 sm:px-3",
                   active ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
                 )}
               >
@@ -106,9 +107,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             );
           })}
         </nav>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
           {status?.demo && (
-            <span className="rounded-md bg-gelb px-2 py-0.5 text-xs font-semibold text-gelb-foreground" title="Simulierte Züge">
+            <span className="rounded-md bg-gelb px-1.5 py-0.5 text-xs font-semibold text-gelb-foreground sm:px-2" title="Simulierte Züge">
               Demo
             </span>
           )}
@@ -145,7 +146,7 @@ export function ShellSkeleton() {
 /** Seitenkopf: Titel links, höchstens eine Aktion rechts */
 export function PageHeader({ title, children }: { title: React.ReactNode; children?: React.ReactNode }) {
   return (
-    <div className="mb-5 flex min-h-10 items-center justify-between gap-4">
+    <div className="mb-5 flex min-h-10 flex-wrap items-center justify-between gap-3 sm:gap-4">
       <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
       {children}
     </div>

@@ -72,17 +72,17 @@ export function ClaimMeter() {
           <p className="text-sm text-tafel-foreground/70">
             Entschädigung {monthLabel(c.month)}
           </p>
-          <p className="flex items-baseline gap-2">
+          <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <Flip
               value={euro(c.payable_cents)}
-              className="text-5xl font-bold tracking-tight text-gelb"
+              className="text-4xl font-bold tracking-tight text-gelb sm:text-5xl"
             />
             <span className="text-lg text-tafel-foreground/60">
               von {euro(c.cap_cents)}
             </span>
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
           <ReceiptDialog claim={c} />
           {c.prepared && <DraftDialog month={c.month} />}
         </div>
@@ -150,10 +150,10 @@ function Bar({ c }: { c: Claim }) {
           />
         )}
       </div>
-      <div className="relative h-4 text-xs text-tafel-foreground/70">
+      <div className="relative min-h-4 text-xs text-tafel-foreground/70 sm:h-4">
         {c.min_for_due !== null && (
           <span
-            className="absolute -translate-x-1/2 whitespace-nowrap"
+            className="block sm:absolute sm:-translate-x-1/2 sm:whitespace-nowrap"
             style={{ left: `${mark}%` }}
           >
             über {euro(c.bagatelle_cents)} wird ausgezahlt
@@ -252,13 +252,20 @@ function ReceiptDialog({ claim: c }: { claim: Claim }) {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         {r ? (
-          <Button variant="outline" size="sm" className={ghost}>
+          <Button
+            variant="outline"
+            size="sm"
+            className={cn(
+              ghost,
+              "h-auto min-h-8 max-w-full py-1.5 text-left whitespace-normal sm:h-8 sm:py-0 sm:whitespace-nowrap",
+            )}
+          >
             <Receipt /> 25 % von {euro(c.price.cents)}
           </Button>
         ) : (
           <Button
             size="sm"
-            className="bg-gelb text-gelb-foreground hover:bg-gelb/90"
+            className="h-auto min-h-8 max-w-full bg-gelb py-1.5 text-left whitespace-normal text-gelb-foreground hover:bg-gelb/90 sm:h-8 sm:py-0 sm:whitespace-nowrap"
             title={forecast ?? undefined}
           >
             <Upload /> {euro(c.price.cents)} · Prognose, Rechnung fehlt
@@ -399,7 +406,7 @@ function DraftDialog({ month }: { month: string }) {
       <DialogTrigger asChild>
         <Button
           size="sm"
-          className="bg-gelb text-gelb-foreground hover:bg-gelb/90"
+          className="h-auto min-h-8 max-w-full bg-gelb py-1.5 text-left whitespace-normal text-gelb-foreground hover:bg-gelb/90 sm:h-8 sm:py-0 sm:whitespace-nowrap"
         >
           <Mail /> Antrag ansehen
         </Button>
@@ -415,7 +422,7 @@ function DraftDialog({ month }: { month: string }) {
           <Skeleton className="h-72 w-full" />
         ) : (
           <div className="space-y-3 text-sm">
-            <p>
+            <p className="break-words">
               <span className="text-muted-foreground">Betreff:</span>{" "}
               <span className="font-medium">{d.subject}</span>
             </p>
@@ -424,7 +431,7 @@ function DraftDialog({ month }: { month: string }) {
                 <AttachmentButton key={a.kind} month={month} attachment={a} />
               ))}
             </div>
-            <pre className="max-h-[55vh] overflow-auto rounded-lg border bg-muted/50 p-4 font-sans text-sm leading-relaxed whitespace-pre-wrap">
+            <pre className="max-h-[55vh] overflow-auto rounded-lg border bg-muted/50 p-4 font-sans text-sm leading-relaxed break-words whitespace-pre-wrap">
               {d.body}
             </pre>
           </div>

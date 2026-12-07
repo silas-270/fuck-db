@@ -85,11 +85,11 @@ export function MonthBoard() {
         ) : (
           cases.map((c) => (
             <BoardRow key={c.id}>
-              <div className="w-16 shrink-0 text-sm font-medium text-muted-foreground tabular-nums sm:w-20">
+              <div className="w-14 shrink-0 text-sm font-medium text-muted-foreground tabular-nums sm:w-20">
                 {serviceDate(c.service_date)}
               </div>
               <div className="min-w-0 flex-1 space-y-1">
-                <p className="text-pretty">
+                <p className="text-pretty break-words">
                   <Route from={c.from_name} to={c.to_name} />
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
@@ -121,7 +121,7 @@ function Applicant() {
     revalidateOnFocus: false,
   });
   return (
-    <p className="min-h-4 px-1 text-xs text-muted-foreground">
+    <p className="min-h-4 px-1 text-xs break-words text-muted-foreground">
       {p && (
         <>
           Antrag auf {p.first_name} {p.last_name} · Deutschlandticket{" "}

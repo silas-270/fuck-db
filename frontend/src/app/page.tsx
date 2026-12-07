@@ -145,7 +145,7 @@ function CaseRow({
 }) {
   return (
     <BoardRow leaving={leaving}>
-      <div className="w-16 shrink-0 sm:w-20">
+      <div className="w-14 shrink-0 sm:w-20">
         <p className="text-lg leading-tight font-semibold tabular-nums">
           {hm(c.planned_dep)}
         </p>
@@ -154,7 +154,7 @@ function CaseRow({
         </p>
       </div>
       <div className="min-w-0 flex-1 space-y-1">
-        <p className="text-pretty">
+        <p className="text-pretty break-words">
           <Route from={c.from_name} to={c.to_name} />
         </p>
         <LineBadge name={c.line} />
@@ -178,7 +178,7 @@ function CaseRow({
           <Button
             variant="outline"
             size="icon"
-            className="hover:border-destructive/40 hover:bg-destructive/8 hover:text-destructive"
+            className="size-9 hover:border-destructive/40 hover:bg-destructive/8 hover:text-destructive sm:size-10"
             onClick={() => onDecide("reject")}
             disabled={leaving}
             title="Verwerfen"
@@ -188,6 +188,7 @@ function CaseRow({
           </Button>
           <Button
             size="icon"
+            className="size-9 sm:size-10"
             onClick={() => onDecide("accept")}
             disabled={leaving}
             title="Mitgefahren: in den Antrag"

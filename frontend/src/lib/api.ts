@@ -1,5 +1,7 @@
 // Zugriff aufs Backend. Login = HTTP Basic, die Zugangsdaten liegen nur im localStorage des Browsers.
 
+import { isMock, mockApi } from "@/lib/mock";
+
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").replace(/\/$/, "");
 
 const KEY = "tracker.auth";
@@ -36,6 +38,14 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(path: string, init: RequestInit = {}, token = getToken()): Promise<T> {
+  if (isMock()) {
+    try {
+      return await mockApi<T>(path, init, token);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401 && token && token === getToken()) setToken(null);
+      throw e;
+    }
+  }
   let res: Response;
   try {
     res = await fetch(API_URL + path, {

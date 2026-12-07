@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ShellSkeleton } from "@/components/app-shell";
 import { Logo } from "@/components/logo";
+import { isMock } from "@/lib/mock";
 
 function useToken(): string | null | undefined {
   // undefined = noch nicht gelesen (statischer Export rendert ohne localStorage vor)
@@ -82,7 +83,9 @@ function Login() {
               Anmelden
             </Button>
           </form>
-          <p className="mt-8 text-xs text-muted-foreground">Backend: {API_URL}</p>
+          <p className="mt-8 text-xs text-muted-foreground">
+            {isMock() ? "Mock-Daten: jedes Passwort außer „falsch“" : `Backend: ${API_URL}`}
+          </p>
         </div>
       </main>
     </div>

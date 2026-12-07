@@ -6,6 +6,7 @@ import { fetcher } from "@/lib/api";
 import { AuthGate } from "@/components/auth";
 import { AppShell } from "@/components/app-shell";
 import { Toaster } from "@/components/ui/sonner";
+import { MockPanel } from "@/components/mock-panel";
 
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
@@ -14,6 +15,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
         <AppShell>{children}</AppShell>
       </AuthGate>
       <Toaster position="bottom-right" />
+      <MockPanel />
     </SWRConfig>
   );
 }

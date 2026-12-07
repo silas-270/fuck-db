@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
 from tracker.clock import to_berlin
 from tracker.db import dt, ts
-from tracker.model import StopEvent, StopRef, Watch, norm, norm_line
+from tracker.model import Coupled, StopEvent, StopRef, Watch, norm, norm_line
 
 
 # --- Bahnhöfe ---------------------------------------------------------------
@@ -193,11 +194,15 @@ class RunRow:
         )
 
 
-def find_run(conn: sqlite3.Connection, watch_id: int, ev: StopEvent, window) -> int | None:
-    if ev.journey_id:
+def find_run(
+    conn: sqlite3.Connection, watch_id: int, ev: StopEvent, window, partners: Sequence[str] = ()
+) -> int | None:
+    """Fahrt zu `ev`: über die eigene journeyId, sonst über die eines angekuppelten Zugteils
+    (`partners`, Flügelzug: derselbe Zug bis B), zuletzt über Zugnummer und Zeit."""
+    keys = (["j:" + ev.journey_id] if ev.journey_id else []) + ["j:" + p for p in partners]
+    for key in keys:
         row = conn.execute(
-            "SELECT id FROM runs WHERE watch_id = ? AND run_key = ?",
-            (watch_id, "j:" + ev.journey_id),
+            "SELECT id FROM runs WHERE watch_id = ? AND run_key = ?", (watch_id, key)
         ).fetchone()
         if row:
             return row["id"]
@@ -209,6 +214,30 @@ def find_run(conn: sqlite3.Connection, watch_id: int, ev: StopEvent, window) -> 
         (watch_id, ev.train_number, hi, lo),
     ).fetchone()
     return row["id"] if row else None
+
+
+def add_coupled(conn: sqlite3.Connection, run_id: int, ev: StopEvent, parts: Sequence[Coupled]) -> None:
+    """Merkt sich die Zugteile, mit denen die Fahrt auf A..B gekuppelt ist (für Prüfliste und Antrag).
+
+    `ev` kann selbst ein Partner sein (sein Eintrag hängt sich an die Fahrt des anderen Teils);
+    der Teil, der die Fahrt angelegt hat, steht nicht in der Liste.
+    """
+    row = conn.execute("SELECT train_number, coupled FROM runs WHERE id = ?", (run_id,)).fetchone()
+    known = json.loads(row["coupled"])
+    have = {row["train_number"], *(c["train_number"] for c in known)}
+    candidates = [(ev.line_name, ev.train_number, ev.destination.name)] + [
+        (c.line_name, c.train_number, c.destination.name if c.destination else None) for c in parts
+    ]
+    added = False
+    for line, number, dest in candidates:
+        if number and number not in have:
+            known.append({"line": line, "train_number": number, "destination": dest})
+            have.add(number)
+            added = True
+    if added:
+        conn.execute(
+            "UPDATE runs SET coupled = ? WHERE id = ?", (json.dumps(known, ensure_ascii=False), run_id)
+        )
 
 
 def create_run(conn: sqlite3.Connection, w: Watch, ev: StopEvent, now: datetime) -> int:
@@ -363,6 +392,7 @@ def _review_item(conn: sqlite3.Connection, r: sqlite3.Row) -> dict:
         "max_delay_planned": _local(r["max_delay_planned"]),
         "arr_delay_min": r["end_delay_min"],
         "cause_codes": json.loads(r["cause_codes"]),
+        "coupled": json.loads(r["coupled"]),
         "stops": stops,
     }
 
@@ -389,7 +419,7 @@ def accept_case(conn: sqlite3.Connection, case_id: int, now: datetime) -> int | 
         "INSERT INTO confirmed_cases(month, confirmed_at, line, train_number, journey_id, origin, "
         "destination, from_eva, from_name, to_eva, to_name, planned_dep, actual_dep, planned_arr, "
         "actual_arr, max_delay_min, max_delay_station, max_delay_planned, arr_delay_min, cause_codes, "
-        "stops) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "stops, coupled) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             c["month"],
             ts(now),
@@ -412,6 +442,7 @@ def accept_case(conn: sqlite3.Connection, case_id: int, now: datetime) -> int | 
             c["arr_delay_min"],
             json.dumps(c["cause_codes"], ensure_ascii=False),
             json.dumps(c["stops"], ensure_ascii=False),
+            json.dumps(c["coupled"], ensure_ascii=False),
         ),
     )
     conn.execute("DELETE FROM delay_cases WHERE id = ?", (case_id,))
@@ -432,6 +463,7 @@ def list_confirmed(conn: sqlite3.Connection, month: str | None = None) -> list[d
         d = dict(r)
         d["cause_codes"] = json.loads(d["cause_codes"])
         d["stops"] = json.loads(d["stops"])
+        d["coupled"] = json.loads(d["coupled"])
         d["service_date"] = d["planned_dep"][:10]
         d["claimed"] = d.pop("claim_id") is not None
         out.append(d)

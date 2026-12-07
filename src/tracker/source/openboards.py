@@ -1,33 +1,34 @@
 """DB InfraGO OpenBoards API (Nachfolger der Timetables API).
 
-ACHTUNG – Stand 06.12.2026 UNGEPRÜFT: Die Feldnamen stammen aus der DB-Doku (Request-Beispiel)
-und einer Spec-Analyse in openhab-addons#22492, nicht aus echten Antworten. Der Parser ist
-deshalb tolerant (mehrere mögliche Pfade) und wirft SourceError, wenn Pflichtfelder fehlen,
-statt still falsche Daten zu liefern. Sobald ein API-Key da ist:
-    uv run python scripts/record_openboards.py <EVA>
-und die Fixtures in tests/fixtures/openboards/ durch echte Antworten ersetzen.
+Parser geprüft gegen echte Antworten (tests/fixtures/openboards/real_*), siehe Formatnotiz unten.
+Neue Aufnahmen: uv run python scripts/record_openboards.py <EVA>
 """
 
 from __future__ import annotations
 
+import math
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from typing import Any
 
 import httpx
 
 from tracker.engine.ratelimit import RateLimiter
-from tracker.model import Kind, StopEvent, StopRef, TimeType
+from tracker.model import LONG_DISTANCE_TYPES, Coupled, Kind, StopEvent, StopRef, TimeType
 from tracker.source.base import AuthError, SourceError
 
 ENDPOINT = {Kind.ARR: "arrivals", Kind.DEP: "departures"}
 
 
 MAX_ENTRIES = 50  # erlaubtes Maximum der API (getestet 06.12.2026; 51 -> HTTP 400)
-MIN_SPLIT_MINUTES = 10  # kleinstes Teilfenster beim Aufteilen gekürzter Tafeln
+MAX_PARALLEL = 10  # Teilfenster, die beim Nachholen gleichzeitig laufen (API-Limit: 10/s)
+DENSITY_MARGIN = 1.2  # Teilfenster 20 % kleiner als die Dichte der ersten Seite: sonst knapp wieder gekürzt
 
 
-def build_request(eva: str, start: datetime, minutes: int, max_via: int = 99) -> dict:
-    return {
+def build_request(
+    eva: str, start: datetime, minutes: int, max_via: int = 99, types: list[str] | None = None
+) -> dict:
+    body = {
         "stopPlaceOrStation": {"evaNumbers": [eva]},
         "timeWindow": {
             "timeStart": start.isoformat(timespec="seconds"),
@@ -38,6 +39,9 @@ def build_request(eva: str, start: datetime, minutes: int, max_via: int = 99) ->
         "boardConfigurations": ["NONE"],  # wirkt nicht zuverlässig, daher Filter in parse_board
         "languages": ["deu"],
     }
+    if types:
+        body["transportTypes"] = types  # Filter nach Verkehrsart (geprüft 07.12.2026)
+    return body
 
 
 class OpenBoardsSource:
@@ -61,11 +65,13 @@ class OpenBoardsSource:
             transport=transport,
         )
 
-    def raw(self, kind: Kind, eva: str, start: datetime, minutes: int) -> dict:
+    def raw(
+        self, kind: Kind, eva: str, start: datetime, minutes: int, types: list[str] | None = None
+    ) -> dict:
         if self.limiter is not None:
             self.limiter.acquire()  # jede einzelne HTTP-Anfrage zählt
         try:
-            r = self.client.post(ENDPOINT[kind], json=build_request(eva, start, minutes))
+            r = self.client.post(ENDPOINT[kind], json=build_request(eva, start, minutes, types=types))
         except httpx.HTTPError as e:
             raise SourceError(f"{type(e).__name__}: {e}") from e
         if r.status_code in (401, 403):
@@ -86,24 +92,74 @@ class OpenBoardsSource:
         return out
 
     def _complete(self, kind: Kind, eva: str, start: datetime, minutes: int) -> list[StopEvent]:
-        """Holt eine Tafel vollständig: Meldet die API gekürzte Verkehrsarten (große Bahnhöfe,
-        > 50 Züge je Art im Fenster), wird das Fenster halbiert und beide Hälften geholt."""
+        """Holt eine Tafel vollständig, mit so wenigen Anfragen wie möglich.
+
+        Die API liefert je Verkehrsart höchstens 50 Einträge, bei Kürzung die zeitlich ersten
+        (geprüft 07.12.2026, sortiert). Nachgeholt werden nur gekürzte Nahverkehrsarten, gefiltert
+        per `transportTypes` und ab dem letzten gelieferten Eintrag. Gekürzter Fernverkehr ist egal:
+        Er zählt nicht und wird nur benannt (große Bahnhöfe wie München Hbf: ICE, S-Bahn tief).
+        """
+        end = start + timedelta(minutes=minutes)
         doc = self.raw(kind, eva, start, minutes)
-        truncated = (doc.get("meta") or {}).get("truncatedTransportTypes") or []
-        if not truncated or minutes <= MIN_SPLIT_MINUTES:
-            return parse_board(doc, kind, eva)
-        half = minutes // 2
-        events = self._complete(kind, eva, start, half) + self._complete(
-            kind, eva, start + timedelta(minutes=half), minutes - half
-        )
-        seen: set[tuple] = set()
-        unique = []
-        for e in events:  # Züge an der Fenstergrenze kommen doppelt
-            key = (e.journey_id or e.train_number, e.planned)
-            if key not in seen:
-                seen.add(key)
-                unique.append(e)
-        return unique
+        events = parse_board(doc, kind, eva)
+        todo = [t for t in _truncated(doc) if t not in LONG_DISTANCE_TYPES]
+        if len(todo) == 1:
+            events += self._rest(kind, eva, todo[0], doc, start, end)
+        elif todo:  # z. B. München Hbf: S-Bahn und Regio gekürzt, beide gleichzeitig nachholen
+            with ThreadPoolExecutor(max_workers=len(todo)) as pool:
+                for part in pool.map(lambda t: self._rest(kind, eva, t, doc, start, end), todo):
+                    events += part
+        return _unique(events)
+
+    def _rest(
+        self, kind: Kind, eva: str, ttype: str, doc: dict, start: datetime, end: datetime
+    ) -> list[StopEvent]:
+        """Rest einer gekürzten Verkehrsart nach der Seite `doc` (Fenster start..end).
+
+        Aus der Dichte der Seite (50 Einträge in x Minuten) folgt, wie viele Teilfenster der Rest
+        braucht. Die laufen parallel; ein Teilfenster, das wieder gekürzt ist, blättert selbst weiter.
+        """
+        page = [e for e in doc.get(LIST_KEY[kind]) or [] if (e.get("transport") or {}).get("type") == ttype]
+        last = page[-1] if page else None
+        stamps = [t for t in (_time(last.get("time")), _time(last.get("timeSchedule"))) if t] if last else []
+        # Ab dem letzten Eintrag weiter (inklusive: weitere Züge in derselben Minute), mind. 1 min Fortschritt
+        resume = max(min(stamps, default=start), start + timedelta(minutes=1))
+        if resume >= end:
+            return []
+        covered = (resume - start).total_seconds()
+        n = max(1, min(MAX_PARALLEL, math.ceil(DENSITY_MARGIN * (end - resume).total_seconds() / covered)))
+        step = (end - resume) / n
+        windows = [(resume + i * step, resume + (i + 1) * step) for i in range(n)]
+
+        def fetch(w: tuple[datetime, datetime]) -> list[StopEvent]:
+            a, b = w
+            mins = max(1, math.ceil((b - a).total_seconds() / 60))
+            sub = self.raw(kind, eva, a, mins, types=[ttype])
+            got = parse_board(sub, kind, eva)
+            if ttype in _truncated(sub):
+                got += self._rest(kind, eva, ttype, sub, a, a + timedelta(minutes=mins))
+            return got
+
+        if n == 1:
+            return fetch(windows[0])
+        with ThreadPoolExecutor(max_workers=n) as pool:
+            return [e for part in pool.map(fetch, windows) for e in part]
+
+
+def _truncated(doc: dict) -> list[str]:
+    return [str(t) for t in (doc.get("meta") or {}).get("truncatedTransportTypes") or []]
+
+
+def _unique(events: list[StopEvent]) -> list[StopEvent]:
+    """Züge an Fenstergrenzen kommen doppelt: je Fahrt und Soll-Zeit nur einmal."""
+    seen: set[tuple] = set()
+    out = []
+    for e in events:
+        key = (e.journey_id or e.train_number, e.planned)
+        if key not in seen:
+            seen.add(key)
+            out.append(e)
+    return out
 
 
 # --------------------------------------------------------------------------- Parser
@@ -246,4 +302,24 @@ def _parse_entry(
         cause_codes=codes,
         operator=operators.get(admin, admin) if admin else None,
         transport_type=str(t["type"]) if t.get("type") else None,
+        coupled=tuple(c for c in (_coupled(x, names) for x in e.get("travelsWith") or []) if c),
+    )
+
+
+def _coupled(x: Any, names: dict[str, str]) -> Coupled | None:
+    """Eintrag aus `travelsWith`: ein Zugteil, der (bis `separationAt`) mit diesem Zug fährt."""
+    if not isinstance(x, dict):
+        return None
+    number = x.get("journeyNumber")
+    line = _get(x, "line.name", "journeyDescription")
+    if number is None and line is None:
+        return None
+    jid = x.get("journeyID") or x.get("journeyId")  # API: hier "journeyID", im Eintrag "journeyId"
+    sep = _get(x, "separationAt.evaNumber")
+    return Coupled(
+        journey_id=str(jid) if jid else None,
+        line_name=str(line) if line else f"{x.get('category') or ''} {number}".strip(),
+        train_number=str(number if number is not None else ""),
+        destination=_ref(x.get("destination"), names),
+        separation_eva=str(sep) if sep is not None else None,
     )

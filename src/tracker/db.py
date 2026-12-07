@@ -9,7 +9,15 @@ from datetime import UTC, datetime
 from importlib import resources
 from pathlib import Path
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
+
+# Verlustfreie Schritte: Version -> Anweisungen auf die nächste Version
+MIGRATIONS = {
+    3: [
+        "ALTER TABLE runs ADD COLUMN coupled TEXT NOT NULL DEFAULT '[]'",
+        "ALTER TABLE confirmed_cases ADD COLUMN coupled TEXT NOT NULL DEFAULT '[]'",
+    ],
+}
 
 
 def ts(dt: datetime | None) -> str | None:
@@ -29,11 +37,16 @@ class Database:
         self.path = Path(path)
 
     def migrate(self) -> None:
-        """Legt das Schema an. Ältere Schema-Versionen werden verworfen (keine Altdaten nötig)."""
+        """Legt das Schema an. Bekannte Versionen werden verlustfrei angehoben (MIGRATIONS),
+        unbekannte ältere verworfen."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
         schema = resources.files("tracker").joinpath("schema.sql").read_text(encoding="utf-8")
         with self.connect() as conn:
             version = conn.execute("PRAGMA user_version").fetchone()[0]
+            while version in MIGRATIONS:
+                for stmt in MIGRATIONS[version]:
+                    conn.execute(stmt)
+                version += 1
             if version != SCHEMA_VERSION:
                 conn.execute("PRAGMA foreign_keys=OFF")
                 tables = [

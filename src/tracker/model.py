@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import unicodedata
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -37,6 +38,21 @@ LONG_DISTANCE_CATEGORIES = frozenset(
 
 
 @dataclass(frozen=True)
+class Coupled:
+    """Angekuppelter Zugteil (Flügelzug), wie die Tafel ihn unter `travelsWith` meldet.
+
+    Beispiel: MEX18 Tübingen–Osterburken fährt bis Bad Friedrichshall-Jagstfeld zusammen mit dem
+    RB10a nach Mosbach-Neckarelz. Beide Teile stehen mit eigener journeyId auf der Tafel.
+    """
+
+    journey_id: str | None
+    line_name: str
+    train_number: str
+    destination: StopRef | None = None
+    separation_eva: str | None = None  # Trennung dort; None: gekuppelt bis zum Ende bzw. Vereinigung
+
+
+@dataclass(frozen=True)
 class StopEvent:
     """Ein Zug an einem Bahnhof (Ankunft oder Abfahrt), so wie eine Tafel ihn zeigt."""
 
@@ -57,6 +73,7 @@ class StopEvent:
     cause_codes: tuple[str, ...] = ()
     operator: str | None = None
     transport_type: str | None = None  # z. B. REGIONAL_TRAIN, CITY_TRAIN, HIGH_SPEED_TRAIN
+    coupled: tuple[Coupled, ...] = ()  # weitere Zugteile desselben Zugs (Flügelzug)
 
     @property
     def is_regional(self) -> bool:
@@ -71,6 +88,15 @@ class StopEvent:
         if self.actual is None or self.time_type is TimeType.SCHEDULE:
             return None
         return delay_minutes(self.planned, self.actual)
+
+
+def coupled_through(ev: StopEvent, before_b: Collection[str]) -> list[Coupled]:
+    """Zugteile, die mit `ev` bis B physisch derselbe Zug sind.
+
+    `before_b`: EVAs von A bis zum Halt vor B. Trennen sich die Teile dort, sind es ab da zwei Züge;
+    trennen sie sich erst in B oder dahinter, sitzt man auf A..B in einem einzigen Zug.
+    """
+    return [c for c in ev.coupled if c.separation_eva is None or c.separation_eva not in before_b]
 
 
 def delay_minutes(planned: datetime, actual: datetime) -> int:

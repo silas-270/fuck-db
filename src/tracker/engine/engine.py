@@ -19,7 +19,7 @@ from tracker import repo
 from tracker.clock import Clock, to_berlin
 from tracker.config import Settings
 from tracker.db import Database, dt, ts
-from tracker.model import Kind, StopEvent, TimeType, Watch
+from tracker.model import Kind, StopEvent, TimeType, Watch, coupled_through
 from tracker.source.base import AuthError, Source, SourceError
 
 log = logging.getLogger(__name__)
@@ -121,7 +121,10 @@ class Engine:
             for ev in events:
                 if not w.matches(ev):
                     continue
-                run_id = repo.find_run(conn, w.id, ev, self.s.match_window)
+                # Flügelzug: Zugteile, die bis B gekuppelt sind, sind eine einzige Fahrt (ein Fall)
+                parts = coupled_through(ev, w.evas[:-1])
+                partners = [c.journey_id for c in parts if c.journey_id]
+                run_id = repo.find_run(conn, w.id, ev, self.s.match_window, partners)
                 if run_id is None:
                     # Nur eine Abfahrt belegt, dass B noch kommt; eine Ankunft verrät nur die Herkunft.
                     # Ankünfte hängen sich daher nur an bekannte Fahrten (sonst Fahrten, die B nie erreichen).
@@ -132,6 +135,8 @@ class Engine:
                 elif repo.get_run(conn, run_id).state == "closed":
                     continue  # abgeschlossen: nichts mehr ändern (Rückblick sieht die Fahrt noch)
                 repo.upsert_stop(conn, run_id, ev, now)
+                if parts:
+                    repo.add_coupled(conn, run_id, ev, parts)
                 touched.add(run_id)
         return touched
 

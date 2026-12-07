@@ -108,3 +108,22 @@ def test_fake_clock_needs_timezone():
 
     with pytest.raises(ValueError):
         FakeClock(datetime(2026, 1, 1))
+
+
+def test_migration_from_v3_keeps_data(tmp_path):
+    """Schema 3 -> 4 (Spalte `coupled`) ohne Datenverlust: Strecken und Monatsspeicher bleiben."""
+    from tracker.db import SCHEMA_VERSION, Database
+
+    d = Database(tmp_path / "t.db")
+    d.migrate()
+    with d.connect() as conn:
+        conn.execute("ALTER TABLE runs DROP COLUMN coupled")
+        conn.execute("ALTER TABLE confirmed_cases DROP COLUMN coupled")
+        conn.execute("INSERT INTO stations(eva, name, name_norm) VALUES ('1', 'Adorf', 'adorf')")
+        conn.execute("PRAGMA user_version = 3")
+    d.migrate()
+    with d.connect() as conn:
+        assert conn.execute("SELECT name FROM stations").fetchall()[0][0] == "Adorf"
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(runs)")}
+        assert "coupled" in cols

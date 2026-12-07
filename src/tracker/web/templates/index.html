@@ -16,6 +16,7 @@
   <article class="case" id="case-{{ c.id }}">
     <div>
       <h4>{{ c.line }} <span class="muted">{{ c.train_number }}</span> · {{ c.service_date | date }}</h4>
+      {% if c.coupled %}<p class="muted"><small>Flügelzug, auf deiner Strecke ein einziger Zug: gekuppelt mit {% for p in c.coupled %}{{ p.line }} {{ p.train_number }}{% if p.destination %} → {{ p.destination }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</small></p>{% endif %}
       <div>{{ c.from_name }} → {{ c.to_name }} <span class="muted">(Zug {{ c.origin }} → {{ c.destination }})</span></div>
       <dl>
         <dt>Höchste Verspätung</dt>

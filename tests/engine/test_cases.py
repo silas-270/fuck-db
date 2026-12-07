@@ -261,3 +261,48 @@ def test_train_serving_only_boarding_station_is_ignored(h, world, line):
     h.watch(line, "Bergheim", "Dornstadt")
     h.run_until(at(9, 0))
     assert h.runs() == []
+
+
+# --- Flügelzug: zwei Zugteile, ein Zug ------------------------------------------------------------
+def wing_line(h, line):
+    """Flügel, der mit RE 99 bis Dornstadt gekuppelt fährt und dann nach Hainbach abzweigt."""
+    return h.world.line("RB 10", ["Adorf", "Bergheim", "Celle-Süd", "Dornstadt", "Hainbach"], [8, 6, 10, 11])
+
+
+def test_coupled_wing_train_is_one_case(h, line):
+    """Wie MEX18 + RB10a: Beide Teile stehen mit eigener journeyId auf der Tafel. Auf Adorf ->
+    Celle-Süd sitzt man in einem einzigen Zug, also genau ein Fall (kein doppelter Antrag)."""
+    delays = [0, 25, 30, 30]
+    main = h.world.train(line, "100", at(6, 0), delays=delays + [30, 30, 30])
+    wing = h.world.train(wing_line(h, line), "200", at(6, 0), delays=delays + [30])
+    h.world.couple(main, wing, split_at="Dornstadt")
+    h.watch(line, "Adorf", "Celle-Süd")
+    h.run_until(at(9, 0))
+    (c,) = h.cases()
+    assert c["max_delay_min"] == 30
+    other = {"100": "200", "200": "100"}[c["train_number"]]
+    assert [p["train_number"] for p in c["coupled"]] == [other]
+    h.accept(c["train_number"])
+    (conf,) = h.confirmed("2026-12")
+    assert [p["train_number"] for p in conf["coupled"]] == [other]  # auch im Schnappschuss
+
+
+def test_coupled_until_b_is_one_case(h, line):
+    """Trennung genau in B: bis zur Ankunft in B ein Zug."""
+    main = h.world.train(line, "101", at(6, 0), delays=[0, 25, 30, 30, 30, 30, 30])
+    wing = h.world.train(wing_line(h, line), "201", at(6, 0), delays=[0, 25, 30, 30, 30])
+    h.world.couple(main, wing, split_at="Dornstadt")
+    h.watch(line, "Bergheim", "Dornstadt")
+    h.run_until(at(9, 0))
+    assert len(h.cases()) == 1
+
+
+def test_wing_beyond_split_is_its_own_train(h, line):
+    """Hinter der Trennung fährt nur noch ein Teil nach Eschental: dessen Fall, ohne Partner."""
+    main = h.world.train(line, "102", at(6, 0), delays=[0, 25, 30, 30, 30, 30, 30])
+    wing = h.world.train(wing_line(h, line), "202", at(6, 0), delays=[0, 25, 30, 30, 30])
+    h.world.couple(main, wing, split_at="Dornstadt")
+    h.watch(line, "Adorf", "Eschental")
+    h.run_until(at(9, 0))
+    c = h.case("102")
+    assert c["coupled"] == []

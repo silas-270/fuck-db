@@ -17,7 +17,8 @@
       <ul class="lines">
       {% for g in lg.lines %}
         <li><strong>{{ g.line_name }}</strong> <span class="muted">Richtung {{ g.towards | join(' / ') }}</span>
-          <br><small class="muted">{{ g.trains }} Fahrten · {{ g.times | join(', ') }}{% if g.trains > g.times | length %} …{% endif %}</small></li>
+          <br><small class="muted">{{ g.trains }} Fahrten · {{ g.times | join(', ') }}{% if g.trains > g.times | length %} …{% endif %}</small>
+          {% for note in g.coupled %}<br><small class="muted">↳ {{ note }}</small>{% endfor %}</li>
       {% endfor %}
       </ul>
       <small class="muted">{{ lg.stops | length }} Halte: {{ lg.stops | map(attribute='name') | join(' → ') }}</small>

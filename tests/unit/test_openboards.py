@@ -1,6 +1,7 @@
 """Vertragstests für den OpenBoards-Adapter gegen echte, aufgezeichnete Antworten."""
 
 import json
+from datetime import timedelta
 from pathlib import Path
 
 import httpx
@@ -153,53 +154,106 @@ def test_requires_credentials():
         OpenBoardsSource("https://x", "", "")
 
 
-def test_truncated_board_is_split_until_complete():
-    """Große Bahnhöfe: API kürzt auf 50 Einträge je Verkehrsart -> Fenster halbieren."""
-    calls = []
+class FakeBoardApi:
+    """Kürzt wie die echte API: je Verkehrsart die zeitlich ersten `cap` Einträge aller betrachteten
+    Haltestellen (inkl. Nachbarn), sortiert; `transportTypes` filtert. Züge: (eva, typ, minute ab 6 Uhr)."""
 
-    def entry(n, minute):
-        return {
-            "evaNumber": "1",
-            "journeyId": f"j{n}",
-            "timeSchedule": f"2026-12-07T06:{minute:02d}:00+01:00",
-            "timeType": "SCHEDULE",
-            "transport": {"category": "RE", "journeyNumber": n, "line": {"name": "RE1"}},
-            "journeyInfo": {"destination": {"evaNumber": "2"}},
-        }
+    def __init__(self, trains, cap=5):
+        self.trains = trains
+        self.cap = cap
+        self.bodies: list[dict] = []
 
-    def handler(req: httpx.Request):
+    def __call__(self, req: httpx.Request):
+        from datetime import datetime
+
         body = json.loads(req.content)
-        assert body["maxEntriesPerTransportType"] == 50
-        start = body["timeWindow"]["timeStart"]
-        end = body["timeWindow"]["timeEnd"]
-        calls.append((start[11:16], end[11:16]))
-        if (start[11:16], end[11:16]) == ("06:00", "06:40"):  # ganzes Fenster: gekürzt
-            return httpx.Response(
-                200, json={"arrivals": [entry(1, 5)], "meta": {"truncatedTransportTypes": ["REGIONAL_TRAIN"]}}
-            )
-        # Hälften: vollständig, Zug 2 liegt genau auf der Grenze und kommt doppelt
-        if start[11:16] == "06:00":
-            return httpx.Response(200, json={"arrivals": [entry(1, 5), entry(2, 20)]})
-        return httpx.Response(200, json={"arrivals": [entry(2, 20), entry(3, 30)]})
+        self.bodies.append(body)
+        lo = datetime.fromisoformat(body["timeWindow"]["timeStart"])
+        hi = datetime.fromisoformat(body["timeWindow"]["timeEnd"])
+        types = body.get("transportTypes")
+        by_type: dict[str, list] = {}
+        for n, (eva, ttype, minute) in enumerate(self.trains):
+            t = at(6, 0) + timedelta(minutes=minute)
+            if lo <= t <= hi and (not types or ttype in types):
+                by_type.setdefault(ttype, []).append((t, n, eva))
+        out, truncated = [], []
+        for ttype, items in by_type.items():
+            items.sort()
+            if len(items) > self.cap:
+                truncated.append(ttype)
+            for t, n, eva in items[: self.cap]:
+                stamp = t.isoformat(timespec="seconds")
+                out.append(
+                    {
+                        "evaNumber": eva,
+                        "journeyId": f"j{n}",
+                        "timeSchedule": stamp,
+                        "time": stamp,
+                        "timeType": "SCHEDULE",
+                        "transport": {
+                            "type": ttype,
+                            "category": "RE",
+                            "journeyNumber": n,
+                            "line": {"name": "RE1"},
+                        },
+                        "journeyInfo": {"destination": {"evaNumber": "9"}},
+                    }
+                )
+        out.sort(key=lambda e: e["time"])
+        return httpx.Response(200, json={"arrivals": out, "meta": {"truncatedTransportTypes": truncated}})
 
-    src = make_source(handler)
-    events = src._complete(Kind.ARR, "1", at(6, 0), 40)
-    assert calls == [("06:00", "06:40"), ("06:00", "06:20"), ("06:20", "06:40")]
-    assert [e.train_number for e in events] == ["1", "2", "3"]
+    def expected(self, eva, ttypes, minutes):
+        return sorted(
+            str(n) for n, (e, t, m) in enumerate(self.trains) if e == eva and t in ttypes and m <= minutes
+        )
 
 
-def test_split_stops_at_minimum_window():
-    def handler(req):
-        return httpx.Response(200, json={"arrivals": [], "meta": {"truncatedTransportTypes": ["CITY_TRAIN"]}})
+def numbers(events):
+    return sorted(e.train_number for e in events)
 
-    calls = []
 
-    def counting(req):
-        calls.append(1)
-        return handler(req)
+def test_untruncated_board_needs_one_request():
+    api = FakeBoardApi([("1", "REGIONAL_TRAIN", m) for m in range(0, 40, 10)])
+    events = make_source(api)._complete(Kind.ARR, "1", at(6, 0), 60)
+    assert numbers(events) == api.expected("1", {"REGIONAL_TRAIN"}, 60)
+    assert len(api.bodies) == 1 and "transportTypes" not in api.bodies[0]
 
-    make_source(counting)._complete(Kind.ARR, "1", at(6, 0), 40)
-    assert len(calls) == 7  # 40 -> 2x20 -> 4x10 (Minimum erreicht)
+
+def test_truncated_long_distance_is_not_fetched_again():
+    """ICE zählt nicht (Deutschlandticket): gekürzter Fernverkehr kostet keine weitere Anfrage."""
+    trains = [("1", "HIGH_SPEED_TRAIN", m) for m in range(0, 480, 5)] + [("1", "REGIONAL_TRAIN", 30)]
+    api = FakeBoardApi(trains)
+    events = make_source(api)._complete(Kind.ARR, "1", at(6, 0), 480)
+    assert len(api.bodies) == 1
+    assert [e.train_number for e in events if e.transport_type == "REGIONAL_TRAIN"] == ["96"]
+
+
+def test_truncated_regional_resumes_after_last_entry_until_complete():
+    """Ulm-artig: viele Regionalzüge in 8 h. Nachgeholt wird nur ab dem letzten gelieferten Zug,
+    gefiltert auf die gekürzte Art, und zwar vollständig, ohne Doppelte."""
+    trains = [("1", "REGIONAL_TRAIN", m) for m in range(0, 480, 4)]  # 120 Züge, cap 5
+    trains += [("1", "REGIONAL_TRAIN", 100)] * 2  # mehrere Züge in derselben Minute
+    api = FakeBoardApi(trains)
+    events = make_source(api)._complete(Kind.ARR, "1", at(6, 0), 480)
+    assert numbers(events) == api.expected("1", {"REGIONAL_TRAIN"}, 480)
+    assert all(b.get("transportTypes") == ["REGIONAL_TRAIN"] for b in api.bodies[1:])
+    second = api.bodies[1]["timeWindow"]["timeStart"]
+    assert second[11:16] == "06:16"  # ab dem 5. (letzten gelieferten) Zug, nicht ab der Fenstermitte
+
+
+def test_neighbour_s_bahn_truncation_still_finds_own_trains():
+    """München-artig: Die API zählt S-Bahnen der Nachbar-Haltestelle (Hbf tief) mit. Eigene
+    S-Bahnen und Regionalzüge müssen trotzdem vollständig ankommen."""
+    trains = [("2", "CITY_TRAIN", m) for m in range(0, 480, 2)]  # Nachbar: 240 S-Bahnen
+    trains += [("1", "CITY_TRAIN", m) for m in (7, 133, 401)]
+    trains += [("1", "REGIONAL_TRAIN", m) for m in range(0, 480, 60)]
+    trains += [("1", "HIGH_SPEED_TRAIN", m) for m in range(0, 480, 3)]
+    api = FakeBoardApi(trains)
+    events = make_source(api)._complete(Kind.ARR, "1", at(6, 0), 480)
+    regional_city = [e for e in events if e.transport_type in ("CITY_TRAIN", "REGIONAL_TRAIN")]
+    assert numbers(regional_city) == api.expected("1", {"CITY_TRAIN", "REGIONAL_TRAIN"}, 480)
+    assert all(b.get("transportTypes") in (None, ["CITY_TRAIN"], ["REGIONAL_TRAIN"]) for b in api.bodies)
+    assert not any(b.get("transportTypes") == ["HIGH_SPEED_TRAIN"] for b in api.bodies)
 
 
 def test_connections_from_real_board(deps, arrs, db, clock):
@@ -295,3 +349,73 @@ def test_merge_stops_keeps_travel_order():
     assert [n for _, n in merge_stops([re_, rb])] == ["A", "X", "Y", "B"]
     assert [n for _, n in merge_stops([rb, other])] == ["A", "Z", "X", "Y", "B"]
     assert merge_stops([]) == []
+
+
+# --- Flügelzug (echte Antwort: Reutlingen Hbf, 08.12.2026 15:00–15:40) -------------------------
+RT = "8000314"  # Reutlingen Hbf
+BFJ = "8000017"  # Bad Friedrichshall-Jagstfeld (Trennung)
+
+
+@pytest.fixture(scope="module")
+def rt_deps():
+    doc = json.loads((FIX / "real_8000314_dep_20261208T1500.json").read_text(encoding="utf-8"))
+    return parse_board(doc, Kind.DEP, RT)
+
+
+def test_coupled_parts_are_parsed(rt_deps):
+    mex18 = mex(rt_deps, "19324")
+    rb10a = mex(rt_deps, "19278")
+    assert mex18.line_name == "MEX18" and rb10a.line_name == "RB10a"
+    assert mex18.planned == rb10a.planned
+    (c,) = mex18.coupled
+    assert (c.line_name, c.train_number, c.journey_id) == ("RB10a", "19278", rb10a.journey_id)
+    assert c.separation_eva == BFJ
+    assert c.destination is not None and c.destination.name == "Mosbach-Neckarelz"
+    assert [p.train_number for p in rb10a.coupled] == ["19324"]
+    assert mex(rt_deps, "19321").coupled == ()  # gewöhnlicher Zug
+
+
+def test_connections_show_coupled_part_as_note_not_as_line(rt_deps, db, clock):
+    """Reutlingen -> Wendlingen: RB10a ist bis Bad Friedrichshall der hintere Teil des MEX18,
+    also keine eigene Linie, sondern ein Hinweis am MEX18."""
+    from fastapi.testclient import TestClient
+
+    from tracker.config import Settings
+    from tracker.web.app import create_app
+
+    class Fixed:
+        def board(self, eva, start, minutes, kinds=(Kind.ARR, Kind.DEP)):
+            return list(rt_deps)
+
+    wendlingen = next(v.eva for v in mex(rt_deps, "19324").via if v.name.startswith("Wendlingen"))
+    app = create_app(Settings(source="sim"), db, Fixed(), clock)
+    with TestClient(app) as c:
+        r = c.get("/api/connections", params={"from_eva": RT, "to_eva": wendlingen, "direction": "fwd"})
+    lines = {g["line_name"]: g for g in r.json()["fwd"]["lines"]}
+    assert "RB10a" not in lines
+    assert any("Flügel RB10a → Mosbach-Neckarelz" in n for n in lines["MEX18"]["coupled"])
+
+
+def test_coupled_through_respects_separation():
+    from tracker.model import Coupled, StopEvent, coupled_through
+
+    ev = StopEvent(
+        eva="A",
+        station_name="A",
+        kind=Kind.DEP,
+        line_name="X",
+        category="RE",
+        train_number="1",
+        journey_id="j1",
+        origin=StopRef("A", "A"),
+        destination=StopRef("Z", "Z"),
+        planned=at(6, 0),
+        actual=None,
+        time_type=TimeType.SCHEDULE,
+        coupled=(
+            Coupled("j2", "Y", "2", StopRef("Q", "Q"), separation_eva="M"),  # trennt sich zwischen A und B
+            Coupled("j3", "W", "3", StopRef("R", "R"), separation_eva="B"),  # erst in B
+            Coupled("j4", "V", "4", None, separation_eva=None),  # bleibt gekuppelt
+        ),
+    )
+    assert [c.train_number for c in coupled_through(ev, ["A", "M"])] == ["3", "4"]

@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS runs (
     end_delay_min INTEGER,                       -- Ankunft an B
     end_type TEXT,
     cause_codes TEXT NOT NULL DEFAULT '[]',
+    coupled TEXT NOT NULL DEFAULT '[]',          -- JSON: angekuppelte Zugteile (Flügelzug), siehe repo.add_coupled
     close_reason TEXT,                           -- arrived | cancelled | timeout | removed
     first_seen_at TEXT NOT NULL,
     last_seen_at TEXT NOT NULL,
@@ -120,6 +121,7 @@ CREATE TABLE IF NOT EXISTS confirmed_cases (
     arr_delay_min INTEGER,
     cause_codes TEXT NOT NULL DEFAULT '[]',
     stops TEXT NOT NULL DEFAULT '[]',            -- JSON: Halte der Teilstrecke mit Soll/Ist
+    coupled TEXT NOT NULL DEFAULT '[]',          -- JSON: angekuppelte Zugteile (Flügelzug)
     claim_id INTEGER
 );
 CREATE INDEX IF NOT EXISTS confirmed_month ON confirmed_cases(month);

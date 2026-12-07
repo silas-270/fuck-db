@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from tracker.clock import Clock
-from tracker.model import Kind, StopEvent, StopRef, TimeType
+from tracker.model import Coupled, Kind, StopEvent, StopRef, TimeType
 from tracker.source.base import AuthError, SourceError
 
 
@@ -73,6 +73,7 @@ class SimTrain:
     pre_departure_delay: int = 0  # Prognose vor Abfahrt
     cause_codes: tuple[str, ...] = ()
     operator: str = "Sim-Bahn"
+    coupled: list[tuple[SimTrain, str | None]] = field(default_factory=list)  # (Partner, Trennung)
 
     @property
     def origin(self) -> SimStation:
@@ -199,6 +200,11 @@ class World:
             k += 1
         return out
 
+    def couple(self, a: SimTrain, b: SimTrain, split_at: str | None = None) -> None:
+        """Flügelzug: `a` und `b` fahren gekuppelt (gleiche Halte und Zeiten) bis `split_at`."""
+        a.coupled.append((b, split_at))
+        b.coupled.append((a, split_at))
+
     def outage(self, start: datetime, end: datetime, eva: str | None = None) -> None:
         if eva is None:
             self.outages.append((start, end))
@@ -252,10 +258,23 @@ class World:
                             cause_codes=tr.cause_codes if delay else (),
                             operator=tr.operator,
                             transport_type=SIM_TYPES.get(tr.line.category, "REGIONAL_TRAIN"),
+                            coupled=_coupled_at(tr, i, kind),
                         )
                     )
         out.sort(key=lambda e: e.actual or e.planned)
         return out
+
+
+def _coupled_at(tr: SimTrain, i: int, kind: Kind) -> tuple[Coupled, ...]:
+    """Wie die echte Tafel: gekuppelt bis zur Ankunft am Trennungsbahnhof, dort fahren beide einzeln ab."""
+    out = []
+    names = [s.station.name for s in tr.stops]
+    for other, split in tr.coupled:
+        k = names.index(split) if split else len(names)
+        if i < k or (i == k and kind is Kind.ARR):
+            sep = tr.stops[k].station.eva if split else None
+            out.append(Coupled(other.journey_id, other.line.name, other.number, other.destination.ref, sep))
+    return tuple(out)
 
 
 def _is_stop_fn(f: Callable) -> bool:

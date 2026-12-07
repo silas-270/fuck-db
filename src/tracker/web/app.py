@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from importlib import resources
 from typing import Annotated, Literal
@@ -17,7 +18,7 @@ from tracker import repo
 from tracker.clock import Clock, to_berlin
 from tracker.config import Settings
 from tracker.db import Database, dt
-from tracker.model import Kind, norm_line
+from tracker.model import Kind, coupled_through, norm_line
 from tracker.source.base import Source, SourceError
 from tracker.web import auth
 
@@ -102,19 +103,20 @@ def create_app(settings: Settings, db: Database, source: Source, clock: Clock) -
         except SourceError as e:
             raise HTTPException(502, f"Datenquelle nicht erreichbar: {e}") from e
 
-    def leg(conn, a: str, b: str, start: datetime) -> dict:
+    def leg(conn, a: str, b: str, start: datetime, board: list) -> dict:
         """Alle Züge, die A und danach B bedienen (logisches Und), zusammengefasst je Linie.
 
         Grundlage ist die Abfahrtstafel von A: Ein Zug zählt nur, wenn B in seinem weiteren
         Laufweg (Via, in Fahrtrichtung) oder als Ziel vorkommt. Fernverkehr wird nur benannt.
+        Flügelzüge (bis B gekuppelte Zugteile) sind ein Zug: Der zweite Teil erscheint nur als Hinweis.
         """
         name_a = repo.station_name(conn, a) or a
         name_b = repo.station_name(conn, b) or b
         lines: dict[str, dict] = {}
         excluded: dict[str, str] = {}
         seqs: list[list[tuple[str, str]]] = []
-        seen_trips: set[tuple] = set()
-        for ev in sorted(departures(a, start), key=lambda e: e.planned):
+        seen_trips: dict[tuple, dict] = {}  # Fahrt -> Liniengruppe
+        for ev in sorted(board, key=lambda e: e.planned):
             if ev.kind is not Kind.DEP or ev.cancelled or ev.eva != a:
                 continue
             ahead = [*ev.via, ev.destination]
@@ -128,7 +130,23 @@ def create_app(settings: Settings, db: Database, source: Source, clock: Clock) -
             trip = (ev.journey_id or ev.train_number, ev.planned)
             if trip in seen_trips:
                 continue
-            seen_trips.add(trip)
+            parts = coupled_through(ev, {a, *(r.eva for r in ahead[:cut] if r.eva)})
+            twin = next(
+                (
+                    seen_trips[k]
+                    for c in parts
+                    if (k := (c.journey_id or c.train_number, ev.planned)) in seen_trips
+                ),
+                None,
+            )
+            if twin is not None:  # Flügel eines schon gezählten Zugs: kein eigener Zug
+                seen_trips[trip] = twin
+                sep = next((c.separation_eva for c in parts if c.separation_eva), None)
+                split = f", getrennt in {repo.station_name(conn, sep) or sep}" if sep else ""
+                twin["coupled"].append(
+                    f"{to_berlin(ev.planned):%H:%M} mit Flügel {label} → {ev.destination.name}{split}"
+                )
+                continue
             if name_a == a and ev.station_name and ev.station_name != a:
                 name_a = ev.station_name  # nicht im Verzeichnis: Name aus der Tafel
             if name_b == b and ahead[cut].name and ahead[cut].name != b:
@@ -140,8 +158,10 @@ def create_app(settings: Settings, db: Database, source: Source, clock: Clock) -
                     seq.append((r.eva, name_b if r.eva == b else nm))
             seqs.append(seq)
             g = lines.setdefault(
-                norm_line(label), {"line_name": label, "towards": [], "times": [], "trains": 0}
+                norm_line(label),
+                {"line_name": label, "towards": [], "times": [], "trains": 0, "coupled": []},
             )
+            seen_trips[trip] = g
             g["trains"] += 1
             if ev.destination.name not in g["towards"]:
                 g["towards"].append(ev.destination.name)
@@ -161,13 +181,13 @@ def create_app(settings: Settings, db: Database, source: Source, clock: Clock) -
     def connections(from_eva: str, to_eva: str, direction: Direction = "both") -> dict:
         if from_eva == to_eva:
             raise HTTPException(422, "Start und Ziel müssen verschieden sein")
+        start = sample_start()
+        legs = {"fwd": (from_eva, to_eva), "back": (to_eva, from_eva)}
+        wanted = [k for k in ("fwd", "back") if direction in (k, "both")]
+        with ThreadPoolExecutor(max_workers=len(wanted)) as pool:  # beide Tafeln gleichzeitig
+            boards = dict(zip(wanted, pool.map(lambda k: departures(legs[k][0], start), wanted), strict=True))
         with db.connect() as conn:
-            out = {}
-            if direction in ("fwd", "both"):
-                out["fwd"] = leg(conn, from_eva, to_eva, sample_start())
-            if direction in ("back", "both"):
-                out["back"] = leg(conn, to_eva, from_eva, sample_start())
-        return out
+            return {k: leg(conn, *legs[k], start, boards[k]) for k in wanted}
 
     def add_watch(w: WatchIn) -> list[int]:
         """Strecke(n) anlegen. Die Halte kommen live aus den Tafeln; ohne Nahverkehrszug kein Anlegen."""

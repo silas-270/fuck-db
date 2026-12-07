@@ -1,0 +1,1604 @@
+{
+ "administrations": [
+  {
+   "administrationId": "8006D2",
+   "operatorCode": "DB",
+   "operatorName": "DB Regio AG Baden-Württemberg",
+   "transportCompanies": [
+    {
+     "language": "deu",
+     "name": "DB Regio AG",
+     "phoneNumber": "+49 30 2970",
+     "shortName": "DB Regio AG",
+     "website": "https://www.bahn.de"
+    }
+   ]
+  },
+  {
+   "administrationId": "800693",
+   "operatorCode": "DB",
+   "operatorName": "DB Regio AG Baden-Württemberg",
+   "transportCompanies": [
+    {
+     "language": "deu",
+     "name": "DB Regio AG",
+     "phoneNumber": "+49 30 2970",
+     "shortName": "DB Regio AG",
+     "website": "https://www.bahn.de"
+    }
+   ]
+  },
+  {
+   "administrationId": "SBSMEX",
+   "operatorCode": "DB",
+   "operatorName": "DB Regio AG Baden-Württemberg",
+   "transportCompanies": [
+    {
+     "language": "deu",
+     "name": "DB Regio AG",
+     "phoneNumber": "+49 30 2970",
+     "shortName": "DB Regio AG",
+     "website": "https://www.bahn.de"
+    }
+   ]
+  },
+  {
+   "administrationId": "SBSRB",
+   "operatorCode": "DB",
+   "operatorName": "DB Regio AG Baden-Württemberg",
+   "transportCompanies": [
+    {
+     "language": "deu",
+     "name": "DB Regio AG",
+     "phoneNumber": "+49 30 2970",
+     "shortName": "DB Regio AG",
+     "website": "https://www.bahn.de"
+    }
+   ]
+  }
+ ],
+ "departures": [
+  {
+   "departureId": "8000314_D_1",
+   "evaNumber": "8000314",
+   "journeyId": "20261208-b0ca6196-2141-3d0c-b15a-869940e3ea40",
+   "journeyInfo": {
+    "destination": {
+     "evaNumber": "8006029"
+    },
+    "headerAdministrationId": "8006D2",
+    "headerJourneyNumber": 22794,
+    "origin": {
+     "evaNumber": "8000141"
+    },
+    "scheduledStartTime": "2026-12-08T14:41:00+01:00",
+    "transportAtStart": {
+     "administrationId": "8006D2",
+     "category": "RB",
+     "categoryInternal": "NRB",
+     "dfid": "de:nvbw:90T63_::22794|1441",
+     "dtid": "de:nvbw:90T63_:",
+     "journeyDescription": "RB63",
+     "journeyNumber": 22794,
+     "line": {
+      "name": "RB63"
+     },
+     "operationalJourneyNumber": "22794",
+     "type": "REGIONAL_TRAIN"
+    },
+    "type": "REGULAR"
+   },
+   "platform": {
+    "ifopt": "de:08415:22006:2:1",
+    "name": "1"
+   },
+   "platformSchedule": {
+    "ifopt": "de:08415:22006:2:1",
+    "name": "1"
+   },
+   "time": "2026-12-08T15:00:00+01:00",
+   "timeSchedule": "2026-12-08T15:00:00+01:00",
+   "timeType": "SCHEDULE",
+   "transport": {
+    "administrationId": "8006D2",
+    "category": "RB",
+    "categoryInternal": "NRB",
+    "dfid": "de:nvbw:90T63_::22794|1441",
+    "direction": {
+     "stopPlaces": [
+      {
+       "evaNumber": "8006029"
+      }
+     ]
+    },
+    "dtid": "de:nvbw:90T63_:",
+    "journeyDescription": "RB63",
+    "journeyNumber": 22794,
+    "line": {
+     "name": "RB63"
+    },
+    "operationalJourneyNumber": "22794",
+    "type": "REGIONAL_TRAIN",
+    "via": [
+     {
+      "displayPriority": 2,
+      "evaNumber": "8005054"
+     },
+     {
+      "displayPriority": 1,
+      "evaNumber": "8004009"
+     },
+     {
+      "displayPriority": 3,
+      "evaNumber": "8070678"
+     },
+     {
+      "displayPriority": 4,
+      "evaNumber": "8001422"
+     },
+     {
+      "displayPriority": 5,
+      "evaNumber": "8070679"
+     },
+     {
+      "displayPriority": 6,
+      "evaNumber": "8001424"
+     },
+     {
+      "displayPriority": 7,
+      "evaNumber": "8001426"
+     },
+     {
+      "displayPriority": 8,
+      "evaNumber": "8070680"
+     },
+     {
+      "displayPriority": 9,
+      "evaNumber": "8006027"
+     }
+    ]
+   }
+  },
+  {
+   "departureId": "8000314_D_1",
+   "evaNumber": "8000314",
+   "journeyId": "20261208-34ed88d5-4a5c-3690-9aa9-387f43dc6f11",
+   "journeyInfo": {
+    "destination": {
+     "evaNumber": "8000096"
+    },
+    "headerAdministrationId": "800693",
+    "headerJourneyNumber": 3260,
+    "origin": {
+     "evaNumber": "8000069"
+    },
+    "scheduledStartTime": "2026-12-08T13:16:00+01:00",
+    "transportAtStart": {
+     "administrationId": "800693",
+     "category": "RE",
+     "categoryInternal": "NRE",
+     "dfid": "de:nvbw:90T06A::3260|1316",
+     "dtid": "de:nvbw:90T06A:",
+     "journeyDescription": "RE6a",
+     "journeyNumber": 3260,
+     "line": {
+      "name": "RE6a"
+     },
+     "operationalJourneyNumber": "3260",
+     "type": "REGIONAL_TRAIN"
+    },
+    "type": "REGULAR"
+   },
+   "platform": {
+    "ifopt": "de:08415:22006:2:1",
+    "name": "1"
+   },
+   "platformSchedule": {
+    "ifopt": "de:08415:22006:2:1",
+    "name": "1"
+   },
+   "time": "2026-12-08T15:09:00+01:00",
+   "timeSchedule": "2026-12-08T15:09:00+01:00",
+   "timeType": "SCHEDULE",
+   "transport": {
+    "administrationId": "800693",
+    "category": "RE",
+    "categoryInternal": "NRE",
+    "dfid": "de:nvbw:90T06A::3260|1316",
+    "direction": {
+     "stopPlaces": [
+      {
+       "evaNumber": "8000096"
+      }
+     ]
+    },
+    "dtid": "de:nvbw:90T06A:",
+    "journeyDescription": "RE6a",
+    "journeyNumber": 3260,
+    "line": {
+     "name": "RE6a"
+    },
+    "operationalJourneyNumber": "3260",
+    "type": "REGIONAL_TRAIN"
+   },
+   "travelsWith": [
+    {
+     "administrationId": "800693",
+     "category": "RE",
+     "categoryInternal": "NRE",
+     "destination": {
+      "evaNumber": "8000096"
+     },
+     "dfid": "de:nvbw:90T06_::3860|1415",
+     "dtid": "de:nvbw:90T06_:",
+     "journeyDescription": "RE6b",
+     "journeyID": "20261208-8bdd3513-9073-31f3-b2ec-12d8f5271964",
+     "journeyNumber": 3860,
+     "line": {
+      "name": "RE6b"
+     },
+     "operationalJourneyNumber": "3860",
+     "type": "REGIONAL_TRAIN"
+    }
+   ]
+  },
+  {
+   "departureId": "8000314_D_1",
+   "evaNumber": "8000314",
+   "journeyId": "20261208-8bdd3513-9073-31f3-b2ec-12d8f5271964",
+   "journeyInfo": {
+    "destination": {
+     "evaNumber": "8000096"
+    },
+    "headerAdministrationId": "800693",
+    "headerJourneyNumber": 3860,
+    "origin": {
+     "evaNumber": "8000177"
+    },
+    "scheduledStartTime": "2026-12-08T14:15:00+01:00",
+    "transportAtStart": {
+     "administrationId": "800693",
+     "category": "RE",
+     "categoryInternal": "NRE",
+     "dfid": "de:nvbw:90T06_::3860|1415",
+     "dtid": "de:nvbw:90T06_:",
+     "journeyDescription": "RE6b",
+     "journeyNumber": 3860,
+     "line": {
+      "name": "RE6b"
+     },
+     "operationalJourneyNumber": "3860",
+     "type": "REGIONAL_TRAIN"
+    },
+    "type": "REGULAR"
+   },
+   "platform": {
+    "ifopt": "de:08415:22006:2:1",
+    "name": "1"
+   },
+   "platformSchedule": {
+    "ifopt": "de:08415:22006:2:1",
+    "name": "1"
+   },
+   "time": "2026-12-08T15:09:00+01:00",
+   "timeSchedule": "2026-12-08T15:09:00+01:00",
+   "timeType": "SCHEDULE",
+   "transport": {
+    "administrationId": "800693",
+    "category": "RE",
+    "categoryInternal": "NRE",
+    "dfid": "de:nvbw:90T06A::3260|1316",
+    "direction": {
+     "stopPlaces": [
+      {
+       "evaNumber": "8000096"
+      }
+     ]
+    },
+    "dtid": "de:nvbw:90T06_:",
+    "journeyDescription": "RE6b",
+    "journeyNumber": 3860,
+    "line": {
+     "name": "RE6b"
+    },
+    "operationalJourneyNumber": "3860",
+    "type": "REGIONAL_TRAIN"
+   },
+   "travelsWith": [
+    {
+     "administrationId": "800693",
+     "category": "RE",
+     "categoryInternal": "NRE",
+     "destination": {
+      "evaNumber": "8000096"
+     },
+     "dfid": "de:nvbw:90T06A::3260|1316",
+     "dtid": "de:nvbw:90T06A:",
+     "journeyDescription": "RE6a",
+     "journeyID": "20261208-34ed88d5-4a5c-3690-9aa9-387f43dc6f11",
+     "journeyNumber": 3260,
+     "line": {
+      "name": "RE6a"
+     },
+     "operationalJourneyNumber": "3260",
+     "type": "REGIONAL_TRAIN"
+    }
+   ]
+  },
+  {
+   "departureId": "8000314_D_1",
+   "evaNumber": "8000314",
+   "journeyId": "20261208-55d56692-7f8c-3dab-9181-8b7dffed76f3",
+   "journeyInfo": {
+    "destination": {
+     "evaNumber": "8000141"
+    },
+    "headerAdministrationId": "SBSMEX",
+    "headerJourneyNumber": 19321,
+    "origin": {
+     "evaNumber": "8000295"
+    },
+    "scheduledStartTime": "2026-12-08T12:36:00+01:00",
+    "transportAtStart": {
+     "administrationId": "SBSMEX",
+     "category": "RE",
+     "categoryInternal": "NRE",
+     "dfid": "de:nvbw:90T18_::19321|1236",
+     "dtid": "de:nvbw:90T18_:",
+     "journeyDescription": "MEX18",
+     "journeyNumber": 19321,
+     "line": {
+      "name": "MEX18"
+     },
+     "operationalJourneyNumber": "19321",
+     "type": "REGIONAL_TRAIN"
+    },
+    "type": "REGULAR"
+   },
+   "platform": {
+    "ifopt": "de:08415:22006:3:2",
+    "name": "2"
+   },
+   "platformSchedule": {
+    "ifopt": "de:08415:22006:3:2",
+    "name": "2"
+   },
+   "time": "2026-12-08T15:12:00+01:00",
+   "timeSchedule": "2026-12-08T15:12:00+01:00",
+   "timeType": "SCHEDULE",
+   "transport": {
+    "administrationId": "SBSMEX",
+    "category": "RE",
+    "categoryInternal": "NRE",
+    "dfid": "de:nvbw:90T18_::19321|1236",
+    "direction": {
+     "stopPlaces": [
+      {
+       "evaNumber": "8000141"
+      }
+     ]
+    },
+    "dtid": "de:nvbw:90T18_:",
+    "journeyDescription": "MEX18",
+    "journeyNumber": 19321,
+    "line": {
+     "name": "MEX18"
+    },
+    "operationalJourneyNumber": "19321",
+    "type": "REGIONAL_TRAIN"
+   }
+  },
+  {
+   "departureId": "8000314_D_1",
+   "evaNumber": "8000314",
+   "journeyId": "20261208-1488a3b8-1dff-331a-9336-04a852eef674",
+   "journeyInfo": {
+    "destination": {
+     "evaNumber": "8000295"
+    },
+    "headerAdministrationId": "SBSMEX",
+    "headerJourneyNumber": 19324,
+    "origin": {
+     "evaNumber": "8000141"
+    },
+    "scheduledStartTime": "2026-12-08T15:05:00+01:00",
+    "transportAtStart": {
+     "administrationId": "SBSMEX",
+     "category": "RE",
+     "categoryInternal": "NRE",
+     "dfid": "de:nvbw:90T18_::19324|1505",
+     "dtid": "de:nvbw:90T18_:",
+     "journeyDescription": "MEX18",
+     "journeyNumber": 19324,
+     "line": {
+      "name": "MEX18"
+     },
+     "operationalJourneyNumber": "19324",
+     "type": "REGIONAL_TRAIN"
+    },
+    "type": "REGULAR"
+   },
+   "platform": {
+    "ifopt": "de:08415:22006:2:1",
+    "name": "1"
+   },
+   "platformSchedule": {
+    "ifopt": "de:08415:22006:2:1",
+    "name": "1"
+   },
+   "time": "2026-12-08T15:16:00+01:00",
+   "timeSchedule": "2026-12-08T15:16:00+01:00",
+   "timeType": "SCHEDULE",
+   "transport": {
+    "administrationId": "SBSMEX",
+    "category": "RE",
+    "categoryInternal": "NRE",
+    "dfid": "de:nvbw:90T18_::19324|1505",
+    "direction": {
+     "stopPlaces": [
+      {
+       "evaNumber": "8000295"
+      }
+     ]
+    },
+    "dtid": "de:nvbw:90T18_:",
+    "journeyDescription": "MEX18",
+    "journeyNumber": 19324,
+    "line": {
+     "name": "MEX18"
+    },
+    "operationalJourneyNumber": "19324",
+    "type": "REGIONAL_TRAIN",
+    "via": [
+     {
+      "displayPriority": 10,
+      "evaNumber": "8004009"
+     },
+     {
+      "displayPriority": 17,
+      "evaNumber": "8000865"
+     },
+     {
+      "displayPriority": 4,
+      "evaNumber": "8004488"
+     },
+     {
+      "displayPriority": 18,
+      "evaNumber": "8004517"
+     },
+     {
+      "displayPriority": 5,
+      "evaNumber": "8006331"
+     },
+     {
+      "displayPriority": 2,
+      "evaNumber": "8000302"
+     },
+     {
+      "displayPriority": 6,
+      "evaNumber": "8001920"
+     },
+     {
+      "displayPriority": 7,
+      "evaNumber": "8005769"
+     },
+     {
+      "displayPriority": 1,
+      "evaNumber": "8000096"
+     },
+     {
+      "displayPriority": 8,
+      "evaNumber": "8000235"
+     },
+     {
+      "displayPriority": 3,
+      "evaNumber": "8000038"
+     },
+     {
+      "displayPriority": 14,
+      "evaNumber": "8000925"
+     },
+     {
+      "displayPriority": 20,
+      "evaNumber": "8006171"
+     },
+     {
+      "displayPriority": 15,
+      "evaNumber": "8003278"
+     },
+     {
+      "displayPriority": 12,
+      "evaNumber": "8003588"
+     },
+     {
+      "displayPriority": 21,
+      "evaNumber": "8004458"
+     },
+     {
+      "displayPriority": 9,
+      "evaNumber": "8000157"
+     },
+     {
+      "displayPriority": 22,
+      "evaNumber": "8002699"
+     },
+     {
+      "displayPriority": 13,
+      "evaNumber": "8004220"
+     },
+     {
+      "displayPriority": 16,
+      "evaNumber": "8004238"
+     },
+     {
+      "displayPriority": 23,
+      "evaNumber": "8000704"
+     },
+     {
+      "displayPriority": 11,
+      "evaNumber": "8000017"
+     },
+     {
+      "displayPriority": 24,
+      "evaNumber": "8005989"
+     },
+     {
+      "displayPriority": 25,
+      "evaNumber": "8002764"
+     },
+     {
+      "displayPriority": 26,
+      "evaNumber": "8004258"
+     },
+     {
+      "displayPriority": 27,
+      "evaNumber": "8005566"
+     },
+     {
+      "displayPriority": 28,
+      "evaNumber": "8006676"
+     },
+     {
+      "displayPriority": 19,
+      "evaNumber": "8004050"
+     },
+     {
+      "displayPriority": 29,
+      "evaNumber": "8005151"
+     },
+     {
+      "displayPriority": 30,
+      "evaNumber": "8005536"
+     },
+     {
+      "displayPriority": 31,
+      "evaNumber": "8000424"
+     }
+    ]
+   },
+   "travelsWith": [
+    {
+     "administrationId": "SBSRB",
+     "category": "RE",
+     "categoryInternal": "NRE",
+     "destination": {
+      "evaNumber": "8000264"
+     },
+     "dfid": "de:nvbw:90T18_::19324|1505",
+     "journeyDescription": "RB10a",
+     "journeyID": "20261208-b1c6fc57-5707-3fa6-aefb-e5485f9a41ab",
+     "journeyNumber": 19278,
+     "line": {
+      "name": "RB10a"
+     },
+     "operationalJourneyNumber": "19278",
+     "separationAt": {
+      "evaNumber": "8000017"
+     },
+     "type": "REGIONAL_TRAIN"
+    }
+   ]
+  },
+  {
+   "departureId": "8000314_D_1",
+   "evaNumber": "8000314",
+   "journeyId": "20261208-b1c6fc57-5707-3fa6-aefb-e5485f9a41ab",
+   "journeyInfo": {
+    "destination": {
+     "evaNumber": "8000264"
+    },
+    "headerAdministrationId": "SBSRB",
+    "headerJourneyNumber": 19278,
+    "origin": {
+     "evaNumber": "8000141"
+    },
+    "scheduledStartTime": "2026-12-08T15:05:00+01:00",
+    "transportAtStart": {
+     "administrationId": "SBSRB",
+     "category": "RE",
+     "categoryInternal": "NRE",
+     "dfid": "de:nvbw:90T18_::19324|1505",
+     "journeyDescription": "RB10a",
+     "journeyNumber": 19278,
+     "line": {
+      "name": "RB10a"
+     },
+     "operationalJourneyNumber": "19278",
+     "type": "REGIONAL_TRAIN"
+    },
+    "type": "REGULAR"
+   },
+   "platform": {
+    "ifopt": "de:08415:22006:2:1",
+    "name": "1"
+   },
+   "platformSchedule": {
+    "ifopt": "de:08415:22006:2:1",
+    "name": "1"
+   },
+   "time": "2026-12-08T15:16:00+01:00",
+   "timeSchedule": "2026-12-08T15:16:00+01:00",
+   "timeType": "SCHEDULE",
+   "transport": {
+    "administrationId": "SBSRB",
+    "category": "RE",
+    "categoryInternal": "NRE",
+    "dfid": "de:nvbw:90T18_::19324|1505",
+    "direction": {
+     "stopPlaces": [
+      {
+       "evaNumber": "8000264"
+      }
+     ]
+    },
+    "journeyDescription": "RB10a",
+    "journeyNumber": 19278,
+    "line": {
+     "name": "RB10a"
+    },
+    "operationalJourneyNumber": "19278",
+    "type": "REGIONAL_TRAIN",
+    "via": [
+     {
+      "displayPriority": 10,
+      "evaNumber": "8004009"
+     },
+     {
+      "displayPriority": 17,
+      "evaNumber": "8000865"
+     },
+     {
+      "displayPriority": 4,
+      "evaNumber": "8004488"
+     },
+     {
+      "displayPriority": 18,
+      "evaNumber": "8004517"
+     },
+     {
+      "displayPriority": 5,
+      "evaNumber": "8006331"
+     },
+     {
+      "displayPriority": 2,
+      "evaNumber": "8000302"
+     },
+     {
+      "displayPriority": 6,
+      "evaNumber": "8001920"
+     },
+     {
+      "displayPriority": 7,
+      "evaNumber": "8005769"
+     },
+     {
+      "displayPriority": 1,
+      "evaNumber": "8000096"
+     },
+     {
+      "displayPriority": 8,
+      "evaNumber": "8000235"
+     },
+     {
+      "displayPriority": 3,
+      "evaNumber": "8000038"
+     },
+     {
+      "displayPriority": 14,
+      "evaNumber": "8000925"
+     },
+     {
+      "displayPriority": 19,
+      "evaNumber": "8006171"
+     },
+     {
+      "displayPriority": 15,
+      "evaNumber": "8003278"
+     },
+     {
+      "displayPriority": 12,
+      "evaNumber": "8003588"
+     },
+     {
+      "displayPriority": 20,
+      "evaNumber": "8004458"
+     },
+     {
+      "displayPriority": 9,
+      "evaNumber": "8000157"
+     },
+     {
+      "displayPriority": 21,
+      "evaNumber": "8002699"
+     },
+     {
+      "displayPriority": 13,
+      "evaNumber": "8004220"
+     },
+     {
+      "displayPriority": 16,
+      "evaNumber": "8004238"
+     },
+     {
+      "displayPriority": 22,
+      "evaNumber": "8000704"
+     },
+     {
+      "displayPriority": 11,
+      "evaNumber": "8000017"
+     },
+     {
+      "displayPriority": 23,
+      "evaNumber": "8004643"
+     },
+     {
+      "displayPriority": 24,
+      "evaNumber": "8002470"
+     },
+     {
+      "displayPriority": 25,
+      "evaNumber": "8002633"
+     },
+     {
+      "displayPriority": 26,
+      "evaNumber": "8004222"
+     }
+    ]
+   },
+   "travelsWith": [
+    {
+     "administrationId": "SBSMEX",
+     "category": "RE",
+     "categoryInternal": "NRE",
+     "destination": {
+      "evaNumber": "8000295"
+     },
+     "dfid": "de:nvbw:90T18_::19324|1505",
+     "dtid": "de:nvbw:90T18_:",
+     "journeyDescription": "MEX18",
+     "journeyID": "20261208-1488a3b8-1dff-331a-9336-04a852eef674",
+     "journeyNumber": 19324,
+     "line": {
+      "name": "MEX18"
+     },
+     "operationalJourneyNumber": "19324",
+     "separationAt": {
+      "evaNumber": "8000017"
+     },
+     "type": "REGIONAL_TRAIN"
+    }
+   ]
+  },
+  {
+   "departureId": "8000314_D_1",
+   "evaNumber": "8000314",
+   "journeyId": "20261208-dcc2f833-e84b-3918-9baa-da57626ba35e",
+   "journeyInfo": {
+    "destination": {
+     "evaNumber": "8000141"
+    },
+    "headerAdministrationId": "8006D2",
+    "headerJourneyNumber": 22817,
+    "origin": {
+     "evaNumber": "8006029"
+    },
+    "scheduledStartTime": "2026-12-08T14:51:00+01:00",
+    "transportAtStart": {
+     "administrationId": "8006D2",
+     "category": "RB",
+     "categoryInternal": "NRB",
+     "dfid": "de:nvbw:90T63_::22817|1451",
+     "dtid": "de:nvbw:90T63_:",
+     "journeyDescription": "RB63",
+     "journeyNumber": 22817,
+     "line": {
+      "name": "RB63"
+     },
+     "operationalJourneyNumber": "22817",
+     "type": "REGIONAL_TRAIN"
+    },
+    "type": "REGULAR"
+   },
+   "platform": {
+    "ifopt": "de:08415:22006:3:2",
+    "name": "2"
+   },
+   "platformSchedule": {
+    "ifopt": "de:08415:22006:3:2",
+    "name": "2"
+   },
+   "time": "2026-12-08T15:29:00+01:00",
+   "timeSchedule": "2026-12-08T15:29:00+01:00",
+   "timeType": "SCHEDULE",
+   "transport": {
+    "administrationId": "8006D2",
+    "category": "RB",
+    "categoryInternal": "NRB",
+    "dfid": "de:nvbw:90T63_::22817|1451",
+    "direction": {
+     "stopPlaces": [
+      {
+       "evaNumber": "8000141"
+      }
+     ]
+    },
+    "dtid": "de:nvbw:90T63_:",
+    "journeyDescription": "RB63",
+    "journeyNumber": 22817,
+    "line": {
+     "name": "RB63"
+    },
+    "operationalJourneyNumber": "22817",
+    "type": "REGIONAL_TRAIN",
+    "via": [
+     {
+      "displayPriority": 3,
+      "evaNumber": "8005052"
+     },
+     {
+      "displayPriority": 4,
+      "evaNumber": "8005053"
+     },
+     {
+      "displayPriority": 1,
+      "evaNumber": "8006203"
+     },
+     {
+      "displayPriority": 2,
+      "evaNumber": "8003272"
+     },
+     {
+      "displayPriority": 5,
+      "evaNumber": "8005918"
+     }
+    ]
+   }
+  },
+  {
+   "departureId": "8000314_D_1",
+   "evaNumber": "8000314",
+   "journeyId": "20261208-0d4cc909-0e8a-33d3-b281-b13004ee7ef8",
+   "journeyInfo": {
+    "destination": {
+     "evaNumber": "8006029"
+    },
+    "headerAdministrationId": "8006D2",
+    "headerJourneyNumber": 22798,
+    "origin": {
+     "evaNumber": "8000141"
+    },
+    "scheduledStartTime": "2026-12-08T15:11:00+01:00",
+    "transportAtStart": {
+     "administrationId": "8006D2",
+     "category": "RB",
+     "categoryInternal": "NRB",
+     "dfid": "de:nvbw:90T63_::22798|1511",
+     "dtid": "de:nvbw:90T63_:",
+     "journeyDescription": "RB63",
+     "journeyNumber": 22798,
+     "line": {
+      "name": "RB63"
+     },
+     "operationalJourneyNumber": "22798",
+     "type": "REGIONAL_TRAIN"
+    },
+    "type": "REGULAR"
+   },
+   "platform": {
+    "ifopt": "de:08415:22006:2:1",
+    "name": "1"
+   },
+   "platformSchedule": {
+    "ifopt": "de:08415:22006:2:1",
+    "name": "1"
+   },
+   "time": "2026-12-08T15:30:00+01:00",
+   "timeSchedule": "2026-12-08T15:30:00+01:00",
+   "timeType": "SCHEDULE",
+   "transport": {
+    "administrationId": "8006D2",
+    "category": "RB",
+    "categoryInternal": "NRB",
+    "dfid": "de:nvbw:90T63_::22798|1511",
+    "direction": {
+     "stopPlaces": [
+      {
+       "evaNumber": "8006029"
+      }
+     ]
+    },
+    "dtid": "de:nvbw:90T63_:",
+    "journeyDescription": "RB63",
+    "journeyNumber": 22798,
+    "line": {
+     "name": "RB63"
+    },
+    "operationalJourneyNumber": "22798",
+    "type": "REGIONAL_TRAIN",
+    "via": [
+     {
+      "displayPriority": 2,
+      "evaNumber": "8005054"
+     },
+     {
+      "displayPriority": 1,
+      "evaNumber": "8004009"
+     },
+     {
+      "displayPriority": 3,
+      "evaNumber": "8070678"
+     },
+     {
+      "displayPriority": 4,
+      "evaNumber": "8001422"
+     },
+     {
+      "displayPriority": 5,
+      "evaNumber": "8070679"
+     },
+     {
+      "displayPriority": 6,
+      "evaNumber": "8001424"
+     },
+     {
+      "displayPriority": 7,
+      "evaNumber": "8001426"
+     },
+     {
+      "displayPriority": 8,
+      "evaNumber": "8070680"
+     },
+     {
+      "displayPriority": 9,
+      "evaNumber": "8006027"
+     }
+    ]
+   }
+  }
+ ],
+ "messages": {},
+ "meta": {
+  "consideredStopPlaces": [
+   "160653",
+   "222006",
+   "374480",
+   "379481",
+   "522006",
+   "750433",
+   "751619",
+   "751637",
+   "751668",
+   "8000314"
+  ]
+ },
+ "stations": [
+  {
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Reutlingen Hbf"
+    }
+   ],
+   "stada": "5242"
+  }
+ ],
+ "stopPlaces": [
+  {
+   "evaNumber": "8000314",
+   "ifopt": "de:08415:22006",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Reutlingen Hbf"
+    }
+   ],
+   "stada": "5242"
+  },
+  {
+   "evaNumber": "8000141",
+   "ifopt": "de:08416:11000",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Tübingen Hbf"
+    }
+   ],
+   "stada": "6279"
+  },
+  {
+   "evaNumber": "8006029",
+   "ifopt": "de:08415:28129",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Bad Urach"
+    }
+   ]
+  },
+  {
+   "evaNumber": "8005054",
+   "ifopt": "de:08415:29233",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Reutlingen-Sondelfingen"
+    }
+   ],
+   "stada": "5245"
+  },
+  {
+   "evaNumber": "8004009",
+   "ifopt": "de:08415:22008",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Metzingen(Württ)"
+    }
+   ],
+   "stada": "4087"
+  },
+  {
+   "evaNumber": "8070678",
+   "ifopt": "de:08415:28030",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Metzingen-Neuhausen"
+    }
+   ]
+  },
+  {
+   "evaNumber": "8001422",
+   "ifopt": "de:08415:28209",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Dettingen Lehen"
+    }
+   ]
+  },
+  {
+   "evaNumber": "8070679",
+   "ifopt": "de:08415:28235",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Dettingen-Mitte"
+    }
+   ]
+  },
+  {
+   "evaNumber": "8001424",
+   "ifopt": "de:08415:28212",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Dettingen Freibad"
+    }
+   ]
+  },
+  {
+   "evaNumber": "8001426",
+   "ifopt": "de:08415:28213",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Dettingen Gsaidt"
+    }
+   ]
+  },
+  {
+   "evaNumber": "8070680",
+   "ifopt": "de:08415:28130",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Bad Urach Wasserfall"
+    }
+   ]
+  },
+  {
+   "evaNumber": "8006027",
+   "ifopt": "de:08415:28108",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Bad Urach Ermstalklinik"
+    }
+   ]
+  },
+  {
+   "evaNumber": "8000069",
+   "ifopt": "de:08437:42111",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Sigmaringen"
+    }
+   ],
+   "stada": "5853"
+  },
+  {
+   "evaNumber": "8000096",
+   "ifopt": "de:08111:6115",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Stuttgart Hbf"
+    }
+   ],
+   "stada": "6071"
+  },
+  {
+   "evaNumber": "8000177",
+   "ifopt": "de:08237:5001",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Horb"
+    }
+   ],
+   "stada": "2906"
+  },
+  {
+   "evaNumber": "8000295",
+   "ifopt": "de:08225:8200",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Osterburken"
+    }
+   ],
+   "stada": "4790"
+  },
+  {
+   "evaNumber": "8000865",
+   "ifopt": "de:08116:5772",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Bempflingen"
+    }
+   ],
+   "stada": "479"
+  },
+  {
+   "evaNumber": "8004488",
+   "ifopt": "de:08116:2931",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Nürtingen"
+    }
+   ],
+   "stada": "4612"
+  },
+  {
+   "evaNumber": "8004517",
+   "ifopt": "de:08116:5770",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Oberboihingen"
+    }
+   ],
+   "stada": "4626"
+  },
+  {
+   "evaNumber": "8006331",
+   "ifopt": "de:08116:4257",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Wendlingen(Neckar)"
+    }
+   ],
+   "stada": "6671"
+  },
+  {
+   "evaNumber": "8000302",
+   "ifopt": "de:08116:7802",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Plochingen"
+    }
+   ],
+   "stada": "4967"
+  },
+  {
+   "evaNumber": "8001920",
+   "ifopt": "de:08116:7800",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Esslingen(Neckar)"
+    }
+   ],
+   "stada": "1716"
+  },
+  {
+   "evaNumber": "8005769",
+   "ifopt": "de:08111:6333",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Stuttgart-Bad Cannstatt"
+    }
+   ],
+   "stada": "6077"
+  },
+  {
+   "evaNumber": "8000235",
+   "ifopt": "de:08118:7402",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Ludwigsburg"
+    }
+   ],
+   "stada": "3833"
+  },
+  {
+   "evaNumber": "8000038",
+   "ifopt": "de:08118:1400",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Bietigheim-Bissingen"
+    }
+   ],
+   "stada": "636"
+  },
+  {
+   "evaNumber": "8000925",
+   "ifopt": "de:08118:5583",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Besigheim"
+    }
+   ],
+   "stada": "588"
+  },
+  {
+   "evaNumber": "8006171",
+   "ifopt": "de:08118:5785",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Walheim(Württ)"
+    }
+   ],
+   "stada": "6498"
+  },
+  {
+   "evaNumber": "8003278",
+   "ifopt": "de:08118:5723",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Kirchheim(Neckar)"
+    }
+   ],
+   "stada": "3193"
+  },
+  {
+   "evaNumber": "8003588",
+   "ifopt": "de:08125:1438",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Lauffen(Neckar)"
+    }
+   ],
+   "stada": "3591"
+  },
+  {
+   "evaNumber": "8004458",
+   "ifopt": "de:08125:8155",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Nordheim(Württ)"
+    }
+   ],
+   "stada": "4578"
+  },
+  {
+   "evaNumber": "8000157",
+   "ifopt": "de:08121:26",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Heilbronn Hbf"
+    }
+   ],
+   "stada": "2648"
+  },
+  {
+   "evaNumber": "8002699",
+   "ifopt": "de:08121:75",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Heilbronn Sülmertor"
+    }
+   ],
+   "stada": "2650"
+  },
+  {
+   "evaNumber": "8004220",
+   "ifopt": "de:08125:620",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Neckarsulm"
+    }
+   ],
+   "stada": "4322"
+  },
+  {
+   "evaNumber": "8004238",
+   "ifopt": "de:08125:31504",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Neckarsulm Nord"
+    }
+   ],
+   "stada": "8270"
+  },
+  {
+   "evaNumber": "8000704",
+   "ifopt": "de:08125:1120",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Bad Friedrichshall-Kochendorf"
+    }
+   ],
+   "stada": "278"
+  },
+  {
+   "evaNumber": "8000017",
+   "ifopt": "de:08125:519",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Bad Friedrichshall Hbf"
+    }
+   ],
+   "stada": "277"
+  },
+  {
+   "evaNumber": "8005989",
+   "ifopt": "de:08125:890",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Untergriesheim"
+    }
+   ],
+   "stada": "6348"
+  },
+  {
+   "evaNumber": "8002764",
+   "ifopt": "de:08125:1905",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Herbolzheim(Jagst)"
+    }
+   ],
+   "stada": "2700"
+  },
+  {
+   "evaNumber": "8004258",
+   "ifopt": "de:08125:1904",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Neudenau"
+    }
+   ],
+   "stada": "4370"
+  },
+  {
+   "evaNumber": "8005566",
+   "ifopt": "de:08125:1907",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Siglingen"
+    }
+   ],
+   "stada": "5852"
+  },
+  {
+   "evaNumber": "8006676",
+   "ifopt": "de:08125:1909",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Züttlingen"
+    }
+   ],
+   "stada": "7064"
+  },
+  {
+   "evaNumber": "8004050",
+   "ifopt": "de:08125:912",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Möckmühl"
+    }
+   ],
+   "stada": "4145"
+  },
+  {
+   "evaNumber": "8005151",
+   "ifopt": "de:08125:1913",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Roigheim"
+    }
+   ],
+   "stada": "5325"
+  },
+  {
+   "evaNumber": "8005536",
+   "ifopt": "de:08225:6155",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Sennfeld"
+    }
+   ],
+   "stada": "5826"
+  },
+  {
+   "evaNumber": "8000424",
+   "ifopt": "de:08225:6398",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Adelsheim Ost"
+    }
+   ],
+   "stada": "15"
+  },
+  {
+   "evaNumber": "8000264",
+   "ifopt": "de:08225:9180",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Mosbach-Neckarelz"
+    }
+   ],
+   "stada": "4316"
+  },
+  {
+   "evaNumber": "8004643",
+   "ifopt": "de:08125:4557",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Offenau"
+    }
+   ],
+   "stada": "4740"
+  },
+  {
+   "evaNumber": "8002470",
+   "ifopt": "de:08125:4569",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Gundelsheim(Neckar)"
+    }
+   ],
+   "stada": "2416"
+  },
+  {
+   "evaNumber": "8002633",
+   "ifopt": "de:08225:8222",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Haßmersheim"
+    }
+   ],
+   "stada": "2586"
+  },
+  {
+   "evaNumber": "8004222",
+   "ifopt": "de:08225:8223",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Neckarzimmern"
+    }
+   ],
+   "stada": "4323"
+  },
+  {
+   "evaNumber": "8005052",
+   "ifopt": "de:08415:22005",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Reutlingen West"
+    }
+   ],
+   "stada": "5243"
+  },
+  {
+   "evaNumber": "8005053",
+   "ifopt": "de:08415:22004",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Reutlingen-Betzingen"
+    }
+   ],
+   "stada": "5244"
+  },
+  {
+   "evaNumber": "8006203",
+   "ifopt": "de:08415:22003",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Wannweil"
+    }
+   ],
+   "stada": "6534"
+  },
+  {
+   "evaNumber": "8003272",
+   "ifopt": "de:08416:2002",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Kirchentellinsfurt"
+    }
+   ],
+   "stada": "3190"
+  },
+  {
+   "evaNumber": "8005918",
+   "ifopt": "de:08416:12001",
+   "localizedNames": [
+    {
+     "language": "deu",
+     "name": "Tübingen-Lustnau"
+    }
+   ],
+   "stada": "6282"
+  }
+ ]
+}

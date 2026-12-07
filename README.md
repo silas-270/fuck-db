@@ -44,11 +44,15 @@ def test_x(h, line):
 - `engine/engine.py`: ein Takt (alle 30 s): fällige Strecken (alle 5 min) → Tafeln aller Halte A..B
   abfragen → passende Züge (Nahverkehr, Fahrtrichtung A → B) zuordnen → laufendes Maximum aus echten Werten
   (sinkt nie, Prognosen zählen nicht) → Abschluss bei echter Ankunft in B → Fall in die Prüfliste.
+  Flügelzüge (z. B. MEX18 + RB10a, je mit eigener journeyId) sind bis zur Trennung **eine** Fahrt,
+  also ein Fall; der zweite Zugteil steht als Hinweis am Fall.
   Ohne echte Ankunft wird nach 4 h ohne Fall geschlossen. Alte Fahrten werden nach 2 Tagen gelöscht.
   Alle Fälligkeiten liegen in SQLite, daher übersteht der Prozess Neustarts.
 - `repo.py`: Prüfliste (`delay_cases`) und Monatsspeicher (`confirmed_cases`, vollständiger Schnappschuss).
 - `source/openboards.py`: DB OpenBoards API, Parser gegen echte Antworten geprüft
   (`tests/fixtures/openboards/real_*`). Neue Aufnahmen: `scripts/record_openboards.py <EVA>`.
+  Große Bahnhöfe: Die API kürzt auf die ersten 50 Einträge je Verkehrsart; nachgeholt werden nur
+  gekürzte Nahverkehrsarten (Filter `transportTypes`), ab dem letzten Eintrag, parallel.
 - `web/`: FastAPI + HTMX-Dashboard, HTTP-Basic-Login.
 
 ## Daten

@@ -30,11 +30,15 @@ Dashboard, drei Seiten:
 - **Monat** (`/monat`): bestätigte Verspätungen mit allen Details und Profil des Antragstellers.
 - **Entschädigung** (oben auf der Tafel): Betrag des Monats, Leiste in 1,50-€-Feldern mit Auszahlungsgrenze und
   Obergrenze. Dort wird die **Rechnung** des Monats hochgeladen und der gezahlte Preis eingetragen; ohne Rechnung
-  rechnet die Leiste mit dem Preis der letzten Rechnung (sonst dem regulären Preis) als Prognose.
-  Sobald die Obergrenze erreicht oder der Monat vorbei ist (Anspruch über 4 €), steht der Antragstext bereit.
+  rechnet die Leiste mit dem Preis der letzten Rechnung (sonst dem regulären Preis) als Prognose. Wer beim
+  Hochladen keinen Preis einträgt, behält den bisherigen.
+  Sobald die Obergrenze erreicht oder der Monat vorbei ist (Anspruch über 4 €), steht der Antrag bereit: Mail an
+  EUAntragFGR@deutschebahn.com mit dem ausgefüllten **EU-Antragsformular** (Abschnitt 4 „wiederholte Verspätungen,
+  Zeitfahrkarte“, Fahrten in Abschnitt 6), der Aufstellung aller Fahrten als Text und der Rechnung.
 
 `GET /api/delays?month=YYYY-MM` liefert die bestätigten Fälle, `GET /api/claim` den Anspruch, `GET /api/claim/draft`
-den Antragstext (Versand per Gmail folgt),
+Begleittext und Anhänge, `GET /api/claim/form` das ausgefüllte EU-Formular, `GET /api/claim/appendix` die Aufstellung
+(Versand per Gmail folgt),
 die ganze API ist unter `/api/docs` beschrieben.
 
 ## Lokal starten

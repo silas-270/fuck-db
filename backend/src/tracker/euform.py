@@ -1,0 +1,168 @@
+"""EU-Antragsformular (Durchführungsverordnung (EU) 2024/949) ausfüllen, plus Aufstellung der Fahrten.
+
+Das Servicecenter Fahrgastrechte nimmt per Mail (EUAntragFGR@deutschebahn.com) nur das *vollständig
+ausgefüllte* EU-Formular mit Belegen an (bahn.de/faq/eu-formular). Das Formular kennt in Abschnitt 4 die
+Option „für wiederholte Verspätungen oder Ausfälle, die Fahrgäste betreffen, die Inhaber einer
+Zeitfahrkarte sind“. Abschnitt 3 ist für eine einzelne Fahrt gebaut: Dort steht der Verweis auf die
+Einzelaufstellung in Abschnitt 6 (höchstens 2500 Zeichen) und in der Anlage.
+
+Vorlage: data/eu_form_de.pdf, barrierefreie deutsche Fassung der Kommission
+(europa.eu/youreurope/citizens/files/forms/reimbursement-compensation-railway/reimbursement-form_de.pdf).
+"""
+
+from __future__ import annotations
+
+import io
+import re
+from datetime import date, datetime
+from importlib import resources
+
+from pypdf import PdfReader, PdfWriter
+
+from tracker.claim import MIN_CASE_MIN, RATE_CENTS, UNIT_MIN, Claim, euro, month_start, next_month
+from tracker.config import Profile
+
+SECTION6_MAX = 2500  # laut Formular
+SEE = "siehe Abschnitt 6"
+
+
+def street_parts(street: str) -> tuple[str, str]:
+    """'Musterstraße 1a' -> ('Musterstraße', '1a'); ohne Hausnummer bleibt das Feld leer."""
+    m = re.match(r"^(.*?)[\s,]+(\d+\s*[a-zA-Z]?(?:\s*[-/]\s*\d+\s*[a-zA-Z]?)?)$", street.strip())
+    return (m.group(1), m.group(2).replace(" ", "")) if m else (street.strip(), "")
+
+
+def _period(month: str) -> tuple[date, date]:
+    first, nxt = month_start(month), month_start(next_month(month))
+    return first, date.fromordinal(nxt.toordinal() - 1)
+
+
+def _hm(iso: str | None) -> str:
+    return datetime.fromisoformat(iso).strftime("%H:%M") if iso else "–"
+
+
+def case_row(i: int, c: dict, operator: bool = True) -> str:
+    """Eine Fahrt in einer Zeile. Ohne Unternehmen kurz genug für Abschnitt 6 (das steht in 3.1)."""
+    d = datetime.fromisoformat(c["planned_dep"])
+    train = f"{c['line']} {c['train_number']}".strip()
+    op = f" ({c['operator']})" if operator and c.get("operator") else ""
+    return (
+        f"{i:02d}) {d:%d.%m.} {train}{op}: {c['from_name']} {_hm(c['planned_dep'])} -> {c['to_name']} "
+        f"{_hm(c['planned_arr'])}/{_hm(c['actual_arr'])} +{c['arr_delay_min']}"
+    )
+
+
+def operators(claim: Claim) -> str:
+    seen: list[str] = []
+    for c in claim.cases:
+        if c.get("operator") and c["operator"] not in seen:
+            seen.append(c["operator"])
+    return ", ".join(seen)
+
+
+def section6(claim: Claim, appendix_name: str) -> str:
+    """Zusätzliche Angaben: Rechtsgrundlage, Summe, Einzelaufstellung (gekürzt, falls zu lang)."""
+    first, last = _period(claim.month)
+    sums = (
+        f"{len(claim.cases)} Fahrten, zusammen {claim.total_min} min = {claim.units} volle Stunden "
+        f"x {euro(RATE_CENTS)} = {euro(claim.raw_cents)}, max. 25 % von {euro(claim.price_cents)}: "
+        f"beantragt {euro(claim.payable_cents)}"
+    )
+    head = (
+        f"Deutschland-Ticket (Zeitkarte), Geltungsdauer {first:%d.%m.%Y}-{last:%d.%m.%Y}. Gesammelte "
+        f"Verspätungsfälle ab {MIN_CASE_MIN} min nach Teil C Nr. 8.1/8.2 der Tarifbedingungen für "
+        f"Zeitkarten im Deutschlandtarif: {sums}. Je Fahrt: Datum, Zug, Einstieg Abfahrt laut Fahrplan -> "
+        "Ausstieg Ankunft laut Fahrplan/tatsächlich, Minuten Verspätung bei Ankunft.\n"
+    )
+    rows = [case_row(i, c, operator=False) for i, c in enumerate(claim.cases, 1)]
+    text = head + "\n".join(rows)
+    if len(text) <= SECTION6_MAX:
+        return text
+    tail = f"\n... vollständige Aufstellung aller {len(rows)} Fahrten in der Anlage {appendix_name}"
+    keep: list[str] = []
+    for r in rows:
+        if len(head) + len("\n".join([*keep, r])) + len(tail) > SECTION6_MAX:
+            break
+        keep.append(r)
+    return head + "\n".join(keep) + tail
+
+
+def appendix(claim: Claim, profile: Profile) -> str:
+    """Anlage: vollständige Aufstellung als Text (.txt nimmt das Servicecenter an)."""
+    first, last = _period(claim.month)
+    lines = [
+        "Aufstellung der Verspätungsfälle – Deutschland-Ticket",
+        f"Inhaber: {profile.full_name}, Vertragsnummer {profile.contract_number}",
+        f"Geltungsdauer: {first:%d.%m.%Y} bis {last:%d.%m.%Y}",
+        "Rechtsgrundlage: Teil C Nr. 8.1 und 8.2 der Tarifbedingungen für Zeitkarten im Deutschlandtarif "
+        "(i. V. m. Nr. 1.6 der Tarifbedingungen für das Deutschland-Ticket)",
+        "",
+        "Je Fahrt: Datum, Zug (Unternehmen): Einstieg Abfahrt laut Fahrplan -> Ausstieg Ankunft laut "
+        "Fahrplan/tatsächlich, Minuten Verspätung bei Ankunft",
+        *(case_row(i, c) for i, c in enumerate(claim.cases, 1)),
+        "",
+        f"Summe: {claim.total_min} Minuten = {claim.units} volle Stunden x {euro(RATE_CENTS)} "
+        f"(je volle {UNIT_MIN} Minuten) = {euro(claim.raw_cents)}",
+        f"Höchstens 25 % des gezahlten Preises von {euro(claim.price_cents)}: {euro(claim.cap_cents)}",
+        f"Beantragte Entschädigung: {euro(claim.payable_cents)}",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def fill(claim: Claim, profile: Profile, today: date, appendix_name: str, mask_iban: bool = True) -> bytes:
+    """Ausgefülltes EU-Formular als PDF. `mask_iban` für die Vorschau; der Versand nimmt die volle IBAN."""
+    p = profile
+    first, last = _period(claim.month)
+    street, number = street_parts(p.street)
+    values = {
+        "Motivi della richiesta 1": "/Yes",  # 1. Verspätung
+        "Nome dell'impresa ferroviaria 1": operators(claim) or SEE,  # 3.1
+        "Viaggio previsto 1": f"{first:%d.%m.}-{last:%d.%m.%Y}",  # 3.2.1
+        "Viaggio previsto 2": SEE,
+        "Viaggio previsto 3": SEE,
+        "Viaggio previsto 4": SEE,
+        "Scheduled journey 5": SEE,
+        "Viaggio previsto 6": SEE,
+        "Viaggio previsto 7": f"Deutschland-Ticket, Vertragsnr. {p.contract_number}",  # 3.2.7
+        "Viaggio previsto 8": f"{euro(claim.price_cents)} (Monatspreis, Rechnung anbei)",  # 3.2.8
+        "Viaggio effettivo 1": SEE,
+        "Viaggio effettivo 2": SEE,
+        "Viaggio effettivo 3": SEE,
+        "Viaggio effettivo 4": SEE,
+        "Specificare la richiesta/le richieste 2": "/Yes",  # 4. Entschädigung …
+        "Selezionare una delle 3 opzioni 3": "/Yes",  # … für wiederholte Verspätungen (Zeitfahrkarte)
+        "Nome 1": p.first_name,
+        "Nome 2": p.last_name,
+        "Indirizzo 6": street,
+        "Indirizzo 2": number,
+        "Indirizzo 3": "Deutschland",
+        "Indirizzo 4": p.zip,
+        "Indirizzo 5": p.city,
+        "Dati di contatto 1": p.email,
+        "Forma di pagamento preferita 1": "/Yes",  # Geld
+        "Estremi del pagamento 1": p.iban_masked if mask_iban else p.iban,
+        "Estremi del pagamento 4": p.holder,
+        "Informazioni supplementari 1": section6(claim, appendix_name),
+        "Regolamento generale sulla protezione dei dati 1": "/Ja",  # Weitergabe zur Bearbeitung: ja
+        "Informazioni 1": f"{today:%d.%m.%Y}",
+        "Informazioni 2": p.city,
+        "Informazioni 3": p.full_name,
+    }
+    reader = PdfReader(resources.files("tracker").joinpath("data/eu_form_de.pdf").open("rb"))
+    writer = PdfWriter(clone_from=reader)
+    known = set(reader.get_fields() or {})
+    missing = set(values) - known
+    if missing:  # Vorlage geändert: lieber laut scheitern als ein halbleeres Formular verschicken
+        raise RuntimeError(f"EU-Formular: Felder fehlen in der Vorlage: {sorted(missing)}")
+    for page in writer.pages:
+        writer.update_page_form_field_values(page, values, auto_regenerate=False)
+    writer.set_need_appearances_writer(True)
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
+def read_values(pdf: bytes) -> dict[str, str]:
+    """Feldwerte eines ausgefüllten Formulars (für Tests und Kontrolle)."""
+    fields = PdfReader(io.BytesIO(pdf)).get_fields() or {}
+    return {k: str(v.get("/V")) for k, v in fields.items() if v.get("/V") is not None}

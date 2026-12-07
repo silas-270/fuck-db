@@ -5,9 +5,9 @@ import useSWR, { useSWRConfig } from "swr";
 import { toast } from "sonner";
 import { FileText, Loader2, Mail, Receipt, Upload } from "lucide-react";
 
-import { api, receiptObjectUrl, uploadReceipt } from "@/lib/api";
+import { api, openFile, uploadReceipt } from "@/lib/api";
 import { dayMonth, duration, euro, monthLabel } from "@/lib/format";
-import type { Claim, ClaimDraft } from "@/lib/types";
+import type { Claim, ClaimAttachment, ClaimDraft } from "@/lib/types";
 import { useMonth } from "@/lib/use-month";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -197,14 +197,20 @@ function ReceiptDialog({ claim: c }: { claim: Claim }) {
     if (open) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setFile(null);
-      setPrice((c.price.cents / 100).toFixed(2).replace(".", ","));
+      // mit Rechnung: deren Preis zum Ändern; ohne: leer, dann gilt der bisherige Preis
+      setPrice(r ? (r.price_cents / 100).toFixed(2).replace(".", ",") : "");
     }
-  }, [open, c.price.cents]);
+  }, [open, r]);
 
-  const cents = Math.round(
-    Number(price.replace(/\s|€/g, "").replace(",", ".")) * 100,
-  );
-  const priceOk = Number.isFinite(cents) && cents >= 100 && cents <= 20_000;
+  const empty = price.trim() === "";
+  const cents = empty
+    ? null
+    : Math.round(Number(price.replace(/\s|€/g, "").replace(",", ".")) * 100);
+  const priceOk =
+    cents === null
+      ? !r
+      : Number.isFinite(cents) && cents >= 100 && cents <= 20_000;
+  const effective = cents ?? c.price.cents; // was am Ende gilt
   const changed = file !== null || (r !== null && cents !== r.price_cents);
 
   async function save() {
@@ -214,7 +220,7 @@ function ReceiptDialog({ claim: c }: { claim: Claim }) {
       else
         await api(`/api/receipts/${c.month}/price`, {
           method: "POST",
-          body: JSON.stringify({ price_cents: cents }),
+          body: JSON.stringify({ price_cents: effective }),
         });
       await mutate(`/api/claim?month=${c.month}`);
       mutate((k) => typeof k === "string" && k.startsWith("/api/claim"));
@@ -229,7 +235,7 @@ function ReceiptDialog({ claim: c }: { claim: Claim }) {
 
   async function view() {
     try {
-      window.open(await receiptObjectUrl(c.month), "_blank", "noopener");
+      await openFile(`/api/receipts/${c.month}/file`);
     } catch (e) {
       toast.error((e as Error).message);
     }
@@ -255,7 +261,7 @@ function ReceiptDialog({ claim: c }: { claim: Claim }) {
             className="bg-gelb text-gelb-foreground hover:bg-gelb/90"
             title={forecast ?? undefined}
           >
-            <Upload /> Rechnung fehlt · Prognose
+            <Upload /> {euro(c.price.cents)} · Prognose, Rechnung fehlt
           </Button>
         )}
       </DialogTrigger>
@@ -303,6 +309,7 @@ function ReceiptDialog({ claim: c }: { claim: Claim }) {
                 id="receipt-price"
                 inputMode="decimal"
                 value={price}
+                placeholder={(c.price.cents / 100).toFixed(2).replace(".", ",")}
                 onChange={(e) => setPrice(e.target.value)}
                 aria-invalid={!priceOk}
                 className="pr-8"
@@ -311,11 +318,16 @@ function ReceiptDialog({ claim: c }: { claim: Claim }) {
                 €
               </span>
             </div>
-            {priceOk && (
-              <p className="text-xs text-muted-foreground">
-                Obergrenze: {euro(Math.floor(cents / 4))}
-              </p>
-            )}
+            <p className="text-xs text-muted-foreground">
+              {r === null && empty
+                ? `Leer lassen: es gilt der bisherige Preis von ${euro(c.price.cents)}${
+                    c.price.from_month
+                      ? ` (aus ${monthLabel(c.price.from_month)})`
+                      : " (regulärer Preis)"
+                  }. `
+                : ""}
+              {priceOk && `Obergrenze: ${euro(Math.floor(effective / 4))}`}
+            </p>
           </div>
         </div>
 
@@ -332,7 +344,51 @@ function ReceiptDialog({ claim: c }: { claim: Claim }) {
   );
 }
 
-/** Fertiger Text des Antrags, so wie er rausgeht (IBAN gekürzt) */
+const FILE_PATH: Record<ClaimAttachment["kind"], (m: string) => string> = {
+  form: (m) => `/api/claim/form?month=${m}`,
+  appendix: (m) => `/api/claim/appendix?month=${m}`,
+  receipt: (m) => `/api/receipts/${m}/file`,
+};
+
+const FILE_LABEL: Record<ClaimAttachment["kind"], string> = {
+  form: "EU-Formular",
+  appendix: "Aufstellung",
+  receipt: "Rechnung",
+};
+
+/** Ein Anhang des Antrags, zum Ansehen; fehlende Rechnung in Warnfarbe */
+function AttachmentButton({
+  month,
+  attachment: a,
+}: {
+  month: string;
+  attachment: ClaimAttachment;
+}) {
+  if (!a.name)
+    return (
+      <div className="flex items-center gap-2 rounded-lg border border-sev-2/40 px-3 py-2 text-sev-2">
+        <FileText className="size-4 shrink-0" />
+        <span className="font-medium">{FILE_LABEL[a.kind]} fehlt noch</span>
+      </div>
+    );
+  return (
+    <button
+      type="button"
+      title={a.name}
+      onClick={() =>
+        openFile(FILE_PATH[a.kind](month)).catch((e) =>
+          toast.error((e as Error).message),
+        )
+      }
+      className="flex min-w-0 items-center gap-2 rounded-lg border px-3 py-2 text-left hover:bg-accent"
+    >
+      <FileText className="size-4 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 truncate font-medium">{FILE_LABEL[a.kind]}</span>
+    </button>
+  );
+}
+
+/** Begleittext und Anhänge, so wie der Antrag rausgeht (IBAN gekürzt) */
 function DraftDialog({ month }: { month: string }) {
   const [open, setOpen] = React.useState(false);
   const { data: d, error } = useSWR<ClaimDraft>(
@@ -363,16 +419,11 @@ function DraftDialog({ month }: { month: string }) {
               <span className="text-muted-foreground">Betreff:</span>{" "}
               <span className="font-medium">{d.subject}</span>
             </p>
-            <p className="flex items-center gap-1.5">
-              <span className="text-muted-foreground">Anhang:</span>
-              {d.attachment ? (
-                <span className="font-medium">{d.attachment}</span>
-              ) : (
-                <span className="font-medium text-sev-2">
-                  Rechnung fehlt noch
-                </span>
-              )}
-            </p>
+            <div className="grid gap-1.5 sm:grid-cols-3">
+              {d.attachments.map((a) => (
+                <AttachmentButton key={a.kind} month={month} attachment={a} />
+              ))}
+            </div>
             <pre className="max-h-[55vh] overflow-auto rounded-lg border bg-muted/50 p-4 font-sans text-sm leading-relaxed whitespace-pre-wrap">
               {d.body}
             </pre>

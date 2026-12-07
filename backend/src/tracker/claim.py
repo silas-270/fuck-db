@@ -241,30 +241,25 @@ def _hm(iso: str | None) -> str:
     return datetime.fromisoformat(iso).strftime("%H:%M") if iso else "–"
 
 
-def _day(iso: str) -> str:
-    d = datetime.fromisoformat(iso)
-    return f"{WEEKDAYS[d.weekday()]} {d:%d.%m.%Y}"
-
-
-def case_line(i: int, c: dict) -> str:
-    train = f"{c['line']} (Zug {c['train_number']})" if c["train_number"] else c["line"]
-    return (
-        f"{i:>2}. {_day(c['planned_dep'])}, {train}\n"
-        f"    {c['from_name']} ab {_hm(c['planned_dep'])} → {c['to_name']}: "
-        f"planmäßig an {_hm(c['planned_arr'])}, tatsächlich an {_hm(c['actual_arr'])}, "
-        f"{c['arr_delay_min']} Minuten verspätet"
-    )
+def attachment_names(month: str, receipt_name: str | None) -> dict[str, str | None]:
+    return {
+        "form": f"EU-Antragsformular-{month}.pdf",
+        "appendix": f"Aufstellung-{month}.txt",
+        "receipt": receipt_name,
+    }
 
 
 def render(claim: Claim, profile: Profile, receipt_name: str | None = None, mask_iban: bool = True) -> dict:
-    """Betreff und Text der Mail. Ohne LLM, nur aus den Fällen und dem Profil.
+    """Betreff und Begleittext der Mail. Ohne LLM, nur aus den Fällen und dem Profil.
 
-    `mask_iban`: für die Anzeige im Dashboard; der Versand setzt die volle IBAN ein.
+    Der eigentliche Antrag ist das ausgefüllte EU-Formular im Anhang (euform.py), dazu die Aufstellung
+    und die Rechnung. `mask_iban`: für die Anzeige im Dashboard; der Versand setzt die volle IBAN ein.
     """
     p = profile
     first, last = month_start(claim.month), month_start(next_month(claim.month))
     last_day = date.fromordinal(last.toordinal() - 1)
     n = len(claim.cases)
+    files = attachment_names(claim.month, receipt_name)
     capped = claim.raw_cents > claim.cap_cents
     amount = (
         f"{claim.total_min} Minuten ergeben {claim.units} volle Stunden zu je {euro(RATE_CENTS)}, "
@@ -280,26 +275,22 @@ def render(claim: Claim, profile: Profile, receipt_name: str | None = None, mask
     lines = [
         "Sehr geehrte Damen und Herren,",
         "",
-        f"als Inhaber eines Deutschland-Tickets (Vertragsnummer {p.contract_number}, Geltungsdauer "
-        f"{first:%d.%m.%Y} bis {last_day:%d.%m.%Y}) beantrage ich die Entschädigung für die "
-        "Verspätungen in diesem Geltungszeitraum nach Teil C Nr. 8.1 und 8.2 der Tarifbedingungen für "
-        "Zeitkarten im Deutschlandtarif (in Verbindung mit Nr. 1.6 der Tarifbedingungen für das "
-        "Deutschland-Ticket).",
+        f"anbei mein Antrag auf Entschädigung für wiederholte Verspätungen mit meinem Deutschland-Ticket "
+        f"(Vertragsnummer {p.contract_number}) im Geltungszeitraum {first:%d.%m.%Y} bis {last_day:%d.%m.%Y}, "
+        "nach Teil C Nr. 8.1 und 8.2 der Tarifbedingungen für Zeitkarten im Deutschlandtarif (in Verbindung "
+        "mit Nr. 1.6 der Tarifbedingungen für das Deutschland-Ticket).",
         "",
-        f"Ich habe {n} {'Fahrt' if n == 1 else 'Fahrten'} im Nahverkehr gesammelt, die jeweils mindestens "
-        f"{MIN_CASE_MIN} Minuten verspätet an meinem Ausstiegsbahnhof angekommen sind:",
+        f"Es geht um {n} {'Fahrt' if n == 1 else 'Fahrten'} im Nahverkehr, die jeweils mindestens "
+        f"{MIN_CASE_MIN} Minuten verspätet an meinem Ausstiegsbahnhof angekommen sind, zusammen "
+        f"{claim.total_min} Minuten. {amount}",
+        f"Ich beantrage daher eine Entschädigung von {euro(claim.payable_cents)} als Überweisung "
+        f"auf das Konto von {p.holder}, IBAN {iban}.",
         "",
-        *(case_line(i, c) for i, c in enumerate(claim.cases, 1)),
-        "",
-        f"Zusammen sind das {claim.total_min} Minuten Verspätung. {amount}",
-        f"Ich beantrage daher eine Entschädigung von {euro(claim.payable_cents)}.",
-        "",
-        "Da das Deutschland-Ticket keinen Preisaufdruck hat, habe ich die Rechnung über den gezahlten Preis "
-        f"von {euro(claim.price_cents)} angehängt" + (f" ({receipt_name})." if receipt_name else "."),
-        "",
-        "Bitte überweisen Sie den Betrag auf folgendes Konto:",
-        f"Kontoinhaber: {p.holder}",
-        f"IBAN: {iban}",
+        "Im Anhang:",
+        f"- {files['form']}: das ausgefüllte EU-Antragsformular",
+        f"- {files['appendix']}: die Aufstellung aller Fahrten mit geplanter und tatsächlicher Ankunft",
+        f"- {files['receipt'] or 'Rechnung (fehlt noch)'}: die Rechnung über den gezahlten Preis von "
+        f"{euro(claim.price_cents)}, da das Deutschland-Ticket keinen Preisaufdruck hat",
         "",
         "Mit freundlichen Grüßen",
         "",
@@ -310,7 +301,7 @@ def render(claim: Claim, profile: Profile, receipt_name: str | None = None, mask
     ]
     return {
         "to": TO,
-        "attachment": receipt_name,
         "subject": f"{SUBJECT_PREFIX} – Deutschland-Ticket {p.contract_number}, {month_name(claim.month)}",
         "body": "\n".join(lines) + "\n",
+        "attachments": [{"kind": k, "name": v} for k, v in files.items()],
     }

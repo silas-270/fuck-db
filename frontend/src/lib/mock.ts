@@ -360,7 +360,11 @@ function draftFor(month: string, sc: Scenario): ClaimDraft {
   return {
     to: "EUAntragFGR@deutschebahn.com",
     subject: `Fahrgastrechte: EU-Antragsformular – Deutschland-Ticket ${p.contract_number}, ${month}`,
-    attachment: r?.filename ?? null,
+    attachments: [
+      { kind: "form", name: `EU-Antragsformular-${month}.pdf` },
+      { kind: "appendix", name: `Aufstellung-${month}.txt` },
+      { kind: "receipt", name: r?.filename ?? null },
+    ],
     body: [
       "Sehr geehrte Damen und Herren,",
       "",
@@ -381,10 +385,24 @@ function draftFor(month: string, sc: Scenario): ClaimDraft {
   };
 }
 
-export function mockReceiptUrl(month: string): string {
-  const r = receipts.get(month);
-  if (!r) throw new ApiError(404, "Keine Rechnung für diesen Monat");
-  return URL.createObjectURL(r.blob);
+/** Dateien im Mock: Rechnung aus dem Speicher, Aufstellung als Text; ein ausgefülltes Formular gibt es nur echt */
+export function mockFileUrl(path: string): string {
+  let m: RegExpMatchArray | null;
+  if ((m = path.match(/^\/api\/receipts\/(\d{4}-\d{2})\/file$/))) {
+    const r = receipts.get(m[1]);
+    if (!r) throw new ApiError(404, "Keine Rechnung für diesen Monat");
+    return URL.createObjectURL(r.blob);
+  }
+  if ((m = path.match(/^\/api\/claim\/appendix\?month=(\d{4}-\d{2})$/))) {
+    const text = draftFor(m[1], getScenario()).body;
+    return URL.createObjectURL(
+      new Blob([text], { type: "text/plain;charset=utf-8" }),
+    );
+  }
+  throw new ApiError(
+    404,
+    "Im Mock-Modus gibt es das ausgefüllte EU-Formular nicht",
+  );
 }
 
 let watches: Watch[] = [

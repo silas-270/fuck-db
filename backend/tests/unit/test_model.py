@@ -114,6 +114,8 @@ def _old_schema(d, version: int) -> None:
     """Heutiges Schema auf alte Version zurückbauen (v4: mit Maximum-Spalten, v3: auch ohne coupled)."""
     d.migrate()
     with d.connect() as conn:
+        conn.execute("ALTER TABLE runs DROP COLUMN operator")  # gibt es erst ab v6
+        conn.execute("ALTER TABLE confirmed_cases DROP COLUMN operator")
         for t, cols in (
             ("runs", ("max_delay_min INTEGER NOT NULL DEFAULT 0", "max_delay_eva TEXT",
                       "max_delay_station TEXT", "max_delay_planned TEXT")),
@@ -141,7 +143,7 @@ def test_migration_from_v3_keeps_data(tmp_path):
         assert conn.execute("SELECT name FROM stations").fetchall()[0][0] == "Adorf"
         assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
         cols = {r[1] for r in conn.execute("PRAGMA table_info(runs)")}
-        assert "coupled" in cols and "max_delay_min" not in cols
+        assert "coupled" in cols and "operator" in cols and "max_delay_min" not in cols
 
 
 def test_migration_from_v4_drops_cases_of_old_rule(tmp_path):

@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from importlib import resources
 from pathlib import Path
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 # Verlustfreie Schritte: Version -> Anweisungen auf die nächste Version
 MIGRATIONS = {
@@ -30,6 +30,11 @@ MIGRATIONS = {
             f"ALTER TABLE confirmed_cases DROP COLUMN {c}"
             for c in ("max_delay_min", "max_delay_station", "max_delay_planned")
         ),
+    ],
+    # Bahnunternehmen je Fahrt (EU-Formular 3.1 fragt danach)
+    5: [
+        "ALTER TABLE runs ADD COLUMN operator TEXT",
+        "ALTER TABLE confirmed_cases ADD COLUMN operator TEXT",
     ],
 }
 

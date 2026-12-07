@@ -12,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel
 
-from tracker import claim, repo
+from tracker import claim, euform, repo
 from tracker.clock import Clock, to_berlin
 from tracker.config import Settings
 from tracker.db import Database, dt
@@ -323,10 +323,45 @@ def create_app(settings: Settings, db: Database, source: Source, clock: Clock) -
             receipt = repo.receipt_info(conn, month)
         return claim.render(c, settings.profile, receipt["filename"] if receipt else None)
 
-    @app.put("/api/receipts/{month}", status_code=201)
-    async def api_put_receipt(_: User, request: Request, month: str, price_cents: int, filename: str) -> dict:
-        """Rechnung hochladen: Datei als Body (Content-Type = Dateityp), gezahlter Preis in Cent."""
+    def prepared_claim(month: str) -> claim.Claim:
+        with db.connect() as conn:
+            if repo.get_claim(conn, month) is None:
+                raise HTTPException(404, "Für diesen Monat ist noch kein Antrag vorbereitet")
+            return month_claim(conn, month)
+
+    def inline(data: bytes, media_type: str, filename: str) -> Response:
+        return Response(
+            data, media_type=media_type, headers={"Content-Disposition": f'inline; filename="{filename}"'}
+        )
+
+    @app.get("/api/claim/form")
+    def api_claim_form(_: User, month: str | None = None) -> Response:
+        """Ausgefülltes EU-Antragsformular (Vorschau: IBAN maskiert, Datum heute)."""
         month = check_month(month)
+        c = prepared_claim(month)
+        names = claim.attachment_names(month, None)
+        pdf = euform.fill(c, settings.profile, to_berlin(clock.now()).date(), names["appendix"])
+        return inline(pdf, "application/pdf", names["form"])
+
+    @app.get("/api/claim/appendix")
+    def api_claim_appendix(_: User, month: str | None = None) -> Response:
+        """Anlage: Aufstellung aller Fahrten als Text."""
+        month = check_month(month)
+        c = prepared_claim(month)
+        text = euform.appendix(c, settings.profile).encode("utf-8")
+        return inline(text, "text/plain; charset=utf-8", claim.attachment_names(month, None)["appendix"])
+
+    @app.put("/api/receipts/{month}", status_code=201)
+    async def api_put_receipt(
+        _: User, request: Request, month: str, filename: str, price_cents: int | None = None
+    ) -> dict:
+        """Rechnung hochladen: Datei als Body (Content-Type = Dateityp), gezahlter Preis in Cent.
+
+        Ohne Preis gilt der bisherige: der Preis der letzten Rechnung, sonst der reguläre Preis."""
+        month = check_month(month)
+        if price_cents is None:
+            with db.connect() as conn:
+                price_cents = claim.price_for(month, repo.receipt_prices(conn)).cents
         ctype = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
         if ctype not in RECEIPT_TYPES:
             raise HTTPException(415, "Nur PDF, JPG, PNG, GIF oder TIF")

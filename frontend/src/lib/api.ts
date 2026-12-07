@@ -1,6 +1,6 @@
 // Zugriff aufs Backend. Login = HTTP Basic, die Zugangsdaten liegen nur im localStorage des Browsers.
 
-import { isMock, mockApi, mockReceiptUrl } from "@/lib/mock";
+import { isMock, mockApi, mockFileUrl } from "@/lib/mock";
 
 export const API_URL = (
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
@@ -88,12 +88,14 @@ export async function api<T>(
 
 export const fetcher = <T>(path: string) => api<T>(path);
 
-/** Rechnung eines Monats hochladen: Datei als Body, gezahlter Preis in Cent */
-export function uploadReceipt(month: string, file: File, priceCents: number) {
-  const q = new URLSearchParams({
-    price_cents: String(priceCents),
-    filename: file.name,
-  });
+/** Rechnung eines Monats hochladen: Datei als Body, gezahlter Preis in Cent (null: bisheriger Preis gilt) */
+export function uploadReceipt(
+  month: string,
+  file: File,
+  priceCents: number | null,
+) {
+  const q = new URLSearchParams({ filename: file.name });
+  if (priceCents !== null) q.set("price_cents", String(priceCents));
   return api(`/api/receipts/${month}?${q}`, {
     method: "PUT",
     body: file,
@@ -101,12 +103,25 @@ export function uploadReceipt(month: string, file: File, priceCents: number) {
   });
 }
 
-/** Rechnung als Objekt-URL zum Ansehen (der Abruf braucht den Login, ein Link allein reicht nicht) */
-export async function receiptObjectUrl(month: string): Promise<string> {
-  if (isMock()) return mockReceiptUrl(month);
-  const res = await fetch(`${API_URL}/api/receipts/${month}/file`, {
+/** Datei aus der API als Objekt-URL (der Abruf braucht den Login, ein Link allein reicht nicht) */
+export async function fileObjectUrl(path: string): Promise<string> {
+  if (isMock()) return mockFileUrl(path);
+  const res = await fetch(`${API_URL}${path}`, {
     headers: { Authorization: `Basic ${getToken()}` },
   });
-  if (!res.ok) throw new ApiError(res.status, "Rechnung nicht abrufbar");
+  if (!res.ok) throw new ApiError(res.status, "Datei nicht abrufbar");
   return URL.createObjectURL(await res.blob());
+}
+
+/** Datei in neuem Tab öffnen; der Tab geht sofort auf, sonst blockt der Browser das Popup */
+export async function openFile(path: string) {
+  const win = window.open("", "_blank");
+  try {
+    const url = await fileObjectUrl(path);
+    if (win) win.location.href = url;
+    else window.location.href = url;
+  } catch (e) {
+    win?.close();
+    throw e;
+  }
 }

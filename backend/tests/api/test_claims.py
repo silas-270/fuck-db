@@ -4,6 +4,7 @@ from datetime import timedelta
 
 from conftest import at
 
+from tracker import euform
 from tracker.engine.claims import update_claims
 
 
@@ -141,6 +142,38 @@ def test_draft_only_when_prepared(client, h):
     d = client.get("/api/claim/draft", params={"month": "2026-12"}).json()
     assert d["to"] == "EUAntragFGR@deutschebahn.com" and "15,75 €" in d["body"]
     assert "DE02120300000000202051" not in d["body"]  # IBAN nur maskiert
+    assert [a["kind"] for a in d["attachments"]] == ["form", "appendix", "receipt"]
+    assert d["attachments"][2]["name"] is None  # Rechnung fehlt
+
+
+def test_form_and_appendix(client, h):
+    confirm(h, 11)
+    assert client.get("/api/claim/form", params={"month": "2026-12"}).status_code == 404
+    update(h, h.clock.now())
+    f = client.get("/api/claim/form", params={"month": "2026-12"})
+    assert f.status_code == 200 and f.headers["content-type"] == "application/pdf"
+    v = euform.read_values(f.content)
+    assert v["Selezionare una delle 3 opzioni 3"] == "/Yes"
+    assert "11 Fahrten" in v["Informazioni supplementari 1"]
+    assert "DE02120300000000202051" not in v["Estremi del pagamento 1"]
+    t = client.get("/api/claim/appendix", params={"month": "2026-12"})
+    assert (
+        t.headers["content-type"].startswith("text/plain") and "Beantragte Entschädigung: 15,75 €" in t.text
+    )
+
+
+def test_receipt_without_price_keeps_previous(client):
+    def put(month: str, **params):
+        return client.put(
+            f"/api/receipts/{month}",
+            params={"filename": "r.pdf", **params},
+            content=b"%PDF",
+            headers={"Content-Type": "application/pdf"},
+        )
+
+    assert put("2026-11", price_cents=2900).json()["price_cents"] == 2900  # z. B. vergünstigt
+    assert put("2026-12").json()["price_cents"] == 2900  # ohne Preis: der bisherige
+    assert put("2026-10").json()["price_cents"] == 6300  # davor keiner: regulärer Preis
 
 
 def test_same_train_on_two_routes_is_confirmed_once(client, h, line):

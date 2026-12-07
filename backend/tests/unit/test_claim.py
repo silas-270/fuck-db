@@ -103,18 +103,22 @@ def test_sendable_only_after_month():
 
 def test_render_text():
     c = evaluate("2026-12", minutes(*[60] * 11), P63)
-    m = claim.render(c, PROFILE, "Rechnung-2026-12.pdf")
+    m = claim.render(c, PROFILE, "Rechnung Dez.pdf")
     assert m["to"] == "EUAntragFGR@deutschebahn.com"
     assert m["subject"].startswith("Fahrgastrechte: EU-Antragsformular") and "Dezember 2026" in m["subject"]
     body = m["body"]
-    assert "Geltungsdauer 01.12.2026 bis 31.12.2026" in body
+    assert "Geltungszeitraum 01.12.2026 bis 31.12.2026" in body
     assert "Teil C Nr. 8.1 und 8.2" in body
     assert "660 Minuten ergeben 11 volle Stunden zu je 1,50 €, also 16,50 €, begrenzt auf 25 %" in body
     assert "Entschädigung von 15,75 €" in body
-    assert "(Rechnung-2026-12.pdf)" in body
-    assert "Reutlingen Hbf ab 07:00 → Wendlingen (Neckar): planmäßig an 07:40, tatsächlich an 08:05" in body
+    assert [a["name"] for a in m["attachments"]] == [
+        "EU-Antragsformular-2026-12.pdf",
+        "Aufstellung-2026-12.txt",
+        "Rechnung Dez.pdf",
+    ]
     assert PROFILE.iban not in body and PROFILE.iban_masked in body
     assert PROFILE.iban in claim.render(c, PROFILE, mask_iban=False)["body"]
+    assert "Rechnung (fehlt noch)" in claim.render(c, PROFILE)["body"]
 
 
 def test_exclusion_hints():

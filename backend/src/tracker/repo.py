@@ -242,8 +242,8 @@ def create_run(conn: sqlite3.Connection, w: Watch, ev: StopEvent, now: datetime)
     key = "j:" + ev.journey_id if ev.journey_id else f"n:{ev.train_number}:{ts(ev.planned)}"
     cur = conn.execute(
         "INSERT INTO runs(watch_id, run_key, journey_id, line_name, train_number, origin, destination, "
-        "from_eva, from_name, to_eva, to_name, planned_start, planned_end, first_seen_at, last_seen_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "operator, from_eva, from_name, to_eva, to_name, planned_start, planned_end, first_seen_at, "
+        "last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             w.id,
             key,
@@ -252,6 +252,7 @@ def create_run(conn: sqlite3.Connection, w: Watch, ev: StopEvent, now: datetime)
             ev.train_number,
             ev.origin.name,
             ev.destination.name,
+            ev.operator,
             w.start.eva,
             w.start.name,
             w.end.eva,
@@ -302,7 +303,10 @@ def upsert_stop(conn: sqlite3.Connection, run_id: int, ev: StopEvent, now: datet
     if ev.cause_codes and not set(ev.cause_codes) <= codes:
         codes |= set(ev.cause_codes)
         conn.execute("UPDATE runs SET cause_codes = ? WHERE id = ?", (json.dumps(sorted(codes)), run_id))
-    conn.execute("UPDATE runs SET last_seen_at = ? WHERE id = ?", (ts(now), run_id))
+    conn.execute(
+        "UPDATE runs SET last_seen_at = ?, operator = coalesce(operator, ?) WHERE id = ?",
+        (ts(now), ev.operator, run_id),
+    )
 
 
 def run_stops(conn: sqlite3.Connection, run_id: int) -> list[sqlite3.Row]:
@@ -376,6 +380,7 @@ def _review_item(conn: sqlite3.Connection, r: sqlite3.Row) -> dict:
         "journey_id": r["journey_id"],
         "origin": r["origin"],
         "destination": r["destination"],
+        "operator": r["operator"],
         "from_eva": r["from_eva"],
         "from_name": r["from_name"],
         "to_eva": r["to_eva"],
@@ -438,9 +443,9 @@ def accept_case(conn: sqlite3.Connection, case_id: int, now: datetime) -> int | 
         )
     cur = conn.execute(
         "INSERT INTO confirmed_cases(month, confirmed_at, line, train_number, journey_id, origin, "
-        "destination, from_eva, from_name, to_eva, to_name, planned_dep, actual_dep, planned_arr, "
-        "actual_arr, arr_delay_min, cause_codes, stops, coupled) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "destination, operator, from_eva, from_name, to_eva, to_name, planned_dep, actual_dep, "
+        "planned_arr, actual_arr, arr_delay_min, cause_codes, stops, coupled) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             c["month"],
             ts(now),
@@ -449,6 +454,7 @@ def accept_case(conn: sqlite3.Connection, case_id: int, now: datetime) -> int | 
             c["journey_id"],
             c["origin"],
             c["destination"],
+            c["operator"],
             c["from_eva"],
             c["from_name"],
             c["to_eva"],

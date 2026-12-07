@@ -163,9 +163,14 @@ export type Claim = {
   sent_at: string | null;
 };
 
+export type ClaimAttachment = {
+  kind: "form" | "appendix" | "receipt";
+  name: string | null;
+};
+
 export type ClaimDraft = {
   to: string;
   subject: string;
   body: string;
-  attachment: string | null;
+  attachments: ClaimAttachment[];
 };

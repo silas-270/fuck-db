@@ -9,9 +9,10 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/barlow-condensed": "^5.3.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "geist": "^1.9.2",
     "lucide-react": "^1.88.0",
     "next": "16.5.1",
     "radix-ui": "^1.8.3",

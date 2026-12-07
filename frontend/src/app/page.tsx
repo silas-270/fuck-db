@@ -6,11 +6,12 @@ import { toast } from "sonner";
 import { AlertTriangle, Check, X } from "lucide-react";
 
 import { api } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import { dateTime, hm, monthLabel, serviceDate } from "@/lib/format";
 import type { DelayCase } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { health, useStatus } from "@/components/app-shell";
-import { Board, BoardRow, BoardSkeleton, Count, ErrorNotice, Notice } from "@/components/board";
+import { Board, BoardRow, BoardSkeleton, Count, ErrorNotice } from "@/components/board";
 import { DelayTile, LineBadge, Route } from "@/components/bits";
 import { MonthBoard } from "@/components/month-board";
 
@@ -55,6 +56,8 @@ export default function BoardPage() {
   }
 
   const n = cases?.length ?? 0;
+  // Nur zeigen, wenn es etwas zu prüfen gibt; solange die Liste lädt, sagt der Status, ob etwas kommt
+  const showReview = !!error || (cases ? n > 0 : (status?.review ?? 0) > 0);
   return (
     <div className="space-y-6">
       <h1 className="sr-only">Tafel</h1>
@@ -72,32 +75,30 @@ export default function BoardPage() {
         </div>
       )}
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
-      <Board title={<>Zu prüfen {n > 0 && <Count n={n} />}</>}>
-        {error ? (
-          <ErrorNotice error={error} onRetry={() => mutate()} />
-        ) : !cases ? (
-          <BoardSkeleton rows={2} />
-        ) : n === 0 ? (
-          <Notice title="Derzeit keine Verspätungen. Wir bitten um Entschuldigung.">
-            Neue Fälle auf deinen Strecken tauchen hier von selbst auf.
-          </Notice>
-        ) : (
-          cases.map((c) => (
-            <CaseRow key={c.id} c={c} leaving={leaving.has(c.id)} onDecide={(a) => decide(c, a)} />
-          ))
-        )}
-      </Board>
-
-      <React.Suspense
-        fallback={
-          <Board title="Monat">
-            <BoardSkeleton rows={2} />
+      <div className={cn("grid items-start gap-6", showReview && "lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]")}>
+        {showReview && (
+          <Board title={<>Zu prüfen {n > 0 && <Count n={n} />}</>}>
+            {error ? (
+              <ErrorNotice error={error} onRetry={() => mutate()} />
+            ) : !cases ? (
+              <BoardSkeleton rows={Math.min(status?.review ?? 2, 4)} />
+            ) : (
+              cases.map((c) => (
+                <CaseRow key={c.id} c={c} leaving={leaving.has(c.id)} onDecide={(a) => decide(c, a)} />
+              ))
+            )}
           </Board>
-        }
-      >
-        <MonthBoard />
-      </React.Suspense>
+        )}
+
+        <React.Suspense
+          fallback={
+            <Board title="Monat">
+              <BoardSkeleton rows={2} />
+            </Board>
+          }
+        >
+          <MonthBoard />
+        </React.Suspense>
       </div>
     </div>
   );

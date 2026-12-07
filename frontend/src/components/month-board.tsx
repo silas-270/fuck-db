@@ -67,7 +67,7 @@ export function MonthBoard() {
         ) : !cases ? (
           <BoardSkeleton rows={2} />
         ) : n === 0 ? (
-          <Notice title="Noch keine Fahrten in diesem Monat.">Was du oben bestätigst, landet hier.</Notice>
+          <Notice title="Noch keine Fahrten in diesem Monat.">Bestätigte Verspätungen landen hier.</Notice>
         ) : (
           cases.map((c) => (
             <BoardRow key={c.id}>

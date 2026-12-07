@@ -134,7 +134,7 @@ export function ShellSkeleton() {
     <div className="flex min-h-dvh flex-col">
       <TopBar />
       <main className={cn(WIDTH, "w-full flex-1 py-6 sm:py-8")}>
-        <Board title="Zu prüfen">
+        <Board title="Monat">
           <BoardSkeleton rows={2} />
         </Board>
       </main>

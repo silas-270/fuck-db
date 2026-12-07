@@ -4,13 +4,13 @@ import { cn } from "@/lib/utils";
 export function LogoMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 32 32" aria-hidden className={cn("size-8 shrink-0", className)}>
-      <rect width="32" height="32" rx="2" fill="var(--tafel)" />
-      <g fill="none" stroke="var(--gelb)" strokeWidth="2.6" strokeLinecap="square" strokeLinejoin="miter">
+      <rect width="32" height="32" rx="2" className="fill-tafel" />
+      <g className="fill-none stroke-gelb" strokeWidth="2.6" strokeLinecap="square" strokeLinejoin="miter">
         <path d="M4.5 14.5h5.6M7.3 11.7v5.6" />
         <path d="M13 11q0-3 3-3t3 3q0 2.2-5.7 10h6" />
         <rect x="21.8" y="8" width="5.6" height="13" rx="2.8" />
       </g>
-      <rect x="4" y="25" width="24" height="1.6" fill="var(--gelb)" />
+      <rect x="4" y="25" width="24" height="1.6" className="fill-gelb" />
     </svg>
   );
 }

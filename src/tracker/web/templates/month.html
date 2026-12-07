@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Monat {{ month }} · Verspätungs-Tracker{% endblock %}
+{% block content %}
+<article>
+  <header><strong>Antragsteller</strong> <span class="muted">aus der .env</span></header>
+  <div class="grid">
+    <div>{{ profile.full_name }}<br>{{ profile.street }}<br>{{ profile.zip }} {{ profile.city }}<br>{{ profile.email }}</div>
+    <div>Vertragsnummer: <strong>{{ profile.contract_number }}</strong><br>
+         IBAN: {{ profile.iban_masked }}<br>
+         Kontoinhaber: {{ profile.holder }}</div>
+  </div>
+</article>
+
+<form method="get" style="display:flex; gap:1em; align-items:end">
+  <label>Monat <input type="month" name="month" value="{{ month }}"></label>
+  <button type="submit" style="width:auto">Anzeigen</button>
+  <a href="/api/delays?month={{ month }}">JSON</a>
+</form>
+<h2>Bestätigte Verspätungen {{ month }} ({{ cases | length }})</h2>
+{% if not cases %}<p>Keine bestätigten Verspätungen in diesem Monat.</p>{% else %}
+<div class="overflow-auto"><table class="striped">
+  <thead><tr><th>Datum</th><th>Zug</th><th>Strecke</th><th>Ab (Soll → Ist)</th><th>An (Soll → Ist)</th><th>Max.</th><th>bei</th><th>Grund</th></tr></thead>
+  <tbody>
+  {% for c in cases %}
+    <tr>
+      <td>{{ c.service_date | date }}</td>
+      <td>{{ c.line }} <span class="muted">{{ c.train_number }}</span></td>
+      <td>{{ c.from_name }} → {{ c.to_name }}</td>
+      <td>{{ c.planned_dep | hm }} → {{ c.actual_dep | hm }}</td>
+      <td>{{ c.planned_arr | hm }} → {{ c.actual_arr | hm }}{% if c.arr_delay_min is not none %} <span class="muted">+{{ c.arr_delay_min }}</span>{% endif %}</td>
+      <td><strong>+{{ c.max_delay_min }}</strong></td>
+      <td>{{ c.max_delay_station or '' }}</td>
+      <td class="muted">{{ c.cause_codes | join(', ') }}</td>
+    </tr>
+    <tr><td colspan="8" style="padding-top:0">
+      <details style="margin:0"><summary class="muted">Halte</summary>
+        <table>
+          <thead><tr><th>Halt</th><th>An Soll</th><th>An Ist</th><th>Ab Soll</th><th>Ab Ist</th></tr></thead>
+          {% for s in c.stops %}
+          <tr>
+            <td>{{ s.name }}</td>
+            {% for k in ('arr', 'dep') %}{% set e = s[k] %}
+            <td>{{ e.planned | hm if e else '' }}</td>
+            <td>{% if e %}{% if e.cancelled %}<span class="badge bad">fällt aus</span>{% else %}{{ e.actual | hm }}{% if e.delay_min %} <span class="muted">+{{ e.delay_min }}</span>{% endif %}{% if e.type != 'REAL' %} <span class="badge warn">{{ e.type | lower }}</span>{% endif %}{% endif %}{% endif %}</td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </table>
+      </details>
+    </td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+{% endblock %}

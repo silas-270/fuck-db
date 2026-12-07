@@ -1,0 +1,498 @@
+"""Alle SQL-Zugriffe an einer Stelle."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from dataclasses import dataclass
+from datetime import datetime
+
+from tracker.clock import to_berlin
+from tracker.db import dt, ts
+from tracker.model import StopEvent, StopRef, Watch, norm, norm_line
+
+
+# --- Bahnhöfe ---------------------------------------------------------------
+def upsert_stations(conn: sqlite3.Connection, rows: list[tuple[str, str]]) -> None:
+    conn.executemany(
+        "INSERT INTO stations(eva, name, name_norm) VALUES (?, ?, ?) "
+        "ON CONFLICT(eva) DO UPDATE SET name = excluded.name, name_norm = excluded.name_norm",
+        [(eva, name, norm(name)) for eva, name in rows],
+    )
+
+
+def search_stations(conn: sqlite3.Connection, q: str, limit: int = 15) -> list[sqlite3.Row]:
+    qn = norm(q)
+    if not qn:
+        return []
+    return conn.execute(
+        "SELECT eva, name FROM stations WHERE name_norm LIKE ? "
+        "ORDER BY (name_norm LIKE ?) DESC, length(name), name LIMIT ?",
+        (f"%{qn}%", f"{qn}%", limit),
+    ).fetchall()
+
+
+def station_name(conn: sqlite3.Connection, eva: str) -> str | None:
+    row = conn.execute("SELECT name FROM stations WHERE eva = ?", (eva,)).fetchone()
+    return row["name"] if row else None
+
+
+# --- Strecken (Watches) -------------------------------------------------------
+Stop = tuple[str, str]  # (eva, name)
+
+
+def add_watch(
+    conn: sqlite3.Connection, stops: list[Stop], now: datetime, pair_id: int | None = None, lines: str = ""
+) -> int:
+    """Strecke anlegen; `stops` in Fahrtrichtung von A bis B. Existiert sie schon, deren id."""
+    if len(stops) < 2 or len({e for e, _ in stops}) != len(stops):
+        raise ValueError("Strecke braucht mindestens zwei verschiedene Halte")
+    (a_eva, a_name), (b_eva, b_name) = stops[0], stops[-1]
+    row = conn.execute(
+        "SELECT id FROM watches WHERE from_eva = ? AND to_eva = ? AND active = 1", (a_eva, b_eva)
+    ).fetchone()
+    if row:
+        return row["id"]
+    cur = conn.execute(
+        "INSERT INTO watches(pair_id, lines, from_eva, from_name, to_eva, to_name, created_at, "
+        "next_collect_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (pair_id, lines, a_eva, a_name, b_eva, b_name, ts(now), ts(now)),
+    )
+    wid = cur.lastrowid
+    if pair_id is None:
+        conn.execute("UPDATE watches SET pair_id = ? WHERE id = ?", (wid, wid))
+    conn.executemany(
+        "INSERT INTO watch_stops(watch_id, pos, eva, name) VALUES (?, ?, ?, ?)",
+        [(wid, i, eva, name) for i, (eva, name) in enumerate(stops)],
+    )
+    return wid
+
+
+def add_watches(conn: sqlite3.Connection, legs: list[tuple[list[Stop], str]], now: datetime) -> list[int]:
+    """Eine oder beide Richtungen anlegen: legs = [(Halte A..B, Linien-Info), ...]. Gemeinsame pair_id."""
+    ids: list[int] = []
+    pair: int | None = None
+    for stops, lines in legs:
+        wid = add_watch(conn, stops, now, pair_id=pair, lines=lines)
+        ids.append(wid)
+        if pair is None:
+            pair = conn.execute("SELECT pair_id FROM watches WHERE id = ?", (wid,)).fetchone()["pair_id"]
+    return ids
+
+
+def remove_pair(conn: sqlite3.Connection, pair_id: int, now: datetime) -> bool:
+    """Strecke (beide Richtungen) beenden. Offene Fahrten ohne Fall werden sofort gelöscht,
+    der Rest räumt `purge` auf, sobald keine Fahrt mehr daran hängt."""
+    ids = [
+        r["id"] for r in conn.execute("SELECT id FROM watches WHERE pair_id = ? AND active = 1", (pair_id,))
+    ]
+    if not ids:
+        return False
+    marks = ",".join("?" * len(ids))
+    conn.execute(f"UPDATE watches SET active = 0 WHERE id IN ({marks})", ids)
+    run_ids = [
+        r["id"]
+        for r in conn.execute(
+            f"SELECT id FROM runs WHERE watch_id IN ({marks}) AND state = 'open' "
+            "AND id NOT IN (SELECT run_id FROM delay_cases)",
+            ids,
+        )
+    ]
+    _delete_runs(conn, run_ids)
+    _delete_orphan_watches(conn)
+    return True
+
+
+def _watch(conn: sqlite3.Connection, r: sqlite3.Row) -> Watch:
+    stops = [
+        StopRef(s["eva"], s["name"])
+        for s in conn.execute("SELECT eva, name FROM watch_stops WHERE watch_id = ? ORDER BY pos", (r["id"],))
+    ]
+    return Watch(r["id"], stops, r["pair_id"], bool(r["active"]))
+
+
+def active_watches(conn: sqlite3.Connection) -> list[tuple[Watch, datetime]]:
+    rows = conn.execute("SELECT * FROM watches WHERE active = 1 ORDER BY id").fetchall()
+    return [(_watch(conn, r), dt(r["next_collect_at"])) for r in rows]
+
+
+def list_watches(conn: sqlite3.Connection) -> list[dict]:
+    """Eine Zeile pro Paar: 'A ⇄ B' bei beiden Richtungen, sonst 'A → B'."""
+    rows = conn.execute(
+        "SELECT w.*, (SELECT count(*) FROM watch_stops s WHERE s.watch_id = w.id) AS n_stops, "
+        "(SELECT count(*) FROM runs r WHERE r.watch_id = w.id AND r.state = 'open') AS n_open "
+        "FROM watches w WHERE active = 1 ORDER BY id"
+    ).fetchall()
+    pairs: dict[int, list[sqlite3.Row]] = {}
+    for r in rows:
+        pairs.setdefault(r["pair_id"], []).append(r)
+    out = []
+    for pid, ws in pairs.items():
+        first = ws[0]
+        lines = sorted({x for w in ws for x in w["lines"].split(", ") if x}, key=norm_line)
+        out.append(
+            {
+                "id": pid,
+                "lines": lines,
+                "from_name": first["from_name"],
+                "to_name": first["to_name"],
+                "from_eva": first["from_eva"],
+                "to_eva": first["to_eva"],
+                "both": len(ws) > 1,
+                "watch_ids": [w["id"] for w in ws],
+                "stops": first["n_stops"],
+                "open_runs": sum(w["n_open"] for w in ws),
+                "created_at": first["created_at"],
+            }
+        )
+    out.sort(key=lambda p: (norm(p["from_name"]), norm(p["to_name"])))
+    return out
+
+
+def watch_stops(conn: sqlite3.Connection, watch_id: int) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT pos, eva, name FROM watch_stops WHERE watch_id = ? ORDER BY pos", (watch_id,)
+    ).fetchall()
+
+
+def set_next_collect(conn: sqlite3.Connection, watch_id: int, when: datetime) -> None:
+    conn.execute("UPDATE watches SET next_collect_at = ? WHERE id = ?", (ts(when), watch_id))
+
+
+# --- Fahrten ----------------------------------------------------------------
+@dataclass
+class RunRow:
+    id: int
+    watch_id: int
+    state: str
+    train_number: str
+    from_eva: str
+    to_eva: str
+    planned_start: datetime | None
+    planned_end: datetime | None
+    max_delay_min: int
+    max_delay_eva: str | None
+    end_delay_min: int | None
+    end_type: str | None
+
+    @classmethod
+    def of(cls, r: sqlite3.Row) -> RunRow:
+        return cls(
+            r["id"],
+            r["watch_id"],
+            r["state"],
+            r["train_number"],
+            r["from_eva"],
+            r["to_eva"],
+            dt(r["planned_start"]),
+            dt(r["planned_end"]),
+            r["max_delay_min"],
+            r["max_delay_eva"],
+            r["end_delay_min"],
+            r["end_type"],
+        )
+
+
+def find_run(conn: sqlite3.Connection, watch_id: int, ev: StopEvent, window) -> int | None:
+    if ev.journey_id:
+        row = conn.execute(
+            "SELECT id FROM runs WHERE watch_id = ? AND run_key = ?",
+            (watch_id, "j:" + ev.journey_id),
+        ).fetchone()
+        if row:
+            return row["id"]
+    # Fallback: gleiche Zugnummer, zeitlich passend
+    lo, hi = ts(ev.planned - window), ts(ev.planned + window)
+    row = conn.execute(
+        "SELECT id FROM runs WHERE watch_id = ? AND train_number = ? "
+        "AND planned_start <= ? AND planned_end >= ? ORDER BY planned_start DESC LIMIT 1",
+        (watch_id, ev.train_number, hi, lo),
+    ).fetchone()
+    return row["id"] if row else None
+
+
+def create_run(conn: sqlite3.Connection, w: Watch, ev: StopEvent, now: datetime) -> int:
+    """Neue Fahrt; Linie und Zugnummer kommen vom Zug selbst (die Strecke ist linienunabhängig)."""
+    key = "j:" + ev.journey_id if ev.journey_id else f"n:{ev.train_number}:{ts(ev.planned)}"
+    cur = conn.execute(
+        "INSERT INTO runs(watch_id, run_key, journey_id, line_name, train_number, origin, destination, "
+        "from_eva, from_name, to_eva, to_name, planned_start, planned_end, first_seen_at, last_seen_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            w.id,
+            key,
+            ev.journey_id,
+            ev.line_name,
+            ev.train_number,
+            ev.origin.name,
+            ev.destination.name,
+            w.start.eva,
+            w.start.name,
+            w.end.eva,
+            w.end.name,
+            ts(ev.planned),
+            ts(ev.planned),
+            ts(now),
+            ts(now),
+        ),
+    )
+    return cur.lastrowid
+
+
+def upsert_stop(conn: sqlite3.Connection, run_id: int, ev: StopEvent, now: datetime) -> None:
+    prev = conn.execute(
+        "SELECT actual, time_type, cancelled FROM run_stops WHERE run_id = ? AND eva = ? AND kind = ?",
+        (run_id, ev.eva, ev.kind.value),
+    ).fetchone()
+    new = (ts(ev.actual), ev.time_type.value, int(ev.cancelled))
+    if prev is None or (prev["actual"], prev["time_type"], prev["cancelled"]) != new:
+        conn.execute(
+            "INSERT INTO stop_obs(run_id, eva, kind, actual, time_type, cancelled, fetched_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (run_id, ev.eva, ev.kind.value, *new, ts(now)),
+        )
+    conn.execute(
+        "INSERT INTO run_stops(run_id, eva, station_name, kind, planned, actual, time_type, "
+        "cancelled, delay_min, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+        "ON CONFLICT(run_id, eva, kind) DO UPDATE SET planned = excluded.planned, "
+        "actual = excluded.actual, time_type = excluded.time_type, cancelled = excluded.cancelled, "
+        "delay_min = excluded.delay_min, updated_at = excluded.updated_at",
+        (
+            run_id,
+            ev.eva,
+            ev.station_name,
+            ev.kind.value,
+            ts(ev.planned),
+            *new,
+            ev.delay_min,
+            ts(now),
+        ),
+    )
+    codes = set(
+        json.loads(
+            conn.execute("SELECT cause_codes FROM runs WHERE id = ?", (run_id,)).fetchone()["cause_codes"]
+        )
+    )
+    if ev.cause_codes and not set(ev.cause_codes) <= codes:
+        codes |= set(ev.cause_codes)
+        conn.execute("UPDATE runs SET cause_codes = ? WHERE id = ?", (json.dumps(sorted(codes)), run_id))
+    conn.execute("UPDATE runs SET last_seen_at = ? WHERE id = ?", (ts(now), run_id))
+
+
+def run_stops(conn: sqlite3.Connection, run_id: int) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT * FROM run_stops WHERE run_id = ? ORDER BY planned, kind", (run_id,)
+    ).fetchall()
+
+
+def get_run(conn: sqlite3.Connection, run_id: int) -> RunRow:
+    return RunRow.of(conn.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone())
+
+
+def update_run(conn: sqlite3.Connection, run_id: int, **fields) -> None:
+    conv = {k: (ts(v) if isinstance(v, datetime) else v) for k, v in fields.items()}
+    cols = ", ".join(f"{k} = ?" for k in conv)
+    conn.execute(f"UPDATE runs SET {cols} WHERE id = ?", (*conv.values(), run_id))
+
+
+def open_runs(conn: sqlite3.Connection) -> list[RunRow]:
+    return [RunRow.of(r) for r in conn.execute("SELECT * FROM runs WHERE state = 'open'")]
+
+
+# --- Prüfliste und Monatsspeicher ---------------------------------------------
+def create_case(conn: sqlite3.Connection, run_id: int, now: datetime) -> None:
+    conn.execute("INSERT OR IGNORE INTO delay_cases(run_id, created_at) VALUES (?, ?)", (run_id, ts(now)))
+
+
+def _stop_details(conn: sqlite3.Connection, run_id: int, watch_id: int) -> list[dict]:
+    """Halte der Teilstrecke in Fahrtrichtung mit Soll/Ist je Ankunft und Abfahrt."""
+    rows: dict[str, dict[str, sqlite3.Row]] = {}
+    for s in run_stops(conn, run_id):
+        rows.setdefault(s["eva"], {})[s["kind"]] = s
+    out = []
+    for st in watch_stops(conn, watch_id):
+        ev = rows.get(st["eva"], {})
+        item: dict = {"eva": st["eva"], "name": st["name"]}
+        for kind in ("arr", "dep"):
+            r = ev.get(kind)
+            item[kind] = (
+                None
+                if r is None
+                else {
+                    "planned": to_berlin(dt(r["planned"])).isoformat(),
+                    "actual": to_berlin(dt(r["actual"])).isoformat() if r["actual"] else None,
+                    "delay_min": r["delay_min"],
+                    "type": r["time_type"],
+                    "cancelled": bool(r["cancelled"]),
+                }
+            )
+        out.append(item)
+    if out:  # an A zählt nur die Abfahrt, an B nur die Ankunft
+        out[0]["arr"] = None
+        out[-1]["dep"] = None
+    return out
+
+
+def _local(s: str | None) -> str | None:
+    return to_berlin(dt(s)).isoformat() if s else None
+
+
+def _review_item(conn: sqlite3.Connection, r: sqlite3.Row) -> dict:
+    stops = _stop_details(conn, r["id"], r["watch_id"])
+    dep = stops[0]["dep"] if stops else None
+    arr = stops[-1]["arr"] if stops else None
+    return {
+        "id": r["case_id"],
+        "month": to_berlin(dt(r["planned_start"])).strftime("%Y-%m"),
+        "service_date": r["service_date"],
+        "line": r["line_name"],
+        "train_number": r["train_number"],
+        "journey_id": r["journey_id"],
+        "origin": r["origin"],
+        "destination": r["destination"],
+        "from_eva": r["from_eva"],
+        "from_name": r["from_name"],
+        "to_eva": r["to_eva"],
+        "to_name": r["to_name"],
+        "planned_dep": _local(r["planned_start"]),
+        "actual_dep": dep["actual"] if dep else None,
+        "planned_arr": _local(r["planned_end"]),
+        "actual_arr": arr["actual"] if arr else None,
+        "max_delay_min": r["max_delay_min"],
+        "max_delay_station": r["max_delay_station"],
+        "max_delay_planned": _local(r["max_delay_planned"]),
+        "arr_delay_min": r["end_delay_min"],
+        "cause_codes": json.loads(r["cause_codes"]),
+        "stops": stops,
+    }
+
+
+_REVIEW_SQL = "SELECT r.*, c.id AS case_id FROM delay_cases c JOIN runs r ON r.id = c.run_id"
+
+
+def list_review(conn: sqlite3.Connection) -> list[dict]:
+    """Offene Fälle (Prüfliste), älteste zuerst."""
+    return [_review_item(conn, r) for r in conn.execute(_REVIEW_SQL + " ORDER BY r.planned_start")]
+
+
+def review_count(conn: sqlite3.Connection) -> int:
+    return conn.execute("SELECT count(*) FROM delay_cases").fetchone()[0]
+
+
+def accept_case(conn: sqlite3.Connection, case_id: int, now: datetime) -> int | None:
+    """✓: Schnappschuss in den Monatsspeicher, offenen Fall löschen. Gibt die neue id zurück."""
+    r = conn.execute(_REVIEW_SQL + " WHERE c.id = ?", (case_id,)).fetchone()
+    if r is None:
+        return None
+    c = _review_item(conn, r)
+    cur = conn.execute(
+        "INSERT INTO confirmed_cases(month, confirmed_at, line, train_number, journey_id, origin, "
+        "destination, from_eva, from_name, to_eva, to_name, planned_dep, actual_dep, planned_arr, "
+        "actual_arr, max_delay_min, max_delay_station, max_delay_planned, arr_delay_min, cause_codes, "
+        "stops) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            c["month"],
+            ts(now),
+            c["line"],
+            c["train_number"],
+            c["journey_id"],
+            c["origin"],
+            c["destination"],
+            c["from_eva"],
+            c["from_name"],
+            c["to_eva"],
+            c["to_name"],
+            c["planned_dep"],
+            c["actual_dep"],
+            c["planned_arr"],
+            c["actual_arr"],
+            c["max_delay_min"],
+            c["max_delay_station"],
+            c["max_delay_planned"],
+            c["arr_delay_min"],
+            json.dumps(c["cause_codes"], ensure_ascii=False),
+            json.dumps(c["stops"], ensure_ascii=False),
+        ),
+    )
+    conn.execute("DELETE FROM delay_cases WHERE id = ?", (case_id,))
+    return cur.lastrowid
+
+
+def reject_case(conn: sqlite3.Connection, case_id: int) -> bool:
+    """✗: Fall endgültig löschen."""
+    return conn.execute("DELETE FROM delay_cases WHERE id = ?", (case_id,)).rowcount > 0
+
+
+def list_confirmed(conn: sqlite3.Connection, month: str | None = None) -> list[dict]:
+    sql, args = "SELECT * FROM confirmed_cases", ()
+    if month:
+        sql, args = sql + " WHERE month = ?", (month,)
+    out = []
+    for r in conn.execute(sql + " ORDER BY planned_dep", args):
+        d = dict(r)
+        d["cause_codes"] = json.loads(d["cause_codes"])
+        d["stops"] = json.loads(d["stops"])
+        d["service_date"] = d["planned_dep"][:10]
+        d["claimed"] = d.pop("claim_id") is not None
+        out.append(d)
+    return out
+
+
+# --- Aufräumen --------------------------------------------------------------
+def _delete_runs(conn: sqlite3.Connection, run_ids: list[int]) -> None:
+    for i in range(0, len(run_ids), 500):
+        chunk = run_ids[i : i + 500]
+        marks = ",".join("?" * len(chunk))
+        for table in ("stop_obs", "run_stops"):
+            conn.execute(f"DELETE FROM {table} WHERE run_id IN ({marks})", chunk)
+        conn.execute(f"DELETE FROM runs WHERE id IN ({marks})", chunk)
+
+
+def _delete_orphan_watches(conn: sqlite3.Connection) -> None:
+    dead = "SELECT id FROM watches WHERE active = 0 AND id NOT IN (SELECT watch_id FROM runs)"
+    conn.execute(f"DELETE FROM watch_stops WHERE watch_id IN ({dead})")
+    conn.execute(f"DELETE FROM watches WHERE id IN ({dead})")
+
+
+def purge(conn: sqlite3.Connection, before: datetime) -> int:
+    """Geschlossene Fahrten ohne offenen Fall (vor `before`) und beendete Strecken löschen."""
+    run_ids = [
+        r["id"]
+        for r in conn.execute(
+            "SELECT id FROM runs WHERE state = 'closed' AND closed_at < ? "
+            "AND id NOT IN (SELECT run_id FROM delay_cases)",
+            (ts(before),),
+        )
+    ]
+    _delete_runs(conn, run_ids)
+    _delete_orphan_watches(conn)
+    return len(run_ids)
+
+
+# --- Status -----------------------------------------------------------------
+def heartbeat_ok(conn: sqlite3.Connection, job: str, now: datetime) -> None:
+    conn.execute(
+        "INSERT INTO heartbeat(job, last_ok_at) VALUES (?, ?) "
+        "ON CONFLICT(job) DO UPDATE SET last_ok_at = excluded.last_ok_at",
+        (job, ts(now)),
+    )
+
+
+def heartbeat_error(conn: sqlite3.Connection, job: str, err: str, now: datetime) -> None:
+    conn.execute(
+        "INSERT INTO heartbeat(job, last_error, last_error_at) VALUES (?, ?, ?) "
+        "ON CONFLICT(job) DO UPDATE SET last_error = excluded.last_error, "
+        "last_error_at = excluded.last_error_at",
+        (job, err[:500], ts(now)),
+    )
+
+
+def status(conn: sqlite3.Connection) -> dict:
+    hb = {r["job"]: dict(r) for r in conn.execute("SELECT * FROM heartbeat")}
+    counts = conn.execute(
+        "SELECT (SELECT count(DISTINCT pair_id) FROM watches WHERE active = 1) AS watches, "
+        "(SELECT count(*) FROM runs WHERE state = 'open') AS open_runs, "
+        "(SELECT count(*) FROM delay_cases) AS review, "
+        "(SELECT count(*) FROM confirmed_cases) AS confirmed"
+    ).fetchone()
+    return {"heartbeat": hb, **dict(counts)}

@@ -1,0 +1,4 @@
+{% for s in stations %}
+  <button type="button" class="hit" data-field="{{ field }}" data-eva="{{ s.eva }}" data-name="{{ s.name }}"
+          onclick="pickStation(this)">{{ s.name }}</button>
+{% else %}<p class="muted" style="margin:.3em 0">Keine Treffer.</p>{% endfor %}

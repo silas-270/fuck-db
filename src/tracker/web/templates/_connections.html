@@ -1,0 +1,35 @@
+{% if error %}<p class="badge bad">{{ error }}</p>
+{% else %}
+{% set f, b = legs.fwd, legs.back %}
+<form method="post" action="/ui/watches" id="conn-form">
+  <input type="hidden" name="from_eva" value="{{ from_eva }}">
+  <input type="hidden" name="to_eva" value="{{ to_eva }}">
+  <div class="seg" role="radiogroup" aria-label="Richtung">
+    <input type="radio" name="direction" value="both" id="d-both" checked onchange="showLegs()"><label for="d-both">⇄ Hin und zurück</label>
+    <input type="radio" name="direction" value="fwd" id="d-fwd" onchange="showLegs()"><label for="d-fwd">→ nur Hinfahrt</label>
+    <input type="radio" name="direction" value="back" id="d-back" onchange="showLegs()"><label for="d-back">← nur Rückfahrt</label>
+  </div>
+
+  {% for key, lg in (("fwd", f), ("back", b)) %}
+  <section class="leg" data-leg="{{ key }}" data-empty="{{ 'true' if not lg.lines else 'false' }}">
+    <h6>{{ lg.from_name }} → {{ lg.to_name }} <small class="muted">· {{ lg.sample }}, 12–20 Uhr</small></h6>
+    {% if lg.lines %}
+      <ul class="lines">
+      {% for g in lg.lines %}
+        <li><strong>{{ g.line_name }}</strong> <span class="muted">Richtung {{ g.towards | join(' / ') }}</span>
+          <br><small class="muted">{{ g.trains }} Fahrten · {{ g.times | join(', ') }}{% if g.trains > g.times | length %} …{% endif %}</small></li>
+      {% endfor %}
+      </ul>
+      <small class="muted">{{ lg.stops | length }} Halte: {{ lg.stops | map(attribute='name') | join(' → ') }}</small>
+    {% else %}
+      <p class="badge bad">Keine Nahverkehrszüge gefunden (Stichprobe {{ lg.sample }}, 12–20 Uhr).</p>
+      {% if demo %}<p class="muted"><small>Demo-Modus: Hier fahren nur die simulierten Linien (z. B. RE 99 Adorf–Grünau), keine echten Züge.</small></p>{% endif %}
+    {% endif %}
+    {% if lg.excluded %}<p class="muted"><small>Nicht berücksichtigt (Fernverkehr, nicht im Deutschlandticket): {{ lg.excluded | join(', ') }}</small></p>{% endif %}
+  </section>
+  {% endfor %}
+
+  <p class="muted" id="conn-note"><small>Überwacht werden automatisch alle Nahverkehrszüge zwischen beiden Bahnhöfen, auch Linien, die hier gerade nicht auftauchen.</small></p>
+  <button type="submit" id="conn-save">Strecke speichern</button>
+</form>
+{% endif %}

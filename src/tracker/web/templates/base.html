@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Verspätungs-Tracker{% endblock %}</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.min.css">
+  <script src="https://unpkg.com/htmx.org@2.0.4" defer></script>
+  <style>
+    :root { --ok: #2f855a; --bad: #c53030; --warn: #b7791f; --line: #3b82f6; }
+    .muted { color: var(--pico-muted-color); font-size: .9em; }
+    .badge { padding: .1em .5em; border-radius: .4em; font-size: .85em; background: var(--pico-secondary-background); color: var(--pico-secondary-inverse); }
+    .badge.warn { background: var(--warn); } .badge.bad { background: var(--bad); } .badge.ok { background: var(--ok); }
+    nav a[aria-current="page"] { font-weight: 700; text-decoration: underline; text-underline-offset: .35em; }
+    .count { display: inline-block; min-width: 1.4em; padding: 0 .4em; margin-left: .2em; border-radius: 1em; background: var(--bad); color: #fff; font-size: .75em; text-align: center; }
+    .count:empty, .count[data-n="0"] { display: none; }
+    table td, table th { white-space: nowrap; }
+
+    /* Prüfliste */
+    .case { display: grid; grid-template-columns: 1fr auto; gap: 1em; align-items: center; transition: opacity .25s; }
+    .case.htmx-swapping { opacity: 0; }
+    #cases:has(article) + .empty { display: none; }
+    .case h4 { margin: 0 0 .3em; }
+    .case .delay { font-size: 1.6em; font-weight: 800; color: var(--bad); }
+    .case dl { display: grid; grid-template-columns: auto 1fr; gap: .1em 1em; margin: .5em 0 0; }
+    .case dt { color: var(--pico-muted-color); } .case dd { margin: 0; }
+    .decide { display: flex; gap: .6em; }
+    .decide button { width: 3.2em; height: 3.2em; padding: 0; border-radius: 50%; font-size: 1.4em; line-height: 1; border: none; }
+    .decide .yes { background: var(--ok); } .decide .no { background: var(--bad); }
+
+    /* Strecke anlegen: Von / Nach, dann Linie und Richtung */
+    .ends { display: grid; grid-template-columns: 1fr 1fr; gap: 1em; }
+    @media (max-width: 600px) { .ends { grid-template-columns: 1fr; } }
+    .end input.chosen { border-color: var(--ok); font-weight: 600; }
+    .hits { margin: calc(var(--pico-spacing) * -.6) 0 var(--pico-spacing); border: 1px solid var(--pico-muted-border-color); border-radius: .4em; overflow: hidden; }
+    .hits:empty { display: none; }
+    .hits .hit { display: block; width: 100%; margin: 0; text-align: left; border: none; border-radius: 0; background: none; color: var(--pico-color); padding: .45em .8em; }
+    .hits .hit:hover, .hits .hit:focus { background: var(--pico-primary-background); color: var(--pico-primary-inverse); }
+    .leg { margin-bottom: 1em; } .leg h6 { margin-bottom: .4em; }
+    .lines { margin: 0 0 .4em; padding-left: 1.1em; } .lines li { margin-bottom: .3em; }
+    .seg { display: flex; margin-bottom: 1em; }
+    .seg input { position: absolute; opacity: 0; pointer-events: none; }
+    .seg label { flex: 1; text-align: center; padding: .5em; margin: 0; border: 1px solid var(--pico-muted-border-color); cursor: pointer; }
+    .seg label:first-of-type { border-radius: .5em 0 0 .5em; } .seg label:last-of-type { border-radius: 0 .5em .5em 0; }
+    .seg input:checked + label { background: var(--line); border-color: var(--line); color: #fff; }
+    .plus { width: 2.6em; height: 2.6em; padding: 0; border-radius: 50%; font-size: 1.6em; line-height: 1; }
+    dialog article { width: min(42rem, 95vw); max-width: none; }
+
+  </style>
+</head>
+<body>
+<header class="container">
+  <nav>
+    <ul><li><strong>🚆 Verspätungs-Tracker</strong></li></ul>
+    <ul>
+      <li><a href="/" {% if nav == 'review' %}aria-current="page"{% endif %}>Prüfen {% include "_review_count.html" %}</a></li>
+      <li><a href="/strecken" {% if nav == 'watches' %}aria-current="page"{% endif %}>Strecken</a></li>
+      <li><a href="/monat" {% if nav == 'month' %}aria-current="page"{% endif %}>Monat</a></li>
+    </ul>
+  </nav>
+  {% if demo %}<p class="badge warn">Demo-Modus: simulierte Daten im Zeitraffer</p>{% endif %}
+</header>
+<main class="container">{% block content %}{% endblock %}</main>
+</body>
+</html>

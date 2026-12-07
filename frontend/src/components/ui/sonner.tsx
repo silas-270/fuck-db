@@ -11,8 +11,9 @@ function Toaster(props: ToasterProps) {
       toastOptions={{
         classNames: {
           toast:
-            "!rounded-sm !border-[1.5px] !border-l-[6px] !border-border !border-l-gelb !bg-popover !text-popover-foreground !shadow-none !font-sans",
-          error: "!border-l-destructive",
+            "!rounded-xl !border !border-border !bg-popover !text-popover-foreground !shadow-lg !font-sans",
+          error: "[&_[data-icon]]:!text-destructive",
+          success: "[&_[data-icon]]:!text-success",
           title: "!font-semibold",
           description: "!text-muted-foreground",
         },

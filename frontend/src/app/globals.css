@@ -1,82 +1,95 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-/* plus20 – Bildsprache Bahnsteig: Tafelblau, Abfahrtsgelb, Papier. Eckig, Rahmen statt Schatten. */
+/* plus20 – ruhig und hell; Tiefblau als Marke, Gelb nur als Signal (Zähler, Logo),
+   Farbe sonst nur mit Bedeutung: Schwere der Verspätung und Linienfarben. */
 
-/* Dunkelmodus („Nachtfahrt“) folgt dem System */
+/* Dunkelmodus folgt dem System */
 @custom-variant dark (@media (prefers-color-scheme: dark));
 
+/* Palette: zwei Markenfarben, alles andere leitet sich ab.
+   Nachtblau (Hue 262) färbt sämtliche Neutraltöne – kein reines Grau.
+   Signalgelb (Hue 92) ist die Aktionsfarbe im Dunkeln und das Signal (Zähler, Logo) im Hellen.
+   Flächen trennen sich über Helligkeitsstufen; Rahmen sind immer blau getönt, nie grau.
+
+   Stufen hell:   Grund 97 · Fläche 100 · Feld 100 · Mulde 95
+   Stufen dunkel: Grund 15 · Fläche 19 · Erhöht 23 · Feld 13 (eingelassen) */
+
 :root {
-  --radius: 2px;
+  --radius: 0.625rem;
 
-  --tafel: oklch(0.25 0.065 255); /* Zugzielanzeiger */
-  --tafel-foreground: oklch(0.97 0.005 90);
-  --gelb: oklch(0.88 0.18 95); /* Abfahrtsplan */
-  --gelb-foreground: oklch(0.2 0.03 255);
+  --tafel: oklch(0.26 0.06 262); /* Nachtblau: Logo-Grund */
+  --tafel-foreground: oklch(0.98 0.005 262);
+  --gelb: oklch(0.86 0.165 90); /* Signalgelb */
+  --gelb-foreground: oklch(0.24 0.05 262);
 
-  --background: oklch(0.966 0.008 90); /* Papier */
-  --foreground: oklch(0.2 0.03 255); /* Tinte */
+  --background: oklch(0.972 0.006 262);
+  --foreground: oklch(0.22 0.04 262);
   --card: oklch(1 0 0);
   --card-foreground: var(--foreground);
   --popover: oklch(1 0 0);
   --popover-foreground: var(--foreground);
-  --primary: var(--gelb);
-  --primary-foreground: var(--gelb-foreground);
-  --secondary: oklch(0.93 0.01 90);
+  --field: oklch(1 0 0);
+  --primary: oklch(0.3 0.08 262); /* Nachtblau als Knopf */
+  --primary-foreground: oklch(0.98 0.005 262);
+  --secondary: oklch(0.95 0.01 262);
   --secondary-foreground: var(--foreground);
-  --muted: oklch(0.93 0.01 90);
-  --muted-foreground: oklch(0.47 0.02 255);
-  --accent: oklch(0.95 0.025 95);
+  --muted: oklch(0.95 0.01 262);
+  --muted-foreground: oklch(0.5 0.03 262);
+  --accent: oklch(0.95 0.012 262);
   --accent-foreground: var(--foreground);
   --destructive: oklch(0.55 0.2 27);
-  --success: oklch(0.6 0.16 150);
-  --border: oklch(0.2 0.03 255 / 22%);
-  --rule: oklch(0.2 0.03 255 / 10%); /* Trennlinien innerhalb einer Tafel */
-  --input: oklch(0.2 0.03 255 / 35%);
-  --ring: var(--gelb);
+  --success: oklch(0.55 0.14 160);
+  --border: oklch(0.91 0.012 262);
+  --rule: oklch(0.945 0.008 262);
+  --input: oklch(0.86 0.016 262);
+  --ring: oklch(0.55 0.15 262 / 40%);
 
   /* Verspätung nach Schwere: 20–39, 40–59, ab 60 */
-  --sev-1: oklch(0.62 0.16 55);
-  --sev-2: oklch(0.56 0.2 32);
-  --sev-3: oklch(0.52 0.21 27);
+  --sev-1: oklch(0.6 0.15 62);
+  --sev-2: oklch(0.57 0.18 42);
+  --sev-3: oklch(0.55 0.2 27);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: oklch(0.17 0.035 255);
-    --foreground: oklch(0.95 0.008 90);
-    --card: oklch(0.22 0.045 255);
-    --popover: oklch(0.24 0.05 255);
-    --tafel: oklch(0.13 0.03 255);
-    --secondary: oklch(0.27 0.045 255);
-    --muted: oklch(0.27 0.045 255);
-    --muted-foreground: oklch(0.72 0.02 255);
-    --accent: oklch(0.28 0.05 255);
-    --destructive: oklch(0.66 0.19 27);
-    --success: oklch(0.74 0.16 150);
-    --border: oklch(0.95 0.008 90 / 18%);
-    --rule: oklch(0.95 0.008 90 / 8%);
-    --input: oklch(0.95 0.008 90 / 28%);
-    --sev-1: oklch(0.78 0.15 65);
-    --sev-2: oklch(0.7 0.18 40);
-    --sev-3: oklch(0.62 0.21 27);
+    --tafel: oklch(0.26 0.06 262);
+    --background: oklch(0.15 0.025 262);
+    --foreground: oklch(0.95 0.01 262);
+    --card: oklch(0.19 0.03 262);
+    --popover: oklch(0.23 0.034 262);
+    --field: oklch(0.13 0.022 262); /* Felder liegen eingelassen, dunkler als die Fläche */
+    --primary: var(--gelb); /* nachts: gelbe Knöpfe auf Blau */
+    --primary-foreground: var(--gelb-foreground);
+    --secondary: oklch(0.24 0.034 262);
+    --muted: oklch(0.24 0.034 262);
+    --muted-foreground: oklch(0.72 0.03 262);
+    --accent: oklch(0.25 0.036 262);
+    --destructive: oklch(0.68 0.18 27);
+    --success: oklch(0.75 0.14 160);
+    --border: oklch(0.34 0.085 262); /* Kante in gesättigtem Nachtblau, kein Grau */
+    --rule: oklch(0.25 0.05 262); /* Trennlinie zwischen Zeilen: dasselbe Blau, leiser */
+    --input: oklch(0.36 0.09 262);
+    --ring: oklch(0.86 0.165 90 / 45%);
+    --sev-1: oklch(0.8 0.14 72);
+    --sev-2: oklch(0.75 0.16 50);
+    --sev-3: oklch(0.66 0.2 27);
   }
 }
 
 @theme inline {
-  --font-sans: "Barlow", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Barlow Condensed", "Barlow", ui-sans-serif, system-ui, sans-serif;
-  --radius-xs: var(--radius);
-  --radius-sm: var(--radius);
-  --radius-md: var(--radius);
+  --font-sans: "Rubik Variable", "Rubik", ui-sans-serif, system-ui, sans-serif;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
-  --radius-xl: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
+  --color-field: var(--field);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
@@ -108,32 +121,6 @@
     @apply bg-background text-foreground;
     font-feature-settings: "tnum" 1; /* Uhrzeiten stehen sauber untereinander */
   }
-  ::selection {
-    @apply bg-gelb text-gelb-foreground;
-  }
-}
-
-@utility font-display {
-  font-family: var(--font-display);
-  letter-spacing: 0.01em;
-}
-
-/* Kopfzeile einer Tafel: Versalien, gesperrt, klein */
-@utility caps {
-  font-family: var(--font-display);
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-/* Absperrband für Störungen */
-@utility hazard {
-  background-image: repeating-linear-gradient(
-    -45deg,
-    var(--gelb) 0 10px,
-    var(--gelb-foreground) 10px 20px
-  );
 }
 
 /* Fallblatt: Zahl klappt beim Wechsel kurz von oben herein */

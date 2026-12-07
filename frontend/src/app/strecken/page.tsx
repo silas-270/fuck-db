@@ -48,11 +48,11 @@ export default function WatchesPage() {
         ) : (
           watches.map((w) => (
             <BoardRow key={w.id}>
-              <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
                 <p className="text-pretty">
                   <Route from={w.from_name} to={w.to_name} both={w.both} />
                 </p>
-                <div className="flex flex-wrap gap-1">
+                <div className="flex flex-wrap gap-1 sm:justify-end">
                   {w.lines.map((l) => (
                     <LineBadge key={l} name={l} />
                   ))}
@@ -63,7 +63,7 @@ export default function WatchesPage() {
           ))
         )}
       </Board>
-      <p className="mt-3 text-xs text-muted-foreground">
+      <p className="mt-3 px-1 text-xs text-muted-foreground">
         Überwacht werden alle Nahverkehrszüge, die beide Bahnhöfe bedienen. Die Linien sind nur ein Hinweis.
       </p>
     </>

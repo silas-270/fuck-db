@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 export function LogoMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 32 32" aria-hidden className={cn("size-8 shrink-0", className)}>
-      <rect width="32" height="32" rx="2" className="fill-tafel" />
+      <rect width="32" height="32" rx="7" className="fill-tafel" />
       <g className="fill-none stroke-gelb" strokeWidth="2.6" strokeLinecap="square" strokeLinejoin="miter">
         <path d="M4.5 14.5h5.6M7.3 11.7v5.6" />
         <path d="M13 11q0-3 3-3t3 3q0 2.2-5.7 10h6" />
@@ -20,7 +20,7 @@ export function Logo({ className, size = "md" }: { className?: string; size?: "m
   return (
     <span className={cn("inline-flex items-center gap-2", className)}>
       <LogoMark className={size === "lg" ? "size-14" : undefined} />
-      <span className={cn("font-display leading-none font-bold tracking-tight", size === "lg" ? "text-4xl" : "text-xl")}>
+      <span className={cn("leading-none font-bold tracking-tight", size === "lg" ? "text-3xl" : "text-lg")}>
         plus20
       </span>
     </span>

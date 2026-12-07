@@ -3,7 +3,7 @@
 import * as React from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { toast } from "sonner";
-import { Check, X } from "lucide-react";
+import { AlertTriangle, Check, X } from "lucide-react";
 
 import { api } from "@/lib/api";
 import { dateTime, hm, monthLabel, serviceDate } from "@/lib/format";
@@ -56,13 +56,13 @@ export default function BoardPage() {
 
   const n = cases?.length ?? 0;
   return (
-    <div className="space-y-8 sm:space-y-10">
+    <div className="space-y-6">
       <h1 className="sr-only">Tafel</h1>
 
       {h && !h.ok && (
-        <div role="alert" className="overflow-hidden rounded-sm border-[1.5px] border-foreground bg-card">
-          <div className="hazard h-2" />
-          <div className="px-4 py-3 text-sm">
+        <div role="alert" className="flex gap-3 rounded-xl border border-sev-2/30 bg-sev-2/8 px-5 py-4 text-sm">
+          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-sev-2" />
+          <div>
             <p className="font-semibold">Betriebsstörung: {h.problem}</p>
             <p className="text-muted-foreground">
               Neue Verspätungen werden erst wieder erkannt, wenn das behoben ist
@@ -72,6 +72,7 @@ export default function BoardPage() {
         </div>
       )}
 
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
       <Board title={<>Zu prüfen {n > 0 && <Count n={n} />}</>}>
         {error ? (
           <ErrorNotice error={error} onRetry={() => mutate()} />
@@ -97,6 +98,7 @@ export default function BoardPage() {
       >
         <MonthBoard />
       </React.Suspense>
+      </div>
     </div>
   );
 }
@@ -113,8 +115,8 @@ function CaseRow({
   return (
     <BoardRow leaving={leaving}>
       <div className="w-16 shrink-0 sm:w-20">
+        <p className="text-lg leading-tight font-semibold tabular-nums">{hm(c.planned_dep)}</p>
         <p className="text-xs text-muted-foreground">{serviceDate(c.service_date)}</p>
-        <p className="font-display text-xl leading-tight font-bold tabular-nums">{hm(c.planned_dep)}</p>
       </div>
       <div className="min-w-0 flex-1 space-y-1">
         <p className="text-pretty">
@@ -129,7 +131,7 @@ function CaseRow({
           <Button
             variant="outline"
             size="icon"
-            className="hover:border-destructive hover:text-destructive"
+            className="hover:border-destructive/40 hover:bg-destructive/8 hover:text-destructive"
             onClick={() => onDecide("reject")}
             disabled={leaving}
             title="Verwerfen"
@@ -138,7 +140,7 @@ function CaseRow({
             <X />
           </Button>
           <Button size="icon" onClick={() => onDecide("accept")} disabled={leaving} title="Bestätigen" aria-label="Bestätigen">
-            <Check strokeWidth={2.75} />
+            <Check strokeWidth={2.5} />
           </Button>
         </div>
       </div>

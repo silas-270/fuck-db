@@ -46,21 +46,20 @@ function Login() {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <div className="h-2 bg-tafel" />
       <main className="flex flex-1 items-center justify-center p-4">
         <div className="w-full max-w-sm">
           <Logo size="lg" />
-          <h1 className="mt-8 font-display text-3xl font-bold">Bitte einsteigen.</h1>
+          <h1 className="mt-10 text-2xl font-semibold tracking-tight">Bitte einsteigen.</h1>
           <p className="mt-1 text-sm text-muted-foreground">Verspätungen erkennen, prüfen, Geld zurückholen.</p>
           <form onSubmit={submit} className="mt-6 grid gap-4">
             <div className="grid gap-2">
-              <Label htmlFor="user" className="caps text-muted-foreground">
+              <Label htmlFor="user" className="text-sm font-medium">
                 Benutzer
               </Label>
               <Input id="user" value={user} onChange={(e) => setUser(e.target.value)} autoComplete="username" />
             </div>
             <div className="grid gap-2">
-              <Label htmlFor="password" className="caps text-muted-foreground">
+              <Label htmlFor="password" className="text-sm font-medium">
                 Passwort
               </Label>
               <Input
@@ -74,7 +73,7 @@ function Login() {
               />
             </div>
             {error && (
-              <p role="alert" className="border-l-4 border-destructive pl-3 text-sm">
+              <p role="alert" className="rounded-lg bg-destructive/8 px-3 py-2 text-sm text-destructive">
                 {error}
               </p>
             )}

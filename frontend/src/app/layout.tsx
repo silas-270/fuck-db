@@ -1,11 +1,6 @@
 import type { Metadata, Viewport } from "next";
-// Barlow: Beschilderungs-Anmutung; lokal gebündelt (Google Fonts ist beim Build nicht erreichbar)
-import "@fontsource/barlow/400.css";
-import "@fontsource/barlow/500.css";
-import "@fontsource/barlow/600.css";
-import "@fontsource/barlow/700.css";
-import "@fontsource/barlow-condensed/600.css";
-import "@fontsource/barlow-condensed/700.css";
+// Rubik: freundlich-rund, gut lesbar; lokal gebündelt (Google Fonts ist beim Build nicht erreichbar)
+import "@fontsource-variable/rubik";
 
 import { Providers } from "@/components/providers";
 import "./globals.css";
@@ -17,8 +12,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#13294b" },
-    { media: "(prefers-color-scheme: dark)", color: "#0a1528" },
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#1a1d26" },
   ],
 };
 

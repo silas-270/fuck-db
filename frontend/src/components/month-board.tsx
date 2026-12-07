@@ -14,7 +14,7 @@ import { useStatus } from "@/components/app-shell";
 const MONTH = /^\d{4}-\d{2}$/;
 
 const navBtn =
-  "flex size-8 items-center justify-center rounded-sm text-tafel-foreground/75 transition-colors outline-none hover:bg-tafel-foreground/10 hover:text-tafel-foreground focus-visible:outline-2 focus-visible:outline-gelb disabled:pointer-events-none disabled:opacity-30 [&_svg]:size-4";
+  "flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-30 [&_svg]:size-4";
 
 /** Bestätigte Fahrten eines Monats, blätterbar über ?month= */
 export function MonthBoard() {
@@ -40,7 +40,7 @@ export function MonthBoard() {
           <>
             {monthLabel(month)}
             {cases && !stale && (
-              <span className="text-tafel-foreground/60">
+              <span className="font-normal text-muted-foreground">
                 · <Flip value={n} /> {n === 1 ? "Fahrt" : "Fahrten"}
               </span>
             )}
@@ -71,7 +71,7 @@ export function MonthBoard() {
         ) : (
           cases.map((c) => (
             <BoardRow key={c.id}>
-              <div className="w-16 shrink-0 font-display text-[15px] font-semibold tabular-nums sm:w-20">
+              <div className="w-16 shrink-0 text-sm font-medium text-muted-foreground tabular-nums sm:w-20">
                 {serviceDate(c.service_date)}
               </div>
               <div className="min-w-0 flex-1 space-y-1">
@@ -97,7 +97,7 @@ export function MonthBoard() {
 function Applicant() {
   const { data: p } = useSWR<Profile>("/api/profile", { revalidateOnFocus: false });
   return (
-    <p className="min-h-4 text-xs text-muted-foreground">
+    <p className="min-h-4 px-1 text-xs text-muted-foreground">
       {p && (
         <>
           Antrag auf {p.first_name} {p.last_name} · Deutschlandticket {p.contract_number} · Auszahlung auf {p.iban}

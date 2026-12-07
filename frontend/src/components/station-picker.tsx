@@ -64,7 +64,7 @@ export function StationPicker({
 
   return (
     <div className="grid gap-2">
-      <Label htmlFor={id} className="caps text-muted-foreground">
+      <Label htmlFor={id} className="text-sm font-medium">
         {label}
       </Label>
       <PopoverPrimitive.Root open={open}>
@@ -101,7 +101,7 @@ export function StationPicker({
             sideOffset={4}
             onOpenAutoFocus={(e) => e.preventDefault()}
             onCloseAutoFocus={(e) => e.preventDefault()}
-            className="z-50 w-(--radix-popover-trigger-width) overflow-hidden rounded-sm border-[1.5px] border-foreground/40 bg-popover p-1 text-popover-foreground data-[state=open]:animate-in data-[state=open]:fade-in-0"
+            className="z-50 w-(--radix-popover-trigger-width) overflow-hidden rounded-lg border bg-popover p-1 shadow-xl shadow-black/15 text-popover-foreground data-[state=open]:animate-in data-[state=open]:fade-in-0"
           >
             {isLoading && !list.length ? (
               <p className="px-2 py-1.5 text-sm text-muted-foreground">Suche …</p>
@@ -116,8 +116,8 @@ export function StationPicker({
                   onMouseEnter={() => setActive(i)}
                   onClick={() => pick(s)}
                   className={cn(
-                    "flex w-full items-center rounded-sm border-l-[3px] border-transparent px-2 py-2 text-left text-sm",
-                    i === active && "border-gelb bg-accent font-medium text-accent-foreground",
+                    "flex w-full items-center rounded-md px-2 py-2 text-left text-sm",
+                    i === active && "bg-accent text-accent-foreground",
                   )}
                 >
                   {s.name}

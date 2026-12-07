@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
-/** Eine Tafel: dunkelblaue Kopfzeile, darunter Zeilen mit feinen Trennlinien. Überall dieselbe Form. */
+/** Eine Tafel: Kopfzeile mit Titel und höchstens einer Aktion, darunter Zeilen mit feinen Trennlinien. Überall dieselbe Form. */
 export function Board({
   title,
   aside,
@@ -22,9 +22,9 @@ export function Board({
   busy?: boolean;
 }) {
   return (
-    <section className={cn("overflow-hidden rounded-sm border-[1.5px] border-tafel bg-card", className)}>
-      <header className="flex min-h-11 items-center justify-between gap-3 bg-tafel px-4 text-tafel-foreground">
-        <h2 className="flex items-center gap-2 caps text-sm">{title}</h2>
+    <section className={cn("overflow-hidden rounded-xl border bg-card", className)}>
+      <header className="flex min-h-14 items-center justify-between gap-3 border-b px-5">
+        <h2 className="flex items-center gap-2 font-semibold">{title}</h2>
         {aside}
       </header>
       <ul
@@ -49,7 +49,7 @@ export function BoardRow({
   return (
     <li
       className={cn(
-        "flex animate-in items-center gap-3 px-4 py-3 duration-200 fade-in-0 slide-in-from-left-1 hover:bg-accent/50 sm:gap-4",
+        "flex animate-in items-center gap-3 px-5 py-4 duration-200 fade-in-0 slide-in-from-left-1 sm:gap-5",
         leaving && "animate-row-out",
         className,
       )}
@@ -64,18 +64,18 @@ export function BoardSkeleton({ rows = 3, tile = true }: { rows?: number; tile?:
   return (
     <>
       {Array.from({ length: rows }, (_, i) => (
-        <li key={i} className="flex items-center gap-3 px-4 py-3 sm:gap-4" aria-hidden>
+        <li key={i} className="flex items-center gap-3 px-5 py-4 sm:gap-5" aria-hidden>
           {tile && (
             <div className="w-16 shrink-0 space-y-1.5 sm:w-20">
-              <Skeleton className="h-3 w-12" />
-              <Skeleton className="h-5 w-11" />
+              <Skeleton className="h-3.5 w-14" />
+              <Skeleton className="h-5 w-12" />
             </div>
           )}
           <div className="min-w-0 flex-1 space-y-2">
-            <Skeleton className="h-4.5" style={{ width: `${[62, 48, 55][i % 3]}%` }} />
+            <Skeleton className="h-5" style={{ width: `${[62, 48, 55][i % 3]}%` }} />
             <Skeleton className="h-5 w-12" />
           </div>
-          {tile && <Skeleton className="h-9 w-14" />}
+          {tile && <Skeleton className="h-8 w-[4.5rem] rounded-lg" />}
         </li>
       ))}
       <li className="sr-only">Lädt …</li>
@@ -86,7 +86,7 @@ export function BoardSkeleton({ rows = 3, tile = true }: { rows?: number; tile?:
 /** Durchsage statt Leerzustand mit Icon-Kreis */
 export function Notice({ title, children }: { title: React.ReactNode; children?: React.ReactNode }) {
   return (
-    <li className="flex items-start gap-3 px-4 py-5">
+    <li className="flex items-start gap-3 px-5 py-6">
       <Megaphone className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
       <div className="space-y-0.5 text-sm">
         <p className="font-medium text-pretty">{title}</p>
@@ -98,7 +98,7 @@ export function Notice({ title, children }: { title: React.ReactNode; children?:
 
 export function ErrorNotice({ error, onRetry }: { error: Error; onRetry?: () => void }) {
   return (
-    <li className="flex flex-wrap items-start gap-3 px-4 py-5">
+    <li className="flex flex-wrap items-start gap-3 px-5 py-6">
       <Megaphone className="mt-0.5 size-4 shrink-0 text-destructive" />
       <div className="min-w-0 flex-1 space-y-0.5 text-sm">
         <p className="font-medium text-pretty">
@@ -129,7 +129,7 @@ export function Count({ n, className }: { n: number; className?: string }) {
   return (
     <span
       className={cn(
-        "inline-flex h-5 min-w-5 items-center justify-center rounded-sm bg-gelb px-1 font-display text-[13px] leading-none font-bold text-gelb-foreground",
+        "inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-gelb px-1.5 text-xs leading-none font-bold text-gelb-foreground",
         className,
       )}
     >

@@ -107,7 +107,7 @@ function AddWatchForm({ onDone }: { onDone: () => void }) {
       </ToggleGroup>
 
       {ready && (
-        <div className="min-h-12 rounded-sm border-l-4 border-tafel bg-muted px-3 py-2.5 text-sm">
+        <div className="min-h-12 rounded-lg bg-muted px-3 py-2.5 text-sm dark:bg-field">
           {error ? (
             <p className="text-destructive">{error.message}</p>
           ) : isLoading || !data ? (

@@ -56,8 +56,9 @@ Das Frontend spricht `NEXT_PUBLIC_API_URL` an (Default `http://localhost:8000`, 
 Das Backend erlaubt nur die Origins aus `CORS_ORIGINS` (Default `http://localhost:3000`).
 
 ## Betrieb
-- **Backend (Railway)**: Root Directory des Service auf `backend` stellen (dort liegen `Dockerfile` und
-  `railway.json`). Variablen aus `backend/.env.example`, Volume auf `/data`.
+- **Backend (Railway)**: Projekt `fuck-db`, Service `backend`, Volume auf `/data`, Dockerfile-Build, Healthcheck `/health`,
+  Neustart immer (in den Service-Einstellungen, `railway.json` liest Railway nicht mehr). Deploy aus `backend/` mit
+  `railway up --service backend` (`.railwayignore` hält `.env` und Tests draußen). Variablen aus `backend/.env.example`.
   `CORS_ORIGINS=https://silas-270.github.io` setzen. Ohne vollständiges Profil (`USER_*`) startet das Backend
   außerhalb des Demo-Modus nicht. Passwort-Hash: `uv run python -m tracker.web.auth 'passwort'`.
 - **Frontend (GitHub Pages)**: `.github/workflows/pages.yml` baut bei jedem Push auf `main`

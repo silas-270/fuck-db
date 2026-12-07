@@ -10,7 +10,7 @@ import { dateTime, hm, serviceDate } from "@/lib/format";
 import type { DelayCase } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { EmptyState, PageHeader, health, useStatus } from "@/components/app-shell";
+import { EmptyState, List, ListRow, PageHeader, health, useStatus } from "@/components/app-shell";
 import { DelayTile, LineBadge, Route } from "@/components/bits";
 
 export default function ReviewPage() {
@@ -38,12 +38,7 @@ export default function ReviewPage() {
   const n = cases?.length ?? 0;
   return (
     <>
-      <PageHeader
-        title="Prüfen"
-        description={
-          n > 0 ? `${n} ${n === 1 ? "Verspätung wartet" : "Verspätungen warten"} auf dich. Warst du im Zug?` : undefined
-        }
-      />
+      <PageHeader title="Prüfen" />
 
       {h && !h.ok && (
         <div className="mb-6 flex items-start gap-3 rounded-lg border border-sev-2/30 bg-sev-2/10 p-4 text-sm">
@@ -63,21 +58,17 @@ export default function ReviewPage() {
           {error.message}
         </EmptyState>
       ) : !cases ? (
-        <div className="grid gap-3">
-          {[0, 1].map((i) => (
-            <Skeleton key={i} className="h-[88px] rounded-xl" />
-          ))}
-        </div>
+        <Skeleton className="h-[73px] rounded-xl" />
       ) : n === 0 ? (
         <EmptyState icon={<PartyPopper />} title="Alles geprüft">
           Neue Verspätungen auf deinen Strecken tauchen hier automatisch auf.
         </EmptyState>
       ) : (
-        <ul className="grid gap-3">
+        <List>
           {cases.map((c) => (
             <CaseRow key={c.id} c={c} onDecide={(a) => decide(c, a)} />
           ))}
-        </ul>
+        </List>
       )}
     </>
   );
@@ -85,10 +76,10 @@ export default function ReviewPage() {
 
 function CaseRow({ c, onDecide }: { c: DelayCase; onDecide: (a: "accept" | "reject") => void }) {
   return (
-    <li className="flex items-center gap-4 rounded-xl border bg-background p-4 shadow-xs">
+    <ListRow>
       <DelayTile minutes={c.max_delay_min} />
       <div className="min-w-0 flex-1 space-y-1">
-        <p className="truncate font-medium">
+        <p className="font-medium text-pretty">
           <Route from={c.from_name} to={c.to_name} />
         </p>
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
@@ -113,6 +104,6 @@ function CaseRow({ c, onDecide }: { c: DelayCase; onDecide: (a: "accept" | "reje
           <Check />
         </Button>
       </div>
-    </li>
+    </ListRow>
   );
 }

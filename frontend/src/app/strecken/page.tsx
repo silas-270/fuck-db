@@ -19,7 +19,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { EmptyState, PageHeader, useStatus } from "@/components/app-shell";
+import { EmptyState, List, ListRow, PageHeader, useStatus } from "@/components/app-shell";
 import { AddWatchDialog } from "@/components/add-watch-dialog";
 import { LineBadge, Route } from "@/components/bits";
 
@@ -33,7 +33,7 @@ export default function WatchesPage() {
 
   return (
     <>
-      <PageHeader title="Strecken" description="Hier achtet der Tracker rund um die Uhr auf Verspätungen.">
+      <PageHeader title="Strecken">
         <AddWatchDialog onAdded={refresh} />
       </PageHeader>
       {error ? (
@@ -47,11 +47,11 @@ export default function WatchesPage() {
           Leg deine Pendelstrecke an, dann geht&apos;s los.
         </EmptyState>
       ) : (
-        <ul className="divide-y overflow-hidden rounded-xl border bg-background shadow-xs">
+        <List>
           {watches.map((w) => (
-            <li key={w.id} className="flex items-center gap-4 px-4 py-3.5">
+            <ListRow key={w.id}>
               <div className="min-w-0 flex-1 space-y-1.5">
-                <p className="truncate font-medium">
+                <p className="font-medium text-pretty">
                   <Route from={w.from_name} to={w.to_name} both={w.both} />
                 </p>
                 <div className="flex flex-wrap gap-1">
@@ -61,9 +61,9 @@ export default function WatchesPage() {
                 </div>
               </div>
               <RemoveButton w={w} onRemoved={refresh} />
-            </li>
+            </ListRow>
           ))}
-        </ul>
+        </List>
       )}
     </>
   );

@@ -20,10 +20,10 @@ export function DelayTile({ minutes, className }: { minutes: number; className?:
   const s = severity(minutes);
   return (
     <div
-      className={cn("flex size-14 shrink-0 flex-col items-center justify-center rounded-lg", s.bg, s.text, className)}
+      className={cn("flex size-12 shrink-0 flex-col items-center justify-center rounded-lg", s.bg, s.text, className)}
       title={`${minutes} Minuten verspätet`}
     >
-      <span className="text-lg leading-none font-semibold tabular-nums">+{minutes}</span>
+      <span className="text-base leading-none font-semibold tabular-nums">+{minutes}</span>
       <span className="mt-0.5 text-[10px] font-medium opacity-80">min</span>
     </div>
   );

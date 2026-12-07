@@ -10,7 +10,7 @@ import type { MonthDelays, Profile, Status } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { EmptyState } from "@/components/app-shell";
+import { EmptyState, List, ListRow, PageHeader } from "@/components/app-shell";
 import { DelayTile, LineBadge, Route } from "@/components/bits";
 
 const MONTH = /^\d{4}-\d{2}$/;
@@ -39,22 +39,15 @@ function MonthView() {
 
   return (
     <>
-      <div className="mb-6 flex items-center justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">{monthLabel(month)}</h1>
-          {n > 0 && (
-            <p className="text-sm text-muted-foreground">
-              {n} {n === 1 ? "Verspätung" : "Verspätungen"} für den Antrag
-            </p>
-          )}
-        </div>
-        <div className="flex gap-1">
-          <Button variant="outline" size="icon" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="Vormonat">
+      <PageHeader title="Monat">
+        <div className="flex items-center gap-1">
+          <Button variant="ghost" size="icon-sm" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="Vormonat">
             <ChevronLeft />
           </Button>
+          <span className="min-w-32 text-center text-sm font-medium">{monthLabel(month)}</span>
           <Button
-            variant="outline"
-            size="icon"
+            variant="ghost"
+            size="icon-sm"
             onClick={() => setMonth(shiftMonth(month, 1))}
             disabled={month >= thisMonth}
             aria-label="Folgemonat"
@@ -62,7 +55,7 @@ function MonthView() {
             <ChevronRight />
           </Button>
         </div>
-      </div>
+      </PageHeader>
 
       {error ? (
         <EmptyState icon={<AlertTriangle />} title="Konnte nicht laden">
@@ -75,12 +68,12 @@ function MonthView() {
           Was du unter „Prüfen“ bestätigst, landet hier.
         </EmptyState>
       ) : (
-        <ul className="divide-y overflow-hidden rounded-xl border bg-background shadow-xs">
+        <List>
           {cases.map((c) => (
-            <li key={c.id} className="flex items-center gap-4 px-4 py-3">
-              <DelayTile minutes={c.max_delay_min} className="size-12 [&>span:first-child]:text-base" />
+            <ListRow key={c.id}>
+              <DelayTile minutes={c.max_delay_min} />
               <div className="min-w-0 flex-1 space-y-1">
-                <p className="truncate font-medium">
+                <p className="font-medium text-pretty">
                   <Route from={c.from_name} to={c.to_name} />
                 </p>
                 <p className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -89,9 +82,9 @@ function MonthView() {
                 </p>
               </div>
               {c.claimed && <Badge variant="success">beantragt</Badge>}
-            </li>
+            </ListRow>
           ))}
-        </ul>
+        </List>
       )}
 
       <Applicant />

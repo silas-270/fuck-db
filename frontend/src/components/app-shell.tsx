@@ -97,24 +97,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function PageHeader({
-  title,
-  description,
-  children,
-}: {
-  title: React.ReactNode;
-  description?: React.ReactNode;
-  children?: React.ReactNode;
-}) {
+/** Einheitlich auf allen Seiten: Titel links, höchstens eine Aktion rechts */
+export function PageHeader({ title, children }: { title: React.ReactNode; children?: React.ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-      <div className="space-y-1">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {description && <p className="text-sm text-muted-foreground">{description}</p>}
-      </div>
+    <div className="mb-6 flex min-h-9 items-center justify-between gap-4">
+      <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
       {children}
     </div>
   );
+}
+
+/** Einheitliche Liste: ein Kasten, Zeilen mit Trennlinien */
+export function List({ children }: { children: React.ReactNode }) {
+  return <ul className="divide-y overflow-hidden rounded-xl border bg-background shadow-xs">{children}</ul>;
+}
+
+export function ListRow({ children }: { children: React.ReactNode }) {
+  return <li className="flex items-center gap-4 px-4 py-3">{children}</li>;
 }
 
 export function EmptyState({ icon, title, children }: { icon: React.ReactNode; title: string; children?: React.ReactNode }) {

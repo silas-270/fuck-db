@@ -3,7 +3,7 @@
 import * as React from "react";
 import useSWR from "swr";
 import { toast } from "sonner";
-import { ArrowLeftRight, Loader2, Plus } from "lucide-react";
+import { Loader2, Plus } from "lucide-react";
 
 import { api } from "@/lib/api";
 import type { Connections, Direction, Station } from "@/lib/types";
@@ -88,11 +88,6 @@ function AddWatchForm({ onDone }: { onDone: () => void }) {
     }
   }
 
-  function swap() {
-    setFrom(to);
-    setTo(from);
-  }
-
   return (
     <>
       <DialogHeader>
@@ -102,11 +97,6 @@ function AddWatchForm({ onDone }: { onDone: () => void }) {
 
       <div className="grid gap-3">
         <StationPicker id="from" label="Von" placeholder="Bahnhof suchen" value={from} onChange={setFrom} autoFocus />
-        <div className="-my-1 flex justify-center">
-          <Button variant="ghost" size="icon-sm" onClick={swap} disabled={!from && !to} title="Tauschen">
-            <ArrowLeftRight className="rotate-90 text-muted-foreground" />
-          </Button>
-        </div>
         <StationPicker id="to" label="Nach" placeholder="Bahnhof suchen" value={to} onChange={setTo} />
       </div>
 

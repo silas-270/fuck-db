@@ -9,7 +9,7 @@ function ToggleGroup({ className, ...props }: React.ComponentProps<typeof Toggle
   return (
     <ToggleGroupPrimitive.Root
       data-slot="toggle-group"
-      className={cn("inline-flex w-full items-stretch gap-1 rounded-lg bg-field p-1 dark:bg-field", className)}
+      className={cn("inline-flex w-full flex-wrap items-stretch gap-1 rounded-lg bg-field p-1 sm:flex-nowrap dark:bg-field", className)}
       {...props}
     />
   );

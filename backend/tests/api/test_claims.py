@@ -183,9 +183,32 @@ def test_same_train_on_two_routes_is_confirmed_once(client, h, line):
     h.run_until(at(9, 0))
     first, second = client.get("/api/review").json()
     assert client.post(f"/api/review/{first['id']}/accept").status_code == 200
-    r = client.post(f"/api/review/{second['id']}/accept")
-    assert r.status_code == 409 and "schon bestätigt" in r.json()["detail"]
+    assert client.get("/api/review").json() == []  # die zweite Strecke verschwindet mit
+    assert client.post(f"/api/review/{second['id']}/accept").status_code == 404
     assert len(client.get("/api/delays", params={"month": "2026-12"}).json()["cases"]) == 1
+
+
+def test_case_for_already_confirmed_train_is_not_listed(h):
+    """Kommt die zweite Strecke erst nach dem Bestätigen an, landet sie gar nicht erst in der Prüfliste."""
+    from tracker import repo
+
+    confirm(h, 1)  # Zug 19000 am 01.12.
+    with h.db.connect() as conn:
+        conn.execute(
+            "INSERT INTO watches(id, from_eva, from_name, to_eva, to_name, created_at, next_collect_at) "
+            "VALUES (99, '1', 'A', '2', 'B', 'x', 'x')"
+        )
+        conn.execute(
+            "INSERT INTO runs(id, watch_id, run_key, line_name, train_number, origin, destination, from_eva, "
+            "from_name, to_eva, to_name, planned_start, planned_end, first_seen_at, last_seen_at) VALUES "
+            "(1, 99, 'k', 'MEX 18', '19000', 'O', 'D', '1', 'A', '2', 'B', '2026-12-01T06:12:00Z', "
+            "'2026-12-01T07:00:00Z', 'x', 'x')"
+        )
+        repo.create_case(conn, 1, at(9))
+        assert repo.review_count(conn) == 0
+        conn.execute("UPDATE runs SET planned_start = '2026-12-02T06:12:00Z' WHERE id = 1")
+        repo.create_case(conn, 1, at(9))  # anderer Tag: zählt
+        assert repo.review_count(conn) == 1
 
 
 def test_trigger_survives_quiet_days(h):

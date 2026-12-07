@@ -331,6 +331,13 @@ def open_runs(conn: sqlite3.Connection) -> list[RunRow]:
 
 # --- Prüfliste und Monatsspeicher ---------------------------------------------
 def create_case(conn: sqlite3.Connection, run_id: int, now: datetime) -> None:
+    """Fall in die Prüfliste, außer derselbe Zug ist am Tag bestätigt (zweite Strecke, gleiche Fahrt)."""
+    r = conn.execute(
+        "SELECT train_number, coupled, planned_start FROM runs WHERE id = ?", (run_id,)
+    ).fetchone()
+    mine = {"train_number": r["train_number"], "coupled": json.loads(r["coupled"])}
+    if confirmed_twin(conn, {**mine, "planned_dep": _local(r["planned_start"])}) is not None:
+        return
     conn.execute("INSERT OR IGNORE INTO delay_cases(run_id, created_at) VALUES (?, ?)", (run_id, ts(now)))
 
 
@@ -470,6 +477,12 @@ def accept_case(conn: sqlite3.Connection, case_id: int, now: datetime) -> int | 
         ),
     )
     conn.execute("DELETE FROM delay_cases WHERE id = ?", (case_id,))
+    # derselbe Zug auf einer anderen Strecke: ist jetzt erledigt, raus aus der Prüfliste
+    mine = _numbers(c["train_number"], c["coupled"])
+    for o in conn.execute(_REVIEW_SQL).fetchall():
+        same_day = _local(o["planned_start"])[:10] == c["planned_dep"][:10]
+        if same_day and _numbers(o["train_number"], json.loads(o["coupled"])) & mine:
+            conn.execute("DELETE FROM delay_cases WHERE id = ?", (o["case_id"],))
     return cur.lastrowid
 
 

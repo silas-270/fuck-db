@@ -52,6 +52,7 @@ export default function BoardPage() {
         const m = c.service_date.slice(0, 7);
         mutateKey(`/api/delays?month=${m}`);
         mutateKey(`/api/claim?month=${m}`);
+        mutate(); // derselbe Zug auf einer anderen Strecke fliegt mit raus
         toast.success(`Vorgemerkt für ${monthLabel(m)}`);
       } else {
         toast("Verworfen");

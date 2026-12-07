@@ -6,7 +6,7 @@ import { Providers } from "@/components/providers";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "plus20",
+  title: "F*ckDB",
   description: "Verspätungen auf der eigenen Strecke erkennen und für die Entschädigung sammeln",
 };
 

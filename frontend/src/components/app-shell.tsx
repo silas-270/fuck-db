@@ -11,7 +11,7 @@ import { hm, dateTime, minutesSince } from "@/lib/format";
 import type { Status } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Board, BoardSkeleton, Count } from "@/components/board";
-import { LogoMark } from "@/components/logo";
+import { LogoMark, Wordmark } from "@/components/logo";
 
 /** Seitenbreite: nutzt auch ein halbes Browserfenster ganz aus, bleibt auf großen Schirmen lesbar */
 export const WIDTH = "mx-auto max-w-6xl px-4 sm:px-6 lg:px-8";
@@ -45,10 +45,10 @@ function TopBar({ children }: { children?: React.ReactNode }) {
         <Link
           href="/"
           className="flex items-center gap-2 rounded-lg pr-1 outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
-          title="plus20"
+          title="F*ckDB"
         >
           <LogoMark />
-          <span className="hidden text-lg font-bold tracking-tight sm:inline">plus20</span>
+          <Wordmark className="hidden text-lg sm:inline" />
         </Link>
         {children}
       </div>

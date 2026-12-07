@@ -15,14 +15,21 @@ export function LogoMark({ className }: { className?: string }) {
   );
 }
 
-/** Bildmarke + Wortmarke „plus20“ */
+/** Wortmarke „F*ckDB“ – das Sternchen in Signalgelb, wie das +20 im Schild */
+export function Wordmark({ className }: { className?: string }) {
+  return (
+    <span className={cn("leading-none font-bold tracking-tight", className)} aria-label="FuckDB">
+      F<span className="text-[oklch(0.72_0.16_80)] dark:text-gelb">*</span>ckDB
+    </span>
+  );
+}
+
+/** Bildmarke + Wortmarke */
 export function Logo({ className, size = "md" }: { className?: string; size?: "md" | "lg" }) {
   return (
     <span className={cn("inline-flex items-center gap-2", className)}>
       <LogoMark className={size === "lg" ? "size-14" : undefined} />
-      <span className={cn("leading-none font-bold tracking-tight", size === "lg" ? "text-3xl" : "text-lg")}>
-        plus20
-      </span>
+      <Wordmark className={size === "lg" ? "text-3xl" : "text-lg"} />
     </span>
   );
 }

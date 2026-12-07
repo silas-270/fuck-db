@@ -92,7 +92,7 @@ function AddWatchForm({ onDone }: { onDone: () => void }) {
     <>
       <DialogHeader>
         <DialogTitle>Neue Strecke</DialogTitle>
-        <DialogDescription>Wo steigst du ein, wo aus?</DialogDescription>
+        <DialogDescription>Wo steigst du ein, wo aus? Überwacht wird jeder Nahverkehrszug dazwischen.</DialogDescription>
       </DialogHeader>
 
       <div className="grid gap-3">
@@ -107,9 +107,9 @@ function AddWatchForm({ onDone }: { onDone: () => void }) {
       </ToggleGroup>
 
       {ready && (
-        <div className="rounded-lg bg-muted/60 p-3 text-sm">
+        <div className="min-h-12 rounded-sm border-l-4 border-tafel bg-muted px-3 py-2.5 text-sm">
           {error ? (
-            <p className="text-sev-3">{error.message}</p>
+            <p className="text-destructive">{error.message}</p>
           ) : isLoading || !data ? (
             <p className="flex items-center gap-2 text-muted-foreground">
               <Loader2 className="size-4 animate-spin" /> Suche direkte Züge …
@@ -125,7 +125,7 @@ function AddWatchForm({ onDone }: { onDone: () => void }) {
                 </div>
               )}
               {missing.map((k) => (
-                <p key={k} className="text-sev-3">
+                <p key={k} className="text-destructive">
                   {k === "fwd" ? `${from.name} → ${to.name}` : `${to.name} → ${from.name}`}: kein direkter
                   Nahverkehrszug.
                 </p>

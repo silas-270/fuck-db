@@ -40,11 +40,11 @@ export function StationPicker({
   const [active, setActive] = React.useState(0);
   const dq = useDebounced(q.trim(), 150);
   const searching = !value && dq.length >= 2;
-  const { data: hits } = useSWR<Station[]>(searching ? `/api/stations?q=${encodeURIComponent(dq)}` : null, {
+  const { data: hits, isLoading } = useSWR<Station[]>(searching ? `/api/stations?q=${encodeURIComponent(dq)}` : null, {
     keepPreviousData: true,
   });
   const list = (hits ?? []).slice(0, 7);
-  const open = focused && searching && hits !== undefined;
+  const open = focused && searching;
 
   function pick(s: Station) {
     onChange(s);
@@ -64,7 +64,7 @@ export function StationPicker({
 
   return (
     <div className="grid gap-2">
-      <Label htmlFor={id} className="text-xs text-muted-foreground">
+      <Label htmlFor={id} className="caps text-muted-foreground">
         {label}
       </Label>
       <PopoverPrimitive.Root open={open}>
@@ -76,7 +76,7 @@ export function StationPicker({
               placeholder={placeholder}
               autoComplete="off"
               autoFocus={autoFocus}
-              className={cn("h-10 bg-background", value && "pr-9 font-medium")}
+              className={cn(value && "pr-9 font-semibold")}
               onChange={(e) => {
                 setQ(e.target.value);
                 setActive(0);
@@ -90,7 +90,7 @@ export function StationPicker({
               aria-expanded={open}
               aria-controls={`${id}-list`}
             />
-            {value && <Check className="absolute top-1/2 right-3 size-4 -translate-y-1/2 text-primary" />}
+            {value && <Check className="absolute top-1/2 right-3 size-4 -translate-y-1/2 text-success" strokeWidth={3} />}
           </div>
         </PopoverPrimitive.Anchor>
         <PopoverPrimitive.Portal>
@@ -101,9 +101,11 @@ export function StationPicker({
             sideOffset={4}
             onOpenAutoFocus={(e) => e.preventDefault()}
             onCloseAutoFocus={(e) => e.preventDefault()}
-            className="z-50 w-(--radix-popover-trigger-width) overflow-hidden rounded-md border bg-popover p-1 text-popover-foreground shadow-md data-[state=open]:animate-in data-[state=open]:fade-in-0"
+            className="z-50 w-(--radix-popover-trigger-width) overflow-hidden rounded-sm border-[1.5px] border-foreground/40 bg-popover p-1 text-popover-foreground data-[state=open]:animate-in data-[state=open]:fade-in-0"
           >
-            {list.length ? (
+            {isLoading && !list.length ? (
+              <p className="px-2 py-1.5 text-sm text-muted-foreground">Suche …</p>
+            ) : list.length ? (
               list.map((s, i) => (
                 <button
                   key={s.eva}
@@ -114,8 +116,8 @@ export function StationPicker({
                   onMouseEnter={() => setActive(i)}
                   onClick={() => pick(s)}
                   className={cn(
-                    "flex w-full items-center rounded-sm px-2 py-1.5 text-left text-sm",
-                    i === active && "bg-accent text-accent-foreground",
+                    "flex w-full items-center rounded-sm border-l-[3px] border-transparent px-2 py-2 text-left text-sm",
+                    i === active && "border-gelb bg-accent font-medium text-accent-foreground",
                   )}
                 >
                   {s.name}

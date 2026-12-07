@@ -1,14 +1,15 @@
 "use client";
 
 import * as React from "react";
-import { TrainFront, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 
 import { api, ApiError, API_URL, basicToken, getToken, onTokenChange, setToken } from "@/lib/api";
 import type { Status } from "@/lib/types";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ShellSkeleton } from "@/components/app-shell";
+import { Logo } from "@/components/logo";
 
 function useToken(): string | null | undefined {
   // undefined = noch nicht gelesen (statischer Export rendert ohne localStorage vor)
@@ -17,7 +18,7 @@ function useToken(): string | null | undefined {
 
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const token = useToken();
-  if (token === undefined) return null;
+  if (token === undefined) return <ShellSkeleton />;
   if (!token) return <Login />;
   return <>{children}</>;
 }
@@ -44,23 +45,24 @@ function Login() {
   }
 
   return (
-    <div className="flex min-h-dvh items-center justify-center p-4">
-      <Card className="w-full max-w-sm">
-        <CardHeader>
-          <div className="mb-2 flex size-10 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-            <TrainFront className="size-5" />
-          </div>
-          <CardTitle className="text-xl">Verspätungs-Tracker</CardTitle>
-          <CardDescription>Anmelden, um Verspätungen zu prüfen.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={submit} className="grid gap-4">
+    <div className="flex min-h-dvh flex-col">
+      <div className="h-2 bg-tafel" />
+      <main className="flex flex-1 items-center justify-center p-4">
+        <div className="w-full max-w-sm">
+          <Logo size="lg" />
+          <h1 className="mt-8 font-display text-3xl font-bold">Bitte einsteigen.</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Verspätungen erkennen, prüfen, Geld zurückholen.</p>
+          <form onSubmit={submit} className="mt-6 grid gap-4">
             <div className="grid gap-2">
-              <Label htmlFor="user">Benutzer</Label>
+              <Label htmlFor="user" className="caps text-muted-foreground">
+                Benutzer
+              </Label>
               <Input id="user" value={user} onChange={(e) => setUser(e.target.value)} autoComplete="username" />
             </div>
             <div className="grid gap-2">
-              <Label htmlFor="password">Passwort</Label>
+              <Label htmlFor="password" className="caps text-muted-foreground">
+                Passwort
+              </Label>
               <Input
                 id="password"
                 type="password"
@@ -68,17 +70,22 @@ function Login() {
                 onChange={(e) => setPassword(e.target.value)}
                 autoComplete="current-password"
                 autoFocus
+                aria-invalid={!!error || undefined}
               />
             </div>
-            {error && <p className="text-sm text-destructive">{error}</p>}
-            <Button type="submit" disabled={busy}>
+            {error && (
+              <p role="alert" className="border-l-4 border-destructive pl-3 text-sm">
+                {error}
+              </p>
+            )}
+            <Button type="submit" size="lg" disabled={busy}>
               {busy && <Loader2 className="animate-spin" />}
               Anmelden
             </Button>
-            <p className="text-center text-xs text-muted-foreground">Backend: {API_URL}</p>
           </form>
-        </CardContent>
-      </Card>
+          <p className="mt-8 text-xs text-muted-foreground">Backend: {API_URL}</p>
+        </div>
+      </main>
     </div>
   );
 }

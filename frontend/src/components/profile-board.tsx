@@ -141,6 +141,7 @@ export function UnlockControls({ state }: { state: ProfileState }) {
   const [busy, setBusy] = React.useState(false);
   const [withCode, setWithCode] = React.useState(!state.profile?.keys.length);
   const [code, setCode] = React.useState("");
+  const [remember, setRemember] = React.useState(false);
 
   async function run(f: () => Promise<void>) {
     setBusy(true);
@@ -170,7 +171,7 @@ export function UnlockControls({ state }: { state: ProfileState }) {
       aria-describedby="code-hint"
       onSubmit={(e) => {
         e.preventDefault();
-        run(() => unlockWithRecovery(code));
+        run(() => unlockWithRecovery(code, remember));
       }}
     >
       <Input
@@ -185,6 +186,15 @@ export function UnlockControls({ state }: { state: ProfileState }) {
       <Button type="submit" disabled={busy || !code.trim()}>
         {busy && <Loader2 className="animate-spin" />} Entsperren
       </Button>
+      <label className="flex w-full items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={remember}
+          onChange={(e) => setRemember(e.target.checked)}
+          className="size-4"
+        />
+        Auf diesem Gerät merken (bis zum Abmelden oder Sperren)
+      </label>
       <p id="code-hint" className="w-full text-xs text-muted-foreground">
         {state.profile?.keys.length
           ? "Der Recovery-Code aus dem Onboarding (XXXX-XXXX-…)."

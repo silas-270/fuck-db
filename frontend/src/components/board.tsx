@@ -22,14 +22,21 @@ export function Board({
   busy?: boolean;
 }) {
   return (
-    <section className={cn("overflow-hidden rounded-xl border bg-card", className)}>
+    <section
+      className={cn("overflow-hidden rounded-xl border bg-card", className)}
+    >
       <header className="flex min-h-14 items-center justify-between gap-3 border-b px-4 sm:px-5">
-        <h2 className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 font-semibold">{title}</h2>
+        <h2 className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 font-semibold">
+          {title}
+        </h2>
         {aside}
       </header>
       <ul
         aria-busy={busy || undefined}
-        className={cn("divide-y divide-rule transition-opacity", busy && "pointer-events-none opacity-50")}
+        className={cn(
+          "divide-y divide-rule transition-opacity",
+          busy && "pointer-events-none opacity-50",
+        )}
       >
         {children}
       </ul>
@@ -60,11 +67,21 @@ export function BoardRow({
 }
 
 /** Zeilen-Skeleton in der Form echter Zeilen (Zeit · Strecke+Linie · Feld), damit beim Laden nichts springt */
-export function BoardSkeleton({ rows = 3, tile = true }: { rows?: number; tile?: boolean }) {
+export function BoardSkeleton({
+  rows = 3,
+  tile = true,
+}: {
+  rows?: number;
+  tile?: boolean;
+}) {
   return (
     <>
       {Array.from({ length: rows }, (_, i) => (
-        <li key={i} className="flex items-center gap-3 px-4 py-4 sm:gap-5 sm:px-5" aria-hidden>
+        <li
+          key={i}
+          className="flex items-center gap-3 px-4 py-4 sm:gap-5 sm:px-5"
+          aria-hidden
+        >
           {tile && (
             <div className="w-14 shrink-0 space-y-1.5 sm:w-20">
               <Skeleton className="h-3.5 w-14" />
@@ -72,7 +89,10 @@ export function BoardSkeleton({ rows = 3, tile = true }: { rows?: number; tile?:
             </div>
           )}
           <div className="min-w-0 flex-1 space-y-2">
-            <Skeleton className="h-5" style={{ width: `${[62, 48, 55][i % 3]}%` }} />
+            <Skeleton
+              className="h-5"
+              style={{ width: `${[62, 48, 55][i % 3]}%` }}
+            />
             <Skeleton className="h-5 w-12" />
           </div>
           {tile && <Skeleton className="h-8 w-[4.5rem] rounded-lg" />}
@@ -84,19 +104,33 @@ export function BoardSkeleton({ rows = 3, tile = true }: { rows?: number; tile?:
 }
 
 /** Durchsage statt Leerzustand mit Icon-Kreis */
-export function Notice({ title, children }: { title: React.ReactNode; children?: React.ReactNode }) {
+export function Notice({
+  title,
+  children,
+}: {
+  title: React.ReactNode;
+  children?: React.ReactNode;
+}) {
   return (
     <li className="flex items-start gap-3 px-4 py-6 sm:px-5">
       <Megaphone className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
       <div className="space-y-0.5 text-sm">
         <p className="font-medium text-pretty">{title}</p>
-        {children && <div className="text-muted-foreground text-pretty">{children}</div>}
+        {children && (
+          <div className="text-muted-foreground text-pretty">{children}</div>
+        )}
       </div>
     </li>
   );
 }
 
-export function ErrorNotice({ error, onRetry }: { error: Error; onRetry?: () => void }) {
+export function ErrorNotice({
+  error,
+  onRetry,
+}: {
+  error: Error;
+  onRetry?: () => void;
+}) {
   return (
     <li className="flex flex-wrap items-start gap-3 px-4 py-6 sm:px-5">
       <Megaphone className="mt-0.5 size-4 shrink-0 text-destructive" />
@@ -116,9 +150,18 @@ export function ErrorNotice({ error, onRetry }: { error: Error; onRetry?: () => 
 }
 
 /** Zahl, die beim Wechsel wie ein Fallblatt hereinklappt */
-export function Flip({ value, className }: { value: React.ReactNode; className?: string }) {
+export function Flip({
+  value,
+  className,
+}: {
+  value: React.ReactNode;
+  className?: string;
+}) {
   return (
-    <span key={String(value)} className={cn("inline-block animate-flap tabular-nums", className)}>
+    <span
+      key={String(value)}
+      className={cn("inline-block animate-flap tabular-nums", className)}
+    >
       {value}
     </span>
   );

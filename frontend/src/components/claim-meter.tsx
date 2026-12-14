@@ -17,7 +17,11 @@ import { api, openFile, uploadReceipt } from "@/lib/api";
 import { buildClaim, sendClaim, type BuiltClaim } from "@/lib/claim-package";
 import { dateTime, dayMonth, duration, euro, monthLabel } from "@/lib/format";
 import { passkeyError } from "@/lib/passkey";
-import { useUnlockedProfile, type ProfileState } from "@/lib/profile";
+import {
+  profileComplete,
+  useUnlockedProfile,
+  type ProfileState,
+} from "@/lib/profile";
 import { UnlockControls } from "@/components/profile-board";
 import type { Claim } from "@/lib/types";
 import { useMonth } from "@/lib/use-month";
@@ -375,7 +379,9 @@ function ClaimDialog({ claim: c }: { claim: Claim }) {
     revalidateOnFocus: false,
   });
   const { data: b, error } = useSWR<BuiltClaim, Error>(
-    open && profile ? ["claim-built", c.month, JSON.stringify(profile)] : null,
+    open && profile && profileComplete(profile)
+      ? ["claim-built", c.month, JSON.stringify(profile)]
+      : null,
     () => buildClaim(c.month, profile!),
     { revalidateOnFocus: false },
   );
@@ -448,6 +454,16 @@ function ClaimDialog({ claim: c }: { claim: Claim }) {
               <UnlockControls state={state} />
             </div>
           )
+        ) : !profileComplete(profile) ? (
+          <div className="space-y-3 text-sm">
+            <p>
+              Im Profil fehlen noch Angaben für den Antrag (Name, Adresse, IBAN
+              …).
+            </p>
+            <Button asChild>
+              <Link href="/konto/">Profil ergänzen</Link>
+            </Button>
+          </div>
         ) : error ? (
           <p className="text-sm text-destructive">{error.message}</p>
         ) : !b ? (

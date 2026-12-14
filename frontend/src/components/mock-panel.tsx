@@ -39,10 +39,18 @@ export function MockPanel() {
       </button>
     );
 
-  const toggle = (key: "leer" | "fehler" | "langsam" | "demo", label: string) => (
+  const toggle = (
+    key: "leer" | "fehler" | "langsam" | "demo",
+    label: string,
+  ) => (
     <label className="flex cursor-pointer items-center justify-between gap-4 py-1">
       {label}
-      <input type="checkbox" className="size-4 accent-primary" checked={sc[key]} onChange={(e) => update({ [key]: e.target.checked })} />
+      <input
+        type="checkbox"
+        className="size-4 accent-primary"
+        checked={sc[key]}
+        onChange={(e) => update({ [key]: e.target.checked })}
+      />
     </label>
   );
 
@@ -52,7 +60,11 @@ export function MockPanel() {
         <p className="flex items-center gap-2 font-semibold">
           <FlaskConical className="size-4 text-primary" /> Mock-Daten
         </p>
-        <button onClick={() => setOpen(false)} className="rounded-md p-1 text-muted-foreground hover:bg-accent" aria-label="Zuklappen">
+        <button
+          onClick={() => setOpen(false)}
+          className="rounded-md p-1 text-muted-foreground hover:bg-accent"
+          aria-label="Zuklappen"
+        >
           <X className="size-4" />
         </button>
       </div>
@@ -70,7 +82,9 @@ export function MockPanel() {
             onClick={() => update({ stoerung: v })}
             className={cn(
               "h-7 rounded-md text-xs font-medium",
-              sc.stoerung === v ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
+              sc.stoerung === v
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:text-foreground",
             )}
           >
             {l}
@@ -81,7 +95,10 @@ export function MockPanel() {
       {toggle("fehler", "Ladefehler")}
       {toggle("langsam", "Langsam laden (Skeletons)")}
       {toggle("demo", "Demo-Schild")}
-      <a href="?mock=0" className="mt-3 block text-xs text-muted-foreground underline-offset-4 hover:underline">
+      <a
+        href="?mock=0"
+        className="mt-3 block text-xs text-muted-foreground underline-offset-4 hover:underline"
+      >
         Mock ausschalten
       </a>
     </div>

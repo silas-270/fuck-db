@@ -40,9 +40,12 @@ export function StationPicker({
   const [active, setActive] = React.useState(0);
   const dq = useDebounced(q.trim(), 150);
   const searching = !value && dq.length >= 2;
-  const { data: hits, isLoading } = useSWR<Station[]>(searching ? `/api/stations?q=${encodeURIComponent(dq)}` : null, {
-    keepPreviousData: true,
-  });
+  const { data: hits, isLoading } = useSWR<Station[]>(
+    searching ? `/api/stations?q=${encodeURIComponent(dq)}` : null,
+    {
+      keepPreviousData: true,
+    },
+  );
   const list = (hits ?? []).slice(0, 7);
   const open = focused && searching;
 
@@ -53,7 +56,8 @@ export function StationPicker({
 
   function onKey(e: React.KeyboardEvent) {
     if (!open || !list.length) return;
-    if (e.key === "ArrowDown") setActive((a) => Math.min(a + 1, list.length - 1));
+    if (e.key === "ArrowDown")
+      setActive((a) => Math.min(a + 1, list.length - 1));
     else if (e.key === "ArrowUp") setActive((a) => Math.max(a - 1, 0));
     else if (e.key === "Enter") pick(list[active]);
     else if (e.key === "Escape") setFocused(false);
@@ -90,7 +94,12 @@ export function StationPicker({
               aria-expanded={open}
               aria-controls={`${id}-list`}
             />
-            {value && <Check className="absolute top-1/2 right-3 size-4 -translate-y-1/2 text-success" strokeWidth={3} />}
+            {value && (
+              <Check
+                className="absolute top-1/2 right-3 size-4 -translate-y-1/2 text-success"
+                strokeWidth={3}
+              />
+            )}
           </div>
         </PopoverPrimitive.Anchor>
         <PopoverPrimitive.Portal>
@@ -104,7 +113,9 @@ export function StationPicker({
             className="z-50 w-(--radix-popover-trigger-width) overflow-hidden rounded-lg border bg-popover p-1 shadow-xl shadow-black/15 text-popover-foreground data-[state=open]:animate-in data-[state=open]:fade-in-0"
           >
             {isLoading && !list.length ? (
-              <p className="px-2 py-1.5 text-sm text-muted-foreground">Suche …</p>
+              <p className="px-2 py-1.5 text-sm text-muted-foreground">
+                Suche …
+              </p>
             ) : list.length ? (
               list.map((s, i) => (
                 <button
@@ -124,7 +135,9 @@ export function StationPicker({
                 </button>
               ))
             ) : (
-              <p className="px-2 py-1.5 text-sm text-muted-foreground">Kein Bahnhof gefunden.</p>
+              <p className="px-2 py-1.5 text-sm text-muted-foreground">
+                Kein Bahnhof gefunden.
+              </p>
             )}
           </PopoverPrimitive.Content>
         </PopoverPrimitive.Portal>

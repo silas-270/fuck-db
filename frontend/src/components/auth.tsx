@@ -4,8 +4,20 @@ import * as React from "react";
 import { usePathname } from "next/navigation";
 import { KeyRound, Loader2 } from "lucide-react";
 
-import { api, API_URL, getToken, onTokenChange, recover, signIn } from "@/lib/api";
-import { addPasskeyKey, passkeysWithoutKey, unlockWithRecovery, type ProfileState } from "@/lib/profile";
+import {
+  api,
+  API_URL,
+  getToken,
+  onTokenChange,
+  recover,
+  signIn,
+} from "@/lib/api";
+import {
+  addPasskeyKey,
+  passkeysWithoutKey,
+  unlockWithRecovery,
+  type ProfileState,
+} from "@/lib/profile";
 import { Input } from "@/components/ui/input";
 import { passkeyError, passkeysSupported } from "@/lib/passkey";
 import { Button } from "@/components/ui/button";
@@ -50,11 +62,17 @@ export function AuthFrame({
       <main className="flex flex-1 items-center justify-center p-4">
         <div className="w-full max-w-sm">
           <Logo size="lg" />
-          <h1 className="mt-10 text-2xl font-semibold tracking-tight">{title}</h1>
-          <div className="mt-1 text-sm text-pretty text-muted-foreground">{lead}</div>
+          <h1 className="mt-10 text-2xl font-semibold tracking-tight">
+            {title}
+          </h1>
+          <div className="mt-1 text-sm text-pretty text-muted-foreground">
+            {lead}
+          </div>
           {children}
           <p className="mt-8 text-xs text-muted-foreground">
-            {isMock() ? "Mock-Daten: Anmelden ohne echten Passkey" : `Backend: ${API_URL}`}
+            {isMock()
+              ? "Mock-Daten: Anmelden ohne echten Passkey"
+              : `Backend: ${API_URL}`}
           </p>
         </div>
       </main>
@@ -64,7 +82,10 @@ export function AuthFrame({
 
 export function AuthError({ children }: { children: React.ReactNode }) {
   return (
-    <p role="alert" className="rounded-lg bg-destructive/8 px-3 py-2 text-sm text-destructive">
+    <p
+      role="alert"
+      className="rounded-lg bg-destructive/8 px-3 py-2 text-sm text-destructive"
+    >
       {children}
     </p>
   );
@@ -88,11 +109,24 @@ function Login() {
   }
 
   return (
-    <AuthFrame title="Bitte einsteigen." lead="Verspätungen erkennen, prüfen, Geld zurückholen.">
+    <AuthFrame
+      title="Bitte einsteigen."
+      lead="Verspätungen erkennen, prüfen, Geld zurückholen."
+    >
       <div className="mt-6 grid gap-4">
-        {!supported && <AuthError>Dieser Browser kann keine Passkeys. Bitte einen aktuellen Browser nehmen.</AuthError>}
+        {!supported && (
+          <AuthError>
+            Dieser Browser kann keine Passkeys. Bitte einen aktuellen Browser
+            nehmen.
+          </AuthError>
+        )}
         {error && <AuthError>{error}</AuthError>}
-        <Button size="lg" onClick={submit} disabled={busy || !supported} autoFocus>
+        <Button
+          size="lg"
+          onClick={submit}
+          disabled={busy || !supported}
+          autoFocus
+        >
           {busy ? <Loader2 className="animate-spin" /> : <KeyRound />}
           Mit Passkey anmelden
         </Button>
@@ -134,7 +168,10 @@ function Recover() {
 
   if (!open)
     return (
-      <button onClick={() => setOpen(true)} className="justify-self-start text-left text-sm text-muted-foreground hover:text-foreground hover:underline">
+      <button
+        onClick={() => setOpen(true)}
+        className="justify-self-start text-left text-sm text-muted-foreground hover:text-foreground hover:underline"
+      >
         Passkey verloren? Mit Recovery-Code anmelden
       </button>
     );
@@ -155,7 +192,8 @@ function Recover() {
       />
       {error && <AuthError>{error}</AuthError>}
       <Button type="submit" variant="outline" disabled={busy || !code.trim()}>
-        {busy ? <Loader2 className="animate-spin" /> : <KeyRound />} Neuen Passkey anlegen
+        {busy ? <Loader2 className="animate-spin" /> : <KeyRound />} Neuen
+        Passkey anlegen
       </Button>
     </form>
   );

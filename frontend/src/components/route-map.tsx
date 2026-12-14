@@ -6,7 +6,14 @@ import "leaflet/dist/leaflet.css";
 import type { Watch } from "@/lib/types";
 import { fetchShape, type Shape } from "@/lib/route-shape";
 
-const COLORS = ["#2563eb", "#dc2626", "#16a34a", "#9333ea", "#ea580c", "#0891b2"];
+const COLORS = [
+  "#2563eb",
+  "#dc2626",
+  "#16a34a",
+  "#9333ea",
+  "#ea580c",
+  "#0891b2",
+];
 
 /** Übersichtskarte aller überwachten Strecken (Verlauf von Transitous). */
 export function RouteMap({ watches }: { watches: Watch[] }) {
@@ -23,12 +30,15 @@ export function RouteMap({ watches }: { watches: Watch[] }) {
       map = L.map(el.current, { scrollWheelZoom: false });
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         maxZoom: 18,
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Verlauf: Transitous',
+        attribution:
+          '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Verlauf: Transitous',
       }).addTo(map);
       map.setView([48.7, 9.8], 7);
 
       const results = await Promise.all(
-        watches.map((w) => fetchShape(w.from_name, w.to_name).catch(() => null as Shape | null)),
+        watches.map((w) =>
+          fetchShape(w.from_name, w.to_name).catch(() => null as Shape | null),
+        ),
       );
       if (cancelled || !map) return;
 
@@ -44,8 +54,17 @@ export function RouteMap({ watches }: { watches: Watch[] }) {
         L.polyline(shape.points, { color, weight: 4, opacity: 0.85 })
           .bindTooltip(`${w.from_name} – ${w.to_name}`)
           .addTo(map!);
-        for (const p of [shape.points[0], shape.points[shape.points.length - 1]]) {
-          L.circleMarker(p, { radius: 5, color, fillColor: "#fff", fillOpacity: 1, weight: 2 }).addTo(map!);
+        for (const p of [
+          shape.points[0],
+          shape.points[shape.points.length - 1],
+        ]) {
+          L.circleMarker(p, {
+            radius: 5,
+            color,
+            fillColor: "#fff",
+            fillOpacity: 1,
+            weight: 2,
+          }).addTo(map!);
         }
         shape.points.forEach((p) => bounds.extend(p));
       });
@@ -61,9 +80,14 @@ export function RouteMap({ watches }: { watches: Watch[] }) {
 
   return (
     <div className="mb-4">
-      <div ref={el} className="h-72 w-full overflow-hidden rounded-lg border sm:h-96" />
+      <div
+        ref={el}
+        className="h-72 w-full overflow-hidden rounded-lg border sm:h-96"
+      />
       {failed.length > 0 && (
-        <p className="mt-1 px-1 text-xs text-muted-foreground">Kein Verlauf gefunden: {failed.join(", ")}</p>
+        <p className="mt-1 px-1 text-xs text-muted-foreground">
+          Kein Verlauf gefunden: {failed.join(", ")}
+        </p>
       )}
     </div>
   );

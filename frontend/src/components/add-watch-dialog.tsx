@@ -61,13 +61,21 @@ function AddWatchForm({ onDone }: { onDone: () => void }) {
   const ready = from && to && from.eva !== to.eva;
   // Immer beide Richtungen holen: Richtungswechsel braucht dann keine neue Anfrage
   const { data, error, isLoading } = useSWR<Connections>(
-    ready ? `/api/connections?from_eva=${from.eva}&to_eva=${to.eva}&direction=both` : null,
+    ready
+      ? `/api/connections?from_eva=${from.eva}&to_eva=${to.eva}&direction=both`
+      : null,
     { revalidateOnFocus: false },
   );
-  const wanted = (["fwd", "back"] as const).filter((k) => direction === "both" || direction === k);
+  const wanted = (["fwd", "back"] as const).filter(
+    (k) => direction === "both" || direction === k,
+  );
   const missing = data ? wanted.filter((k) => !data[k]?.lines.length) : [];
   const lines = data
-    ? [...new Set(wanted.flatMap((k) => data[k]?.lines.map((g) => g.line_name) ?? []))]
+    ? [
+        ...new Set(
+          wanted.flatMap((k) => data[k]?.lines.map((g) => g.line_name) ?? []),
+        ),
+      ]
     : [];
   const canSave = !!data && missing.length === 0;
 
@@ -92,15 +100,35 @@ function AddWatchForm({ onDone }: { onDone: () => void }) {
     <>
       <DialogHeader>
         <DialogTitle>Neue Strecke</DialogTitle>
-        <DialogDescription>Wo steigst du ein, wo aus? Überwacht wird jeder Nahverkehrszug dazwischen.</DialogDescription>
+        <DialogDescription>
+          Wo steigst du ein, wo aus? Überwacht wird jeder Nahverkehrszug
+          dazwischen.
+        </DialogDescription>
       </DialogHeader>
 
       <div className="grid gap-3">
-        <StationPicker id="from" label="Von" placeholder="Bahnhof suchen" value={from} onChange={setFrom} autoFocus />
-        <StationPicker id="to" label="Nach" placeholder="Bahnhof suchen" value={to} onChange={setTo} />
+        <StationPicker
+          id="from"
+          label="Von"
+          placeholder="Bahnhof suchen"
+          value={from}
+          onChange={setFrom}
+          autoFocus
+        />
+        <StationPicker
+          id="to"
+          label="Nach"
+          placeholder="Bahnhof suchen"
+          value={to}
+          onChange={setTo}
+        />
       </div>
 
-      <ToggleGroup type="single" value={direction} onValueChange={(v) => v && setDirection(v as Direction)}>
+      <ToggleGroup
+        type="single"
+        value={direction}
+        onValueChange={(v) => v && setDirection(v as Direction)}
+      >
         <ToggleGroupItem value="both">Hin und zurück</ToggleGroupItem>
         <ToggleGroupItem value="fwd">Nur hin</ToggleGroupItem>
         <ToggleGroupItem value="back">Nur zurück</ToggleGroupItem>
@@ -126,13 +154,16 @@ function AddWatchForm({ onDone }: { onDone: () => void }) {
               )}
               {missing.map((k) => (
                 <p key={k} className="text-destructive">
-                  {k === "fwd" ? `${from.name} → ${to.name}` : `${to.name} → ${from.name}`}: kein direkter
-                  Nahverkehrszug.
+                  {k === "fwd"
+                    ? `${from.name} → ${to.name}`
+                    : `${to.name} → ${from.name}`}
+                  : kein direkter Nahverkehrszug.
                 </p>
               ))}
               {missing.length > 0 && status?.demo && (
                 <p className="text-xs text-muted-foreground">
-                  Demo-Modus: Es fahren nur simulierte Züge (z. B. Adorf – Grünau).
+                  Demo-Modus: Es fahren nur simulierte Züge (z. B. Adorf –
+                  Grünau).
                 </p>
               )}
             </div>
@@ -141,7 +172,11 @@ function AddWatchForm({ onDone }: { onDone: () => void }) {
       )}
 
       <DialogFooter>
-        <Button onClick={save} disabled={!canSave || saving} className="w-full sm:w-auto">
+        <Button
+          onClick={save}
+          disabled={!canSave || saving}
+          className="w-full sm:w-auto"
+        >
           {saving && <Loader2 className="animate-spin" />}
           Überwachen
         </Button>

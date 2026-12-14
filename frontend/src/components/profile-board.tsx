@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import useSWR from "swr";
 import { toast } from "sonner";
 import { Check, Copy, KeyRound, Loader2, Lock, Pencil } from "lucide-react";
@@ -8,9 +9,8 @@ import { Check, Copy, KeyRound, Loader2, Lock, Pencil } from "lucide-react";
 import { passkeyError, PrfUnsupported } from "@/lib/passkey";
 import {
   addPasskeyKey,
-  createProfile,
-  EMPTY_PROFILE,
   lock,
+  profileComplete,
   passkeysWithoutKey,
   renewRecoveryCode,
   resetProfile,
@@ -70,7 +70,8 @@ export function ProfileBoard() {
         }
         aside={
           profile &&
-          !editing && (
+          !editing &&
+          profileComplete(profile) && (
             <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
               <Pencil /> Bearbeiten
             </Button>
@@ -82,15 +83,15 @@ export function ProfileBoard() {
         ) : !state ? (
           <BoardSkeleton rows={1} tile={false} />
         ) : !state.profile ? (
-          <CreateProfile onCreated={(c) => (setCode(c), mutate())} />
+          <CreateProfile />
         ) : locked ? (
           <Unlock state={state} />
-        ) : editing ? (
+        ) : editing || !profileComplete(profile!) ? (
           <li className="px-4 py-4 sm:px-5">
             <ProfileForm
               initial={profile!}
               submitLabel="Speichern"
-              onCancel={() => setEditing(false)}
+              onCancel={editing ? () => setEditing(false) : undefined}
               onSubmit={async (d) => {
                 await saveProfile(d);
                 setEditing(false);
@@ -112,59 +113,13 @@ export function ProfileBoard() {
   );
 }
 
-function CreateProfile({ onCreated }: { onCreated: (code: string) => void }) {
-  const [open, setOpen] = React.useState(false);
-  // Einmaliger Umzug: Das bisherige Profil aus den Env-Variablen (nur für den ersten Admin)
-  const { data: legacy } = useSWR<ProfileData>(
-    open ? "/api/profile/legacy" : null,
-    {
-      shouldRetryOnError: false,
-      revalidateOnFocus: false,
-    },
-  );
-  const [noPrf, setNoPrf] = React.useState(false);
-
-  if (!open)
-    return (
-      <Notice title="Noch kein Profil. Ohne Name, Adresse und IBAN kann kein Antrag rausgehen.">
-        <Button className="mt-3" onClick={() => setOpen(true)}>
-          Profil anlegen
-        </Button>
-      </Notice>
-    );
+function CreateProfile() {
   return (
-    <li className="px-4 py-4 sm:px-5">
-      {legacy && (
-        <p className="mb-4 rounded-lg bg-accent px-3 py-2 text-sm">
-          Übernommen aus dem bisherigen Profil (Railway-Variablen). Nach dem
-          Speichern kannst du die
-          <code className="mx-1">USER_*</code>-Variablen löschen.
-        </p>
-      )}
-      <ProfileForm
-        key={legacy ? "legacy" : "empty"}
-        initial={legacy ? { ...EMPTY_PROFILE, ...legacy } : EMPTY_PROFILE}
-        submitLabel={
-          noPrf
-            ? "Nur mit Recovery-Code speichern"
-            : "Mit Passkey verschlüsseln"
-        }
-        onCancel={() => setOpen(false)}
-        onSubmit={async (d) => {
-          try {
-            onCreated(await createProfile(d, !noPrf));
-          } catch (e) {
-            if (e instanceof PrfUnsupported) {
-              setNoPrf(true);
-              throw new Error(
-                "Dein Passkey kann das Profil nicht verschlüsseln (kein PRF, z. B. ältere Browser). Du kannst trotzdem speichern: Entsperrt wird dann immer mit dem Recovery-Code.",
-              );
-            }
-            throw e;
-          }
-        }}
-      />
-    </li>
+    <Notice title="Noch kein Profil. Ohne Name, Adresse und IBAN kann kein Antrag rausgehen.">
+      <Button className="mt-3" asChild>
+        <Link href="/willkommen/">Profil anlegen</Link>
+      </Button>
+    </Notice>
   );
 }
 
@@ -359,16 +314,18 @@ const FIELDS: {
   },
 ];
 
-function ProfileForm({
+export function ProfileForm({
   initial,
   submitLabel,
   onSubmit,
   onCancel,
+  cancelLabel = "Abbrechen",
 }: {
   initial: ProfileData;
   submitLabel: string;
   onSubmit: (d: ProfileData) => Promise<void>;
-  onCancel: () => void;
+  onCancel?: () => void;
+  cancelLabel?: string;
 }) {
   const [d, setD] = React.useState(initial);
   const [busy, setBusy] = React.useState(false);
@@ -432,9 +389,11 @@ function ProfileForm({
         <Button type="submit" disabled={busy || ibanBad}>
           {busy && <Loader2 className="animate-spin" />} {submitLabel}
         </Button>
-        <Button type="button" variant="ghost" onClick={onCancel}>
-          Abbrechen
-        </Button>
+        {onCancel && (
+          <Button type="button" variant="ghost" onClick={onCancel}>
+            {cancelLabel}
+          </Button>
+        )}
       </div>
     </form>
   );
@@ -448,7 +407,6 @@ function RecoveryCodeDialog({
   code: string | null;
   onClose: () => void;
 }) {
-  const [copied, setCopied] = React.useState(false);
   const [noted, setNoted] = React.useState(false);
   return (
     <Dialog
@@ -456,7 +414,6 @@ function RecoveryCodeDialog({
       onOpenChange={(o) => {
         if (!o && noted) {
           onClose();
-          setCopied(false);
           setNoted(false);
         }
       }}
@@ -473,33 +430,7 @@ function RecoveryCodeDialog({
             nicht noch einmal angezeigt.
           </DialogDescription>
         </DialogHeader>
-        <p className="rounded-lg bg-accent px-4 py-3 text-center font-mono text-lg tracking-wider select-all">
-          {code?.slice(0, 19)}
-          <wbr />
-          {code?.slice(19)}
-        </p>
-        <Button
-          variant="outline"
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(code ?? "");
-              setCopied(true);
-            } catch {
-              toast.error("Kopieren ging nicht, bitte abschreiben.");
-            }
-          }}
-        >
-          {copied ? <Check /> : <Copy />} {copied ? "Kopiert" : "Kopieren"}
-        </Button>
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={noted}
-            onChange={(e) => setNoted(e.target.checked)}
-            className="size-4"
-          />
-          Ich habe den Code sicher aufbewahrt.
-        </label>
+        <RecoveryCode code={code ?? ""} noted={noted} onNoted={setNoted} />
         <DialogFooter>
           <DialogClose asChild>
             <Button disabled={!noted}>Fertig</Button>
@@ -507,6 +438,50 @@ function RecoveryCodeDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Code groß, Kopieren, Häkchen „aufbewahrt“ (Dialog und Onboarding) */
+export function RecoveryCode({
+  code,
+  noted,
+  onNoted,
+}: {
+  code: string;
+  noted: boolean;
+  onNoted: (v: boolean) => void;
+}) {
+  const [copied, setCopied] = React.useState(false);
+  return (
+    <div className="grid gap-3">
+      <p className="rounded-lg bg-accent px-4 py-3 text-center font-mono text-lg tracking-wider select-all">
+        {code.slice(0, 19)}
+        <wbr />
+        {code.slice(19)}
+      </p>
+      <Button
+        variant="outline"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(code);
+            setCopied(true);
+          } catch {
+            toast.error("Kopieren ging nicht, bitte abschreiben.");
+          }
+        }}
+      >
+        {copied ? <Check /> : <Copy />} {copied ? "Kopiert" : "Kopieren"}
+      </Button>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={noted}
+          onChange={(e) => onNoted(e.target.checked)}
+          className="size-4"
+        />
+        Ich habe den Code sicher aufbewahrt.
+      </label>
+    </div>
   );
 }
 

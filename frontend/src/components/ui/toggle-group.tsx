@@ -5,17 +5,26 @@ import { ToggleGroup as ToggleGroupPrimitive } from "radix-ui";
 
 import { cn } from "@/lib/utils";
 
-function ToggleGroup({ className, ...props }: React.ComponentProps<typeof ToggleGroupPrimitive.Root>) {
+function ToggleGroup({
+  className,
+  ...props
+}: React.ComponentProps<typeof ToggleGroupPrimitive.Root>) {
   return (
     <ToggleGroupPrimitive.Root
       data-slot="toggle-group"
-      className={cn("inline-flex w-full flex-wrap items-stretch gap-1 rounded-lg bg-field p-1 sm:flex-nowrap dark:bg-field", className)}
+      className={cn(
+        "inline-flex w-full flex-wrap items-stretch gap-1 rounded-lg bg-field p-1 sm:flex-nowrap dark:bg-field",
+        className,
+      )}
       {...props}
     />
   );
 }
 
-function ToggleGroupItem({ className, ...props }: React.ComponentProps<typeof ToggleGroupPrimitive.Item>) {
+function ToggleGroupItem({
+  className,
+  ...props
+}: React.ComponentProps<typeof ToggleGroupPrimitive.Item>) {
   return (
     <ToggleGroupPrimitive.Item
       data-slot="toggle-group-item"

@@ -66,7 +66,7 @@ export default function InvitePage() {
     try {
       await register(token, shownName);
       setDone(true);
-      router.replace("/"); // ersetzt den Verlaufseintrag: das Token verschwindet mit
+      router.replace("/willkommen/"); // ersetzt den Verlaufseintrag: das Token verschwindet mit
       return;
     } catch (err) {
       setError(passkeyError(err));

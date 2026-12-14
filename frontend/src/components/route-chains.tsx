@@ -21,21 +21,37 @@ export function ChainRow({ c }: { c: Chain }) {
   return (
     <BoardRow className="items-start">
       <div className="w-14 shrink-0 sm:w-20">
-        <p className="text-lg leading-tight font-semibold tabular-nums">{hm(c.planned_dep)}</p>
-        <p className="text-xs text-muted-foreground">{serviceDate(c.planned_dep.slice(0, 10))}</p>
+        <p className="text-lg leading-tight font-semibold tabular-nums">
+          {hm(c.planned_dep)}
+        </p>
+        <p className="text-xs text-muted-foreground">
+          {serviceDate(c.planned_dep.slice(0, 10))}
+        </p>
       </div>
       <div className="min-w-0 flex-1 space-y-2">
         <p className="text-pretty break-words font-semibold">
           {c.route.map((s, i) => (
             <span key={i}>
-              {i > 0 && <span className="font-normal text-muted-foreground"> → </span>}
-              <span className={cn(!c.complete && !inChain(c, s) && "font-normal text-muted-foreground")}>{s}</span>
+              {i > 0 && (
+                <span className="font-normal text-muted-foreground"> → </span>
+              )}
+              <span
+                className={cn(
+                  !c.complete &&
+                    !inChain(c, s) &&
+                    "font-normal text-muted-foreground",
+                )}
+              >
+                {s}
+              </span>
             </span>
           ))}
         </p>
         {(status || !c.complete) && (
           <p className="text-xs text-muted-foreground">
-            {[status, !c.complete && "Route nicht ganz abgedeckt"].filter(Boolean).join(" · ")}
+            {[status, !c.complete && "Route nicht ganz abgedeckt"]
+              .filter(Boolean)
+              .join(" · ")}
           </p>
         )}
         <ol className="space-y-1.5">
@@ -59,7 +75,12 @@ function inChain(c: Chain, station: string): boolean {
 function LegLine({ l }: { l: ChainLeg }) {
   const late = l.arr_delay_min ?? 0;
   return (
-    <li className={cn("flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm", !l.case_id && "text-muted-foreground")}>
+    <li
+      className={cn(
+        "flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm",
+        !l.case_id && "text-muted-foreground",
+      )}
+    >
       {l.through ? (
         <Repeat className="size-3.5 shrink-0" aria-label="sitzen bleiben" />
       ) : (
@@ -73,10 +94,23 @@ function LegLine({ l }: { l: ChainLeg }) {
         {l.from_name} → {l.to_name}
       </span>
       {late > 0 && (
-        <span className={cn("rounded px-1 text-xs font-semibold tabular-nums", severity(late).cls)}>+{late}</span>
+        <span
+          className={cn(
+            "rounded px-1 text-xs font-semibold tabular-nums",
+            severity(late).cls,
+          )}
+        >
+          +{late}
+        </span>
       )}
-      {l.cancelled && <span className="text-xs font-semibold text-destructive">fällt aus</span>}
-      {l.planned_instead && <span className="text-xs">geplant war {l.planned_instead}</span>}
+      {l.cancelled && (
+        <span className="text-xs font-semibold text-destructive">
+          fällt aus
+        </span>
+      )}
+      {l.planned_instead && (
+        <span className="text-xs">geplant war {l.planned_instead}</span>
+      )}
     </li>
   );
 }

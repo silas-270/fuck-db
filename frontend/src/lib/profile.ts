@@ -5,10 +5,11 @@ import * as React from "react";
 
 import { api, onTokenChange } from "@/lib/api";
 import { isMock } from "@/lib/mock";
-import { prfEval } from "@/lib/passkey";
+import { prfEval, PrfUnsupported } from "@/lib/passkey";
 import type { Me } from "@/lib/types";
 import {
   decryptProfile,
+  ibanValid,
   encryptProfile,
   kekFromPrf,
   newDek,
@@ -26,7 +27,10 @@ export type StoredProfile = {
   keys: { credential_id: string; wrap: string }[];
   updated_at: string;
 };
-export type ProfileState = { profile: StoredProfile | null; credentials: string[] };
+export type ProfileState = {
+  profile: StoredProfile | null;
+  credentials: string[];
+};
 
 type Unlocked = { userId: number; dek: CryptoKey; data: ProfileData };
 
@@ -53,13 +57,20 @@ export function useUnlockedProfile(): ProfileData | null {
 export const lock = () => set(null);
 
 async function load(): Promise<ProfileState & { me: Me }> {
-  const [state, me] = await Promise.all([api<ProfileState>("/api/profile"), api<Me>("/api/me")]);
+  const [state, me] = await Promise.all([
+    api<ProfileState>("/api/profile"),
+    api<Me>("/api/me"),
+  ]);
   return { ...state, me };
 }
 
 /** Passkey fragen (nur die übergebenen) und daraus den Schlüssel ableiten */
 async function passkeyKek(credentialIds: string[]) {
-  if (isMock()) return { credentialId: credentialIds[0], kek: await kekFromPrf(new Uint8Array(32)) };
+  if (isMock())
+    return {
+      credentialId: credentialIds[0],
+      kek: await kekFromPrf(new Uint8Array(32)),
+    };
   const { credentialId, prf } = await prfEval(credentialIds, await prfSalt());
   return { credentialId, kek: await kekFromPrf(prf) };
 }
@@ -67,11 +78,20 @@ async function passkeyKek(credentialIds: string[]) {
 export async function unlockWithPasskey(): Promise<void> {
   const { profile, me } = await load();
   if (!profile) throw new Error("Noch kein Profil angelegt");
-  if (!profile.keys.length) throw new Error("Für deine Passkeys ist kein Schlüssel hinterlegt. Bitte den Recovery-Code nehmen.");
-  const { credentialId, kek } = await passkeyKek(profile.keys.map((k) => k.credential_id));
+  if (!profile.keys.length)
+    throw new Error(
+      "Für deine Passkeys ist kein Schlüssel hinterlegt. Bitte den Recovery-Code nehmen.",
+    );
+  const { credentialId, kek } = await passkeyKek(
+    profile.keys.map((k) => k.credential_id),
+  );
   const wrap = profile.keys.find((k) => k.credential_id === credentialId)!.wrap;
   const dek = await unwrapDek(kek, wrap);
-  set({ userId: me.id, dek, data: await decryptProfile(dek, me.id, profile.ciphertext) });
+  set({
+    userId: me.id,
+    dek,
+    data: await decryptProfile(dek, me.id, profile.ciphertext),
+  });
 }
 
 export async function unlockWithRecovery(code: string): Promise<void> {
@@ -81,12 +101,19 @@ export async function unlockWithRecovery(code: string): Promise<void> {
   const dek = await unwrapDek(kek, profile.recovery_wrap).catch(() => {
     throw new Error("Dieser Recovery-Code passt nicht zu deinem Profil.");
   });
-  set({ userId: me.id, dek, data: await decryptProfile(dek, me.id, profile.ciphertext) });
+  set({
+    userId: me.id,
+    dek,
+    data: await decryptProfile(dek, me.id, profile.ciphertext),
+  });
 }
 
 /** Neues Profil (oder alles neu: neuer Schlüssel). Gibt den Recovery-Code zurück, der nur jetzt sichtbar ist.
  *  `withPasskey`: false, wenn der Passkey kein PRF kann; dann entsperrt nur der Recovery-Code. */
-export async function createProfile(data: ProfileData, withPasskey = true): Promise<string> {
+export async function createProfile(
+  data: ProfileData,
+  withPasskey = true,
+): Promise<string> {
   const { credentials, me } = await load();
   const dek = await newDek();
   const keys = [];
@@ -109,6 +136,42 @@ export async function createProfile(data: ProfileData, withPasskey = true): Prom
   return code;
 }
 
+/** Onboarding: Profil gleich nach dem Passkey anlegen, noch ohne Daten und nur mit Recovery-Code.
+ *  Der Passkey zum Entsperren kommt beim ersten Speichern der Daten dazu (bindPasskey). */
+export function startProfile(): Promise<string> {
+  return createProfile(EMPTY_PROFILE, false);
+}
+
+const REQUIRED: (keyof ProfileData)[] = [
+  "first_name",
+  "last_name",
+  "street",
+  "zip",
+  "city",
+  "email",
+  "contract_number",
+  "iban",
+];
+
+/** Reicht das Profil für einen Antrag? (Onboarding lässt sich überspringen) */
+export function profileComplete(d: ProfileData): boolean {
+  return REQUIRED.every((k) => d[k].trim() !== "") && ibanValid(d.iban);
+}
+
+/** Passkey zum Entsperren hinterlegen, falls noch keiner kann. "no-prf": dieser Passkey kann es nicht
+ *  (dann bleibt nur der Recovery-Code); Abbrechen wirft wie jeder Passkey-Dialog. */
+export async function bindPasskey(): Promise<"bound" | "already" | "no-prf"> {
+  const { profile, credentials } = await load();
+  if (profile?.keys.length) return "already";
+  try {
+    await addPasskeyKey(credentials);
+    return "bound";
+  } catch (e) {
+    if (e instanceof PrfUnsupported) return "no-prf";
+    throw e;
+  }
+}
+
 function need(): Unlocked {
   if (!unlocked) throw new Error("Profil ist gesperrt");
   return unlocked;
@@ -118,7 +181,9 @@ export async function saveProfile(data: ProfileData): Promise<void> {
   const u = need();
   await api("/api/profile/data", {
     method: "PUT",
-    body: JSON.stringify({ ciphertext: await encryptProfile(u.dek, u.userId, data) }),
+    body: JSON.stringify({
+      ciphertext: await encryptProfile(u.dek, u.userId, data),
+    }),
   });
   set({ ...u, data });
 }

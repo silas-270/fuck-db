@@ -25,14 +25,29 @@ export function useStatus() {
 }
 
 /** Läuft der Tracker? Nur das interessiert: ok, oder was kaputt ist. */
-export function health(st: Status): { ok: boolean; problem: string | null; since: string | null } {
+export function health(st: Status): {
+  ok: boolean;
+  problem: string | null;
+  since: string | null;
+} {
   const tick = st.heartbeat.tick?.last_ok_at ?? null;
   const src = st.heartbeat.source;
   const age = minutesSince(tick, st.now);
   if (age === null || age > 5)
-    return { ok: false, problem: "Der Tracker fragt gerade keine Züge ab.", since: tick };
-  if (src?.last_error_at && (!src.last_ok_at || src.last_error_at > src.last_ok_at))
-    return { ok: false, problem: "Die Bahn-Schnittstelle antwortet nicht.", since: src.last_ok_at };
+    return {
+      ok: false,
+      problem: "Der Tracker fragt gerade keine Züge ab.",
+      since: tick,
+    };
+  if (
+    src?.last_error_at &&
+    (!src.last_ok_at || src.last_error_at > src.last_ok_at)
+  )
+    return {
+      ok: false,
+      problem: "Die Bahn-Schnittstelle antwortet nicht.",
+      since: src.last_ok_at,
+    };
   return { ok: true, problem: null, since: tick };
 }
 
@@ -60,18 +75,31 @@ function StatusLight({ status }: { status: Status | undefined }) {
   return (
     <span
       className="flex min-w-0 items-center justify-end gap-1.5 text-sm text-muted-foreground sm:min-w-20 sm:gap-2"
-      title={h ? (h.ok ? `Letzter Abruf ${dateTime(h.since)}` : h.problem!) : undefined}
+      title={
+        h
+          ? h.ok
+            ? `Letzter Abruf ${dateTime(h.since)}`
+            : h.problem!
+          : undefined
+      }
     >
       {h && (
         <>
-          <span className={cn("size-2 shrink-0 rounded-full", h.ok ? "bg-success" : "bg-sev-3")} />
+          <span
+            className={cn(
+              "size-2 shrink-0 rounded-full",
+              h.ok ? "bg-success" : "bg-sev-3",
+            )}
+          />
           {h.ok ? (
             <>
               <span className="hidden min-[380px]:inline">Läuft</span>{" "}
               <span className="hidden sm:inline">· {hm(h.since)}</span>
             </>
           ) : (
-            <span className="hidden font-medium text-destructive min-[380px]:inline">Störung</span>
+            <span className="hidden font-medium text-destructive min-[380px]:inline">
+              Störung
+            </span>
           )}
         </>
       )}
@@ -97,18 +125,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "flex h-9 items-center gap-1.5 rounded-lg px-2 text-sm font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring sm:gap-2 sm:px-3",
-                  active ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+                  active
+                    ? "bg-accent text-foreground"
+                    : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
                 )}
               >
                 {n.label}
-                {n.href === "/" && !!status?.review && <Count n={status.review} />}
+                {n.href === "/" && !!status?.review && (
+                  <Count n={status.review} />
+                )}
               </Link>
             );
           })}
         </nav>
         <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
           {status?.demo && (
-            <span className="rounded-md bg-gelb px-1.5 py-0.5 text-xs font-semibold text-gelb-foreground sm:px-2" title="Simulierte Züge">
+            <span
+              className="rounded-md bg-gelb px-1.5 py-0.5 text-xs font-semibold text-gelb-foreground sm:px-2"
+              title="Simulierte Züge"
+            >
               Demo
             </span>
           )}
@@ -119,7 +154,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             aria-current={norm(pathname) === "/konto" ? "page" : undefined}
             className={cn(
               "-mr-2 flex size-9 items-center justify-center rounded-lg transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring",
-              norm(pathname) === "/konto" ? "bg-accent text-foreground" : "text-muted-foreground",
+              norm(pathname) === "/konto"
+                ? "bg-accent text-foreground"
+                : "text-muted-foreground",
             )}
           >
             <CircleUserRound className="size-4" />
@@ -127,7 +164,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </Link>
         </div>
       </TopBar>
-      <main className={cn(WIDTH, "w-full flex-1 py-6 sm:py-8")}>{children}</main>
+      <main className={cn(WIDTH, "w-full flex-1 py-6 sm:py-8")}>
+        {children}
+      </main>
     </div>
   );
 }
@@ -147,7 +186,13 @@ export function ShellSkeleton() {
 }
 
 /** Seitenkopf: Titel links, höchstens eine Aktion rechts */
-export function PageHeader({ title, children }: { title: React.ReactNode; children?: React.ReactNode }) {
+export function PageHeader({
+  title,
+  children,
+}: {
+  title: React.ReactNode;
+  children?: React.ReactNode;
+}) {
   return (
     <div className="mb-5 flex min-h-10 flex-wrap items-center justify-between gap-3 sm:gap-4">
       <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>

@@ -12,8 +12,12 @@ import { MockPanel } from "@/components/mock-panel";
 export function Providers({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   return (
-    <SWRConfig value={{ fetcher, revalidateOnFocus: true, shouldRetryOnError: false }}>
-      <AuthGate>{isPublicPath(pathname) ? children : <AppShell>{children}</AppShell>}</AuthGate>
+    <SWRConfig
+      value={{ fetcher, revalidateOnFocus: true, shouldRetryOnError: false }}
+    >
+      <AuthGate>
+        {isPublicPath(pathname) ? children : <AppShell>{children}</AppShell>}
+      </AuthGate>
       <Toaster position="bottom-right" />
       <MockPanel />
     </SWRConfig>

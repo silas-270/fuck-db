@@ -4,10 +4,19 @@ import { lineColor, severity } from "@/lib/look";
 import { cn } from "@/lib/utils";
 
 /** Linie als Schild in fester Netzplan-Farbe */
-export function LineBadge({ name, className }: { name: string; className?: string }) {
+export function LineBadge({
+  name,
+  className,
+}: {
+  name: string;
+  className?: string;
+}) {
   return (
     <span
-      className={cn("inline-flex h-5 items-center rounded-md px-1.5 text-xs font-semibold text-white", className)}
+      className={cn(
+        "inline-flex h-5 items-center rounded-md px-1.5 text-xs font-semibold text-white",
+        className,
+      )}
       style={{ backgroundColor: lineColor(name) }}
     >
       {name.replace(/\s+/g, "")}
@@ -16,7 +25,13 @@ export function LineBadge({ name, className }: { name: string; className?: strin
 }
 
 /** Verspätung als Feld: +59 min – Farbe nach Schwere, ab 60 min kräftig */
-export function DelayTile({ minutes, className }: { minutes: number; className?: string }) {
+export function DelayTile({
+  minutes,
+  className,
+}: {
+  minutes: number;
+  className?: string;
+}) {
   const s = severity(minutes);
   return (
     <span
@@ -33,10 +48,22 @@ export function DelayTile({ minutes, className }: { minutes: number; className?:
   );
 }
 
-export function Route({ from, to, both = false }: { from: string; to: string; both?: boolean }) {
+export function Route({
+  from,
+  to,
+  both = false,
+}: {
+  from: string;
+  to: string;
+  both?: boolean;
+}) {
   return (
     <span className="font-semibold">
-      {from} <span className="font-normal text-muted-foreground">{both ? "⇄" : "→"}</span> {to}
+      {from}{" "}
+      <span className="font-normal text-muted-foreground">
+        {both ? "⇄" : "→"}
+      </span>{" "}
+      {to}
     </span>
   );
 }

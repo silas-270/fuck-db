@@ -147,6 +147,12 @@ export async function unlockWithRecovery(
   if (remember) await rememberKey(me.id, dek);
 }
 
+/** Offenes Profil auf diesem Gerät merken (Onboarding) */
+export async function rememberOnDevice(): Promise<void> {
+  const u = needWrappable();
+  await rememberKey(u.userId, u.dek);
+}
+
 /** Neues Profil (oder alles neu: neuer Schlüssel). Gibt den Recovery-Code zurück, der nur jetzt sichtbar ist.
  *  `withPasskey`: false, wenn der Passkey kein PRF kann; dann entsperrt nur der Recovery-Code. */
 export async function createProfile(

@@ -186,14 +186,14 @@ export function UnlockControls({ state }: { state: ProfileState }) {
       <Button type="submit" disabled={busy || !code.trim()}>
         {busy && <Loader2 className="animate-spin" />} Entsperren
       </Button>
-      <label className="flex w-full items-center gap-2 text-sm">
+      <label className="flex w-full items-start gap-2 text-sm">
         <input
           type="checkbox"
           checked={remember}
           onChange={(e) => setRemember(e.target.checked)}
-          className="size-4"
+          className="mt-0.5 size-4"
         />
-        Auf diesem Gerät merken (bis zum Abmelden oder Sperren)
+        <RememberText />
       </label>
       <p id="code-hint" className="w-full text-xs text-muted-foreground">
         {state.profile?.keys.length
@@ -336,12 +336,14 @@ export function ProfileForm({
   onSubmit,
   onCancel,
   cancelLabel = "Abbrechen",
+  extra,
 }: {
   initial: ProfileData;
   submitLabel: string;
   onSubmit: (d: ProfileData) => Promise<void>;
   onCancel?: () => void;
   cancelLabel?: string;
+  extra?: React.ReactNode; // über den Knöpfen
 }) {
   const [d, setD] = React.useState(initial);
   const [busy, setBusy] = React.useState(false);
@@ -401,6 +403,7 @@ export function ProfileForm({
           {error}
         </p>
       )}
+      {extra && <div className="sm:col-span-2">{extra}</div>}
       <div className="flex gap-2 sm:col-span-2">
         <Button type="submit" disabled={busy || ibanBad}>
           {busy && <Loader2 className="animate-spin" />} {submitLabel}
@@ -454,6 +457,18 @@ function RecoveryCodeDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Text fürs Häkchen „merken“ (Code-Entsperren und Onboarding) */
+export function RememberText() {
+  return (
+    <span>
+      Auf diesem Gerät entsperrt lassen
+      <span className="block text-xs text-muted-foreground">
+        Du musst hier dann keinen Code mehr eingeben. Weg beim Abmelden.
+      </span>
+    </span>
   );
 }
 

@@ -9,6 +9,7 @@ import { Loader2 } from "lucide-react";
 import { passkeyError } from "@/lib/passkey";
 import {
   bindPasskey,
+  rememberOnDevice,
   EMPTY_PROFILE,
   saveProfile,
   startProfile,
@@ -16,7 +17,11 @@ import {
 } from "@/lib/profile";
 import type { ProfileData } from "@/lib/vault";
 import { Button } from "@/components/ui/button";
-import { ProfileForm, RecoveryCode } from "@/components/profile-board";
+import {
+  ProfileForm,
+  RecoveryCode,
+  RememberText,
+} from "@/components/profile-board";
 
 /** Onboarding nach dem ersten Passkey: erst der Recovery-Code, dann die Daten für den Antrag (überspringbar). */
 export default function WelcomePage() {
@@ -28,6 +33,7 @@ export default function WelcomePage() {
   const [code, setCode] = React.useState<string | null>(null);
   const [startError, setStartError] = React.useState<string | null>(null);
   const [noted, setNoted] = React.useState(false);
+  const [remember, setRemember] = React.useState(false);
   const [step, setStep] = React.useState<"code" | "data">("code");
   const started = React.useRef(false);
   const exists = !!state?.profile && code === null; // nur Ladeanzeige; umgeleitet wird im Effekt
@@ -57,6 +63,7 @@ export default function WelcomePage() {
   }, [state, router, legacyDone]);
 
   async function finish(data: ProfileData | null) {
+    if (remember) await rememberOnDevice();
     if (data) {
       await saveProfile(data);
       try {
@@ -123,6 +130,17 @@ export default function WelcomePage() {
             onSubmit={finish}
             onCancel={() => finish(null)}
             cancelLabel="Später"
+            extra={
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={remember}
+                  onChange={(e) => setRemember(e.target.checked)}
+                  className="mt-0.5 size-4"
+                />
+                <RememberText />
+              </label>
+            }
           />
         </section>
       )}

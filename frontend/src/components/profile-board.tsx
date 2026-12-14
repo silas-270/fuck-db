@@ -167,6 +167,7 @@ export function UnlockControls({ state }: { state: ProfileState }) {
   ) : (
     <form
       className="flex flex-wrap gap-2"
+      aria-describedby="code-hint"
       onSubmit={(e) => {
         e.preventDefault();
         run(() => unlockWithRecovery(code));
@@ -184,6 +185,11 @@ export function UnlockControls({ state }: { state: ProfileState }) {
       <Button type="submit" disabled={busy || !code.trim()}>
         {busy && <Loader2 className="animate-spin" />} Entsperren
       </Button>
+      <p id="code-hint" className="w-full text-xs text-muted-foreground">
+        {state.profile?.keys.length
+          ? "Der Recovery-Code aus dem Onboarding (XXXX-XXXX-…)."
+          : "Dein Passkey kann das Profil nicht entsperren (z. B. Proton Pass kann das nicht). Dafür gibt es den Recovery-Code aus dem Onboarding (XXXX-XXXX-…)."}
+      </p>
     </form>
   );
 }

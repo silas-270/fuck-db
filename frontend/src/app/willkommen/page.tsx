@@ -32,6 +32,18 @@ export default function WelcomePage() {
   const started = React.useRef(false);
   const exists = !!state?.profile && code === null; // nur Ladeanzeige; umgeleitet wird im Effekt
 
+  // Bisheriges Profil aus den Railway-Variablen (nur der erste Admin, einmalig). Vor dem Anlegen holen:
+  // Der Server gibt es nur heraus, solange es noch kein verschlüsseltes Profil gibt.
+  const { data: legacy, error: noLegacy } = useSWR<ProfileData>(
+    state && !state.profile ? "/api/profile/legacy" : null,
+    {
+      shouldRetryOnError: false,
+      revalidateOnFocus: false,
+      revalidateIfStale: false,
+    },
+  );
+  const legacyDone = legacy !== undefined || noLegacy !== undefined;
+
   // Profil (leer, nur mit Recovery-Code) einmal anlegen; gibt es schon eins, ist hier nichts zu tun
   React.useEffect(() => {
     if (!state) return;
@@ -39,19 +51,10 @@ export default function WelcomePage() {
       router.replace("/konto/");
       return;
     }
-    if (started.current) return;
+    if (started.current || !legacyDone) return;
     started.current = true;
     startProfile().then(setCode, (e: Error) => setStartError(e.message));
-  }, [state, router]);
-
-  // Bisheriges Profil aus den Railway-Variablen (nur der erste Admin, einmalig)
-  const { data: legacy } = useSWR<ProfileData>(
-    step === "data" ? "/api/profile/legacy" : null,
-    {
-      shouldRetryOnError: false,
-      revalidateOnFocus: false,
-    },
-  );
+  }, [state, router, legacyDone]);
 
   async function finish(data: ProfileData | null) {
     if (data) {

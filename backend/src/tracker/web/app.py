@@ -18,6 +18,7 @@ from tracker.config import Settings
 from tracker.db import Database, dt
 from tracker.engine.claims import month_claim
 from tracker.model import Kind, coupled_through, norm_line
+from tracker.smart.chains import smart_review
 from tracker.source.base import Source, SourceError
 from tracker.web import auth
 
@@ -251,6 +252,12 @@ def create_app(settings: Settings, db: Database, source: Source, clock: Clock) -
     def api_review(_: User) -> list[dict]:
         with db.connect() as conn:
             return repo.list_review(conn)
+
+    @app.get("/api/review/routes")
+    def api_review_routes(_: User) -> list[dict]:
+        """Smarter Modus: offene Fälle als Ketten über ganze Routen (mit Umstiegen)."""
+        with db.connect() as conn:
+            return smart_review(conn)
 
     @app.post("/api/review/{case_id}/accept")
     def api_accept(_: User, case_id: int) -> dict:

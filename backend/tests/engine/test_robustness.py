@@ -162,13 +162,18 @@ def test_punctual_runs_are_kept_trimmed_to_a_and_b(h, line):
     assert [r["train_number"] for r in h.runs()] == ["175", "176"]
     with h.db.connect() as conn:
         kept = {
-            r["train_number"]: sorted((s["eva"], s["kind"]) for s in conn.execute(
-                "SELECT eva, kind FROM run_stops WHERE run_id = ?", (r["id"],)))
+            r["train_number"]: sorted(
+                (s["eva"], s["kind"])
+                for s in conn.execute("SELECT eva, kind FROM run_stops WHERE run_id = ?", (r["id"],))
+            )
             for r in conn.execute("SELECT id, train_number FROM runs")
         }
-        assert conn.execute(
-            "SELECT count(*) FROM stop_obs WHERE run_id = (SELECT id FROM runs WHERE train_number = '175')"
-        ).fetchone()[0] == 0
+        assert (
+            conn.execute(
+                "SELECT count(*) FROM stop_obs WHERE run_id = (SELECT id FROM runs WHERE train_number = '175')"
+            ).fetchone()[0]
+            == 0
+        )
     a, b = line.stations[0].eva, line.stations[-1].eva
     assert kept["175"] == sorted([(a, "dep"), (b, "arr")])
     assert len(kept["176"]) > 2  # Fall: alle Halte bleiben für die Prüfliste

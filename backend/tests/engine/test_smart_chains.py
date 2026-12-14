@@ -1,0 +1,172 @@
+"""Smarter Modus: Ketten über mehrere Strecken, gegen die Simulation.
+
+Netz (Fahrzeiten mit 1 min Halt):
+  MEX 12  Reutlingen → Nürtingen → Wendlingen      Ankunft W  = Abfahrt + 23
+  RE 200  Wendlingen → Merklingen → Ulm            Ankunft U  = Abfahrt + 27
+  RE 9    Ulm → Augsburg → München                 Ankunft Mü = Abfahrt + 86
+  RE 75   Ulm → Illertissen → Memmingen            Ankunft Me = Abfahrt + 36
+  RE 96   Memmingen → Buchloe → München            Ankunft Mü = Abfahrt + 66
+"""
+
+import pytest
+from conftest import at
+
+from tracker.smart.chains import smart_review
+
+
+@pytest.fixture
+def net(world):
+    return {
+        "mex": world.line("MEX 12", ["Reutlingen", "Nürtingen", "Wendlingen"], [12, 10]),
+        "re200": world.line("RE 200", ["Wendlingen", "Merklingen", "Ulm"], [14, 12]),
+        "re9": world.line("RE 9", ["Ulm", "Augsburg", "München"], [45, 40]),
+        "re75": world.line("RE 75", ["Ulm", "Illertissen", "Memmingen"], [15, 20]),
+        "re96": world.line("RE 96", ["Memmingen", "Buchloe", "München"], [30, 35]),
+    }
+
+
+def watch(h, net, *names):
+    for n in names:
+        h.watch(net[n])
+
+
+def chains(h):
+    with h.db.connect() as conn:
+        return smart_review(conn)
+
+
+def trains(chain):
+    return [leg["train_number"] for leg in chain["legs"]]
+
+
+def direct_timetable(h, net):
+    w = h.world
+    w.train(net["re200"], "200", at(6, 30))
+    w.train(net["re200"], "202", at(7, 0))
+    w.train(net["re9"], "900", at(7, 5))
+    w.train(net["re9"], "902", at(8, 5))
+
+
+def test_missed_connection_counts_at_the_destination(h, net):
+    """MEX 25 min zu spät: RE 200 um 6:30 weg, also 7:00, dann RE 9 erst 8:05. Ziel 60 min zu spät."""
+    direct_timetable(h, net)
+    h.world.train(net["mex"], "120", at(6, 0), delays=[0, 10, 25])
+    watch(h, net, "mex", "re200", "re9")
+    h.run_until(at(10, 0))
+
+    (c,) = chains(h)
+    assert c["route"] == ["Reutlingen", "Wendlingen", "Ulm", "München"]
+    assert trains(c) == ["120", "202", "902"]
+    assert c["complete"] and c["status"] == "done"
+    assert c["delay_min"] == 60
+    assert c["case_ids"] == [h.case("120")["id"]]
+    assert [leg["planned_instead"] for leg in c["legs"]] == [None, "RE 200 200", "RE 9 900"]
+
+
+def test_second_delay_in_the_same_chain_is_not_a_second_chain(h, net):
+    """Auch RE 200 um 7:00 kommt 25 min zu spät: eine Kette mit zwei Fällen, keine zweite."""
+    direct_timetable(h, net)
+    h.world.trains = [t for t in h.world.trains if t.number != "202"]
+    h.world.train(net["re200"], "202", at(7, 0), delays=[0, 10, 25])
+    h.world.train(net["mex"], "120", at(6, 0), delays=[0, 10, 25])
+    watch(h, net, "mex", "re200", "re9")
+    h.run_until(at(10, 0))
+
+    (c,) = chains(h)
+    assert trains(c) == ["120", "202", "902"]
+    assert sorted(c["case_ids"]) == sorted([h.case("120")["id"], h.case("202")["id"]])
+    assert c["delay_min"] == 60  # Ankunft Ulm 7:52 reicht noch für 8:05, Ziel gleich
+
+
+def test_feeder_is_found_backwards(h, net):
+    """Fall auf RE 9: davor der passende RE 200 und MEX, Verspätung nur am Ende."""
+    w = h.world
+    w.train(net["mex"], "120", at(6, 0))
+    w.train(net["re200"], "200", at(6, 30))
+    w.train(net["re9"], "900", at(7, 5), delays=[0, 10, 30])
+    watch(h, net, "mex", "re200", "re9")
+    h.run_until(at(10, 0))
+
+    (c,) = chains(h)
+    assert trains(c) == ["120", "200", "900"]
+    assert c["delay_min"] == 30 and c["complete"]
+
+
+def test_feeder_that_really_came_too_late_is_skipped(h, net):
+    """RE 200 um 6:30 kam 10 min zu spät in Ulm an: damit hätte man RE 9 um 7:05 nicht erreicht."""
+    w = h.world
+    w.train(net["mex"], "118", at(5, 30))
+    w.train(net["re200"], "198", at(6, 0))
+    w.train(net["mex"], "120", at(6, 0))
+    w.train(net["re200"], "200", at(6, 30), delays=[0, 5, 10])
+    w.train(net["re9"], "900", at(7, 5), delays=[0, 10, 30])
+    watch(h, net, "mex", "re200", "re9")
+    h.run_until(at(10, 0))
+
+    (c,) = chains(h)
+    assert trains(c) == ["118", "198", "900"]
+
+
+def test_through_train_needs_no_transfer_time(h, net, world):
+    """Derselbe Zug fährt von Wendlingen über Ulm nach Memmingen weiter: sitzen bleiben, obwohl der Halt
+    in Ulm nur 1 min dauert."""
+    re57 = world.line(
+        "RE 57", ["Wendlingen", "Merklingen", "Ulm", "Illertissen", "Memmingen"], [14, 12, 15, 20]
+    )
+    world.train(re57, "570", at(6, 30), delays=[0, 10, 25, 25, 25])
+    h.watch(net["re200"])
+    h.watch(net["re75"])
+    h.run_until(at(10, 0))
+
+    (c,) = chains(h)
+    assert trains(c) == ["570", "570"]
+    assert [leg["through"] for leg in c["legs"]] == [False, True]
+    assert c["delay_min"] == 25
+
+
+def test_shared_start_gives_one_chain_per_route(h, net):
+    """Reutlingen → München direkt und über Memmingen: beide Ketten beginnen mit demselben MEX."""
+    direct_timetable(h, net)
+    w = h.world
+    w.train(net["re75"], "750", at(7, 5))
+    w.train(net["re75"], "752", at(8, 5))
+    w.train(net["re96"], "960", at(7, 50))
+    w.train(net["re96"], "962", at(8, 50))
+    w.train(net["mex"], "120", at(6, 0), delays=[0, 10, 25])
+    watch(h, net, "mex", "re200", "re9", "re75", "re96")
+    h.run_until(at(11, 0))
+
+    found = {tuple(c["route"]): c for c in chains(h)}
+    direct = found[("Reutlingen", "Wendlingen", "Ulm", "München")]
+    via = found[("Reutlingen", "Wendlingen", "Ulm", "Memmingen", "München")]
+    assert direct["legs"][0]["run_id"] == via["legs"][0]["run_id"]
+    assert trains(via) == ["120", "202", "752", "962"]
+    assert via["delay_min"] == 60  # Soll: 200 → 750 → 960 (Ankunft 8:56), echt 9:56
+
+
+def test_chain_is_open_while_the_last_train_is_running(h, net):
+    direct_timetable(h, net)
+    h.world.train(net["mex"], "120", at(6, 0), delays=[0, 10, 25])
+    watch(h, net, "mex", "re200", "re9")
+    h.run_until(at(8, 30))
+
+    (c,) = chains(h)
+    assert c["status"] == "open"
+    assert trains(c) == ["120", "202", "902"]
+
+
+def test_lonely_watch_gives_a_one_leg_chain(h, net):
+    h.world.train(net["re9"], "900", at(7, 5), delays=30)
+    watch(h, net, "re9")
+    h.run_until(at(10, 0))
+
+    (c,) = chains(h)
+    assert c["route"] == ["Ulm", "München"] and trains(c) == ["900"]
+    assert c["complete"] and c["delay_min"] == 30
+
+
+def test_no_cases_no_chains(h, net):
+    direct_timetable(h, net)
+    watch(h, net, "re200", "re9")
+    h.run_until(at(10, 0))
+    assert chains(h) == []

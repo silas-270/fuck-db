@@ -13,7 +13,14 @@ def _eva(h, name):
 
 
 def test_everything_else_needs_login(client):
-    for path in ["/api/delays", "/api/watches", "/api/status", "/api/review", "/api/profile"]:
+    for path in [
+        "/api/delays",
+        "/api/watches",
+        "/api/status",
+        "/api/review",
+        "/api/review/routes",
+        "/api/profile",
+    ]:
         r = client.get(path, auth=None)
         assert r.status_code == 401, path
         assert "www-authenticate" not in r.headers  # kein Browser-Popup, das Frontend hat ein Login
@@ -65,6 +72,17 @@ def test_review_accept_reject_and_month(client, h, line):
     assert [s["name"] for s in c["stops"]][0] == "Adorf"
     assert client.get("/api/delays", params={"month": "2027-01"}).json()["cases"] == []
     assert client.get("/api/delays").json()["month"] == "2026-12"  # Default: aktueller Monat
+
+
+def test_review_routes_lists_chains(client, h, line):
+    """Smarter Modus: dieselben Fälle als Ketten, die Einzelliste bleibt unverändert."""
+    h.world.train(line, "104", at(6, 0), delays=30)
+    h.watch(line)
+    h.run_until(at(10, 0))
+    (case,) = client.get("/api/review").json()
+    (chain,) = client.get("/api/review/routes").json()
+    assert chain["case_ids"] == [case["id"]] and chain["delay_min"] == 30
+    assert chain["route"] == ["Adorf", "Grünau"] and chain["legs"][0]["train_number"] == "104"
 
 
 def test_month_validation(client):

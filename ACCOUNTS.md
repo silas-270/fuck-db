@@ -76,6 +76,10 @@ Ein Klick, alles weg, keine Datenreste.
    neuer Passkey). Passkeys ohne PRF: Entsperren nur mit dem Recovery-Code. Der Umzug des alten Profils
    läuft über die Konto-Seite (einmalig `GET /api/profile/legacy`), danach `USER_*` löschen.
    Offen: „Beides weg“ ohne Login (Admin müsste das Konto neu verknüpfen); mit Login geht „Profil neu eingeben“.
+   Entsperren läuft automatisch (`frontend/src/lib/profile.ts`): erst der Schlüssel auf diesem Gerät
+   (IndexedDB, weg beim Abmelden), dann die PRF-Ausgabe aus der Login-Abfrage selbst. Nur wenn beides nicht
+   greift, fragt die Seite (Passkey oder Recovery-Code). Nach jedem Entsperren wird der Schlüssel auf dem Gerät
+   gemerkt und der Passkey der Anmeldung verknüpft, falls er PRF kann. Kein „Einrichten“, kein „Sperren“.
 4. ✓ PDF im Browser, signierte Bestätigung, Gmail-Versand mit Reply-To und CC. Der Server rendert nichts
    mehr mit Profil (alte Vorschau-Endpunkte entfernt). Versand nur in Phase „bereit“ und nur einmal; scheitert
    Gmail, bleibt der Antrag offen. Einrichten: `scripts/gmail_token.py`, Variablen in `.env.example`.

@@ -5,26 +5,19 @@ import { usePathname } from "next/navigation";
 import { KeyRound, Loader2 } from "lucide-react";
 
 import {
-  api,
   API_URL,
   getToken,
   onTokenChange,
   recover,
   signIn,
 } from "@/lib/api";
-import {
-  addPasskeyKey,
-  passkeysWithoutKey,
-  unlockWithRecovery,
-  type ProfileState,
-} from "@/lib/profile";
+import { signedIn, unlockWithRecovery } from "@/lib/profile";
 import { Input } from "@/components/ui/input";
 import { passkeyError, passkeysSupported } from "@/lib/passkey";
 import { Button } from "@/components/ui/button";
 import { ShellSkeleton } from "@/components/app-shell";
 import { Logo } from "@/components/logo";
 import { isMock } from "@/lib/mock";
-import { unlockWithPrf } from "@/lib/profile";
 
 function useToken(): string | null | undefined {
   // undefined = noch nicht gelesen (statischer Export rendert ohne localStorage vor)
@@ -101,8 +94,7 @@ function Login() {
     setBusy(true);
     setError(null);
     try {
-      const r = await signIn();
-      if (r) void unlockWithPrf(r.credentialId, r.prf);
+      signedIn(await signIn());
     } catch (err) {
       setError(passkeyError(err));
     } finally {
@@ -152,20 +144,17 @@ function Recover() {
     e.preventDefault();
     setBusy(true);
     setError(null);
+    let prf;
     try {
-      await recover(code);
+      prf = await recover(code);
     } catch (err) {
       setError(passkeyError(err));
       setBusy(false);
       return;
     }
-    try {
-      // Angemeldet. Profil mit dem Code öffnen und den neuen Passkey gleich als Schlüssel hinterlegen;
-      // klappt das nicht (kein PRF), geht es später auf der Konto-Seite.
-      await unlockWithRecovery(code);
-      const fresh = passkeysWithoutKey(await api<ProfileState>("/api/profile"));
-      if (fresh.length) await addPasskeyKey(fresh);
-    } catch {}
+    // Angemeldet. Profil gleich mit dem Code öffnen; der neue Passkey wird dabei verknüpft, wenn er kann.
+    signedIn(prf);
+    await unlockWithRecovery(code).catch(() => {});
   }
 
   if (!open)

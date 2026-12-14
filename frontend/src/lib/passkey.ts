@@ -45,7 +45,16 @@ export function passkeyError(e: unknown): string | null {
   return e instanceof Error ? e.message : String(e);
 }
 
-export async function createPasskey(options: Json): Promise<Json> {
+/** Passkey anlegen und gleich die PRF-Ausgabe abfragen (manche Passkeys liefern sie schon hier; sonst
+ *  holt eine zweite Bestätigung sie direkt). prf = null: dieser Passkey kann das Profil nicht entsperren. */
+export async function createPasskey(
+  options: Json,
+  salt: ArrayBuffer,
+): Promise<{
+  credential: Json;
+  credentialId: string;
+  prf: ArrayBuffer | null;
+}> {
   const o = options as unknown as PublicKeyCredentialCreationOptions & {
     challenge: string;
     user: { id: string; name: string; displayName: string };
@@ -57,13 +66,19 @@ export async function createPasskey(options: Json): Promise<Json> {
       challenge: fromB64url(o.challenge),
       user: { ...o.user, id: fromB64url(o.user.id) },
       excludeCredentials: descriptors(o.excludeCredentials),
-      // PRF jetzt schon einschalten: Damit wird später das Profil verschlüsselt (ACCOUNTS.md, Schritt 3)
-      extensions: { prf: {} } as AuthenticationExtensionsClientInputs,
+      // PRF: daraus entsteht der Schlüssel fürs Profil (profile.ts)
+      extensions: {
+        prf: { eval: { first: salt } },
+      } as AuthenticationExtensionsClientInputs,
     },
   })) as PublicKeyCredential | null;
   if (!cred) throw new Error("Kein Passkey erstellt");
   const r = cred.response as AuthenticatorAttestationResponse;
-  return {
+  const ext = cred.getClientExtensionResults() as {
+    prf?: { enabled?: boolean; results?: { first?: ArrayBuffer } };
+  };
+  const credentialId = toB64url(cred.rawId);
+  const credential = {
     id: cred.id,
     rawId: toB64url(cred.rawId),
     type: cred.type,
@@ -74,6 +89,14 @@ export async function createPasskey(options: Json): Promise<Json> {
     },
     clientExtensionResults: {},
   };
+  let prf = ext.prf?.results?.first ?? null;
+  if (!prf && ext.prf?.enabled) {
+    // kann PRF, liefert es aber erst bei einer Anmeldung: einmal bestätigen lassen
+    prf = await prfEval([credentialId], salt)
+      .then((r) => r.prf)
+      .catch(() => null);
+  }
+  return { credential, credentialId, prf };
 }
 
 export async function getPasskey(options: Json): Promise<Json> {

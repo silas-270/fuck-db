@@ -5,6 +5,9 @@ import { createPasskey, getPasskeyWithPrf } from "@/lib/passkey";
 import { prfSalt, recoveryKeys } from "@/lib/vault";
 import type { Me } from "@/lib/types";
 
+/** PRF-Ausgabe des Passkeys der Anmeldung (für profile.signedIn) */
+export type SessionPrf = { credentialId: string; prf: ArrayBuffer };
+
 export const API_URL = (
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
 ).replace(/\/$/, "");
@@ -128,11 +131,8 @@ type Ceremony = { challenge_id: string; options: Record<string, unknown> };
 type SignedIn = { token: string; user: Me };
 
 /** Anmelden. Gibt die PRF-Ausgabe des Passkeys zurück (falls er das kann): damit entsperrt
- *  profile.unlockWithPrf das Profil ohne zweite Abfrage. */
-export async function signIn(): Promise<{
-  credentialId: string;
-  prf: ArrayBuffer;
-} | null> {
+ *  profile.signedIn das Profil ohne zweite Abfrage. */
+export async function signIn(): Promise<SessionPrf | null> {
   if (isMock()) {
     setToken("mock");
     return null;
@@ -159,14 +159,23 @@ export async function signIn(): Promise<{
 }
 
 /** Einladung einlösen: Passkey erstellen, danach ist man angemeldet */
-export async function register(invite: string, name: string): Promise<void> {
-  if (isMock()) return setToken("mock");
+export async function register(
+  invite: string,
+  name: string,
+): Promise<SessionPrf | null> {
+  if (isMock()) {
+    setToken("mock");
+    return null;
+  }
   const c = await api<Ceremony>(
     "/api/auth/register/options",
     { method: "POST", body: JSON.stringify({ token: invite, name }) },
     null,
   );
-  const credential = await createPasskey(c.options);
+  const { credential, credentialId, prf } = await createPasskey(
+    c.options,
+    await prfSalt(),
+  );
   const r = await api<SignedIn>(
     "/api/auth/register/verify",
     {
@@ -176,18 +185,25 @@ export async function register(invite: string, name: string): Promise<void> {
     null,
   );
   setToken(r.token);
+  return prf ? { credentialId, prf } : null;
 }
 
 /** Passkey weg: mit dem Recovery-Code einen neuen Passkey fürs bestehende Konto anlegen und anmelden */
-export async function recover(code: string): Promise<void> {
+export async function recover(code: string): Promise<SessionPrf | null> {
   const { auth } = await recoveryKeys(code); // wirft bei falsch abgetipptem Code
-  if (isMock()) return setToken("mock");
+  if (isMock()) {
+    setToken("mock");
+    return null;
+  }
   const c = await api<Ceremony>(
     "/api/auth/recover/options",
     { method: "POST", body: JSON.stringify({ recovery_auth: auth }) },
     null,
   );
-  const credential = await createPasskey(c.options);
+  const { credential, credentialId, prf } = await createPasskey(
+    c.options,
+    await prfSalt(),
+  );
   const r = await api<SignedIn>(
     "/api/auth/recover/verify",
     {
@@ -197,6 +213,7 @@ export async function recover(code: string): Promise<void> {
     null,
   );
   setToken(r.token);
+  return prf ? { credentialId, prf } : null;
 }
 
 export async function signOut(): Promise<void> {

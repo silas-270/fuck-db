@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { AuthError, AuthFrame } from "@/components/auth";
+import { signedIn } from "@/lib/profile";
 
 type InviteInfo = { note: string; expires_at: string };
 
@@ -64,7 +65,7 @@ export default function InvitePage() {
     setBusy(true);
     setError(null);
     try {
-      await register(token, shownName);
+      signedIn(await register(token, shownName));
       setDone(true);
       router.replace("/willkommen/"); // ersetzt den Verlaufseintrag: das Token verschwindet mit
       return;

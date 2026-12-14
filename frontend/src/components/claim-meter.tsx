@@ -20,6 +20,7 @@ import { passkeyError } from "@/lib/passkey";
 import {
   profileComplete,
   useUnlockedProfile,
+  useUnlocking,
   type ProfileState,
 } from "@/lib/profile";
 import { UnlockControls } from "@/components/profile-board";
@@ -372,6 +373,7 @@ function ReceiptDialog({ claim: c }: { claim: Claim }) {
 function ClaimDialog({ claim: c }: { claim: Claim }) {
   const [open, setOpen] = React.useState(false);
   const profile = useUnlockedProfile();
+  const unlocking = useUnlocking();
   const { mutate } = useSWRConfig();
   const [cc, setCc] = React.useState(true);
   const [busy, setBusy] = React.useState(false);
@@ -433,7 +435,7 @@ function ClaimDialog({ claim: c }: { claim: Claim }) {
           </DialogDescription>
         </DialogHeader>
         {!profile ? (
-          !state ? (
+          !state || unlocking ? (
             <Skeleton className="h-20 w-full" />
           ) : !state.profile ? (
             <div className="space-y-3 text-sm">

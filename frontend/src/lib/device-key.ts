@@ -1,6 +1,7 @@
-// „Auf diesem Gerät merken“: Profilschlüssel als nicht exportierbarer CryptoKey in IndexedDB.
-// Die Seite kann damit ver- und entschlüsseln, die Schlüsselbytes gibt der Browser nie heraus.
-// Weg bei Abmelden, Sperren, Profil/Konto löschen (profile.ts) oder Browserdaten löschen.
+// Profilschlüssel auf diesem Gerät (IndexedDB), damit das Profil nach dem Neuladen offen bleibt.
+// Bewusst exportierbar: Neuer Recovery-Code und Passkey-Verknüpfung brauchen ihn im Klartext. Code auf
+// dieser Seite könnte das Profil ohnehin entschlüsseln, solange es offen ist; der Server sieht nichts.
+// Weg beim Abmelden, Konto löschen, Profil neu eingeben oder Browserdaten löschen (profile.ts).
 
 type Stored = { userId: number; key: CryptoKey };
 
@@ -33,16 +34,11 @@ async function run<T>(
   }
 }
 
-/** Kopie des Schlüssels ablegen, die sich nicht mehr auslesen lässt */
 export async function rememberKey(
   userId: number,
-  dek: CryptoKey,
+  key: CryptoKey,
 ): Promise<void> {
-  const raw = await crypto.subtle.exportKey("raw", dek);
-  const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, [
-    "encrypt",
-    "decrypt",
-  ]);
+  if (typeof indexedDB === "undefined") return;
   await run("readwrite", (s) => s.put({ userId, key } satisfies Stored, ID));
 }
 

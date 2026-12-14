@@ -1,17 +1,27 @@
-// Verschlüsseltes Profil: laden, entsperren, anlegen, ändern. Der entschlüsselte Stand und der
-// Profilschlüssel liegen nur im Arbeitsspeicher dieser Seite (weg beim Neuladen und beim Abmelden).
+// Verschlüsseltes Profil: laden, entsperren, anlegen, ändern.
+//
+// So soll es sich anfühlen: Das Profil ist einfach offen. Dafür entsperrt diese Datei selbst, in dieser
+// Reihenfolge, und fragt nur, wenn beides nicht geht:
+//   1. Schlüssel, der auf diesem Gerät liegt (device-key.ts; weg beim Abmelden)
+//   2. PRF-Ausgabe des Passkeys aus der Anmeldung (Login, Einladung, Wiederherstellung), falls für ihn
+//      ein Schlüssel hinterlegt ist
+// Erst dann zeigt die Seite „Mit Passkey entsperren“ bzw. das Feld für den Recovery-Code.
+//
+// Jedes Entsperren endet in opened(): Profil anzeigen, Schlüssel auf diesem Gerät merken und den Passkey
+// der Anmeldung als Schlüssel hinterlegen, falls er PRF kann und noch keinen hat. Der Nutzer muss nie
+// etwas „einrichten“.
 
 import * as React from "react";
 
-import { api, getToken, onTokenChange } from "@/lib/api";
+import { api, getToken, onTokenChange, type SessionPrf } from "@/lib/api";
 import { forgetKey, rememberKey, rememberedKey } from "@/lib/device-key";
 import { isMock } from "@/lib/mock";
-import { prfEval, PrfUnsupported } from "@/lib/passkey";
+import { prfEval } from "@/lib/passkey";
 import type { Me } from "@/lib/types";
 import {
   decryptProfile,
-  ibanValid,
   encryptProfile,
+  ibanValid,
   kekFromPrf,
   newDek,
   newRecoveryCode,
@@ -36,60 +46,59 @@ export type ProfileState = {
 type Unlocked = { userId: number; dek: CryptoKey; data: ProfileData };
 
 let unlocked: Unlocked | null = null;
+let checking = false; // automatisches Entsperren läuft: noch nicht „gesperrt“ anzeigen
+let autoTried = false;
+let sessionPrf: SessionPrf | null = null;
+
 const listeners = new Set<() => void>();
+const emit = () => listeners.forEach((l) => l());
 const set = (u: Unlocked | null) => {
   unlocked = u;
-  listeners.forEach((l) => l());
+  emit();
 };
-let deviceTried = false; // gemerkten Schlüssel einmal pro Anmeldung probieren
+
 if (typeof window !== "undefined")
   onTokenChange(() => {
-    set(null); // an- oder abgemeldet: Schlüssel vergessen
-    deviceTried = false;
-    if (!getToken()) void forgetKey();
+    set(null);
+    autoTried = false;
+    if (!getToken()) {
+      sessionPrf = null;
+      void forgetKey(); // abgemeldet: nichts bleibt auf dem Gerät
+    }
   });
 
-/** Auf diesem Gerät gemerkt? Dann ohne Nachfrage entsperren. Passt der Schlüssel nicht mehr
- *  (Profil neu angelegt), wird er verworfen. */
-async function unlockFromDevice(): Promise<void> {
-  if (!getToken()) return;
-  try {
-    const me = await api<Me>("/api/me");
-    const dek = await rememberedKey(me.id);
-    if (!dek || unlocked) return;
-    const { profile } = await api<ProfileState>("/api/profile");
-    if (!profile) return void forgetKey();
-    const data = await decryptProfile(dek, me.id, profile.ciphertext).catch(
-      () => null,
-    );
-    if (!data) return void forgetKey();
-    if (!unlocked) set({ userId: me.id, dek, data });
-  } catch {
-    // offline o. Ä.: dann eben gesperrt
+function subscribe(l: () => void) {
+  listeners.add(l);
+  if (!autoTried && !unlocked) {
+    autoTried = true;
+    void autoUnlock();
   }
+  return () => listeners.delete(l);
 }
 
 /** Entschlüsseltes Profil, solange entsperrt; sonst null */
 export function useUnlockedProfile(): ProfileData | null {
   return React.useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      if (!deviceTried && !unlocked) {
-        deviceTried = true;
-        void unlockFromDevice();
-      }
-      return () => listeners.delete(l);
-    },
+    subscribe,
     () => unlocked?.data ?? null,
     () => null,
   );
 }
 
-/** Sperren: auch den auf diesem Gerät gemerkten Schlüssel löschen */
-export const lock = () => {
-  set(null);
-  void forgetKey();
-};
+/** true, solange die Seite noch selbst zu entsperren versucht (dann keine Entsperr-Knöpfe zeigen) */
+export function useUnlocking(): boolean {
+  return React.useSyncExternalStore(
+    subscribe,
+    () => checking || (!autoTried && !unlocked && !!getToken()),
+    () => true,
+  );
+}
+
+/** Nach Login, Einladung oder Wiederherstellung: PRF-Ausgabe des Passkeys (falls er das kann) */
+export function signedIn(prf: SessionPrf | null): void {
+  sessionPrf = prf;
+  void autoUnlock();
+}
 
 async function load(): Promise<ProfileState & { me: Me }> {
   const [state, me] = await Promise.all([
@@ -99,114 +108,129 @@ async function load(): Promise<ProfileState & { me: Me }> {
   return { ...state, me };
 }
 
-/** Passkey fragen (nur die übergebenen) und daraus den Schlüssel ableiten */
-async function passkeyKek(credentialIds: string[]) {
-  if (isMock())
-    return {
-      credentialId: credentialIds[0],
-      kek: await kekFromPrf(new Uint8Array(32)),
-    };
-  const { credentialId, prf } = await prfEval(credentialIds, await prfSalt());
-  return { credentialId, kek: await kekFromPrf(prf) };
-}
-
-export async function unlockWithPasskey(): Promise<void> {
-  const { profile, me } = await load();
-  if (!profile) throw new Error("Noch kein Profil angelegt");
-  if (!profile.keys.length)
-    throw new Error(
-      "Für deine Passkeys ist kein Schlüssel hinterlegt. Bitte den Recovery-Code nehmen.",
-    );
-  const { credentialId, kek } = await passkeyKek(
-    profile.keys.map((k) => k.credential_id),
-  );
-  const wrap = profile.keys.find((k) => k.credential_id === credentialId)!.wrap;
-  const dek = await unwrapDek(kek, wrap);
-  set({
-    userId: me.id,
-    dek,
-    data: await decryptProfile(dek, me.id, profile.ciphertext),
-  });
-}
-
-/** Nach dem Login: PRF-Ausgabe aus derselben Passkey-Abfrage. Still, wenn es nicht passt. */
-export async function unlockWithPrf(
-  credentialId: string,
-  prf: ArrayBuffer,
-): Promise<void> {
+async function autoUnlock(): Promise<void> {
+  if (!getToken() || unlocked) return;
+  checking = true;
+  emit();
   try {
     const { profile, me } = await load();
-    const wrap = profile?.keys.find(
-      (k) => k.credential_id === credentialId,
-    )?.wrap;
-    if (!profile || !wrap) return;
-    const dek = await unwrapDek(await kekFromPrf(prf), wrap);
-    set({
-      userId: me.id,
-      dek,
-      data: await decryptProfile(dek, me.id, profile.ciphertext),
-    });
+    if (!profile || unlocked) return;
+    // 1. auf diesem Gerät gemerkt
+    let saved = await rememberedKey(me.id);
+    if (saved && !saved.extractable) {
+      await forgetKey(); // von einer älteren Version, taugt nicht für neuen Code/Passkey
+      saved = null;
+    }
+    if (saved) {
+      const data = await decryptProfile(saved, me.id, profile.ciphertext).catch(
+        () => null,
+      );
+      if (data) return await opened(me.id, saved, data, profile);
+      await forgetKey(); // passt nicht mehr (Profil neu angelegt)
+    }
+    // 2. Passkey aus der Anmeldung
+    const s = sessionPrf;
+    const wrap =
+      s && profile.keys.find((k) => k.credential_id === s.credentialId)?.wrap;
+    if (s && wrap) {
+      const dek = await unwrapDek(await kekFromPrf(s.prf), wrap);
+      await opened(
+        me.id,
+        dek,
+        await decryptProfile(dek, me.id, profile.ciphertext),
+        profile,
+      );
+    }
   } catch {
-    // dann eben gesperrt, wie bisher
+    // dann fragt die Seite
+  } finally {
+    checking = false;
+    emit();
   }
 }
 
-export async function unlockWithRecovery(
-  code: string,
-  remember = false,
-): Promise<void> {
+/** Jedes Entsperren endet hier */
+async function opened(
+  userId: number,
+  dek: CryptoKey,
+  data: ProfileData,
+  profile: StoredProfile,
+) {
+  set({ userId, dek, data });
+  await rememberKey(userId, dek).catch(() => {});
+  const s = sessionPrf;
+  if (s && !profile.keys.some((k) => k.credential_id === s.credentialId)) {
+    await api(`/api/profile/keys/${s.credentialId}`, {
+      method: "PUT",
+      body: JSON.stringify({
+        wrap: await wrapDek(dek, await kekFromPrf(s.prf)),
+      }),
+    }).catch(() => {}); // nicht schlimm: dann beim nächsten Mal
+  }
+}
+
+/** Knopf „Mit Passkey entsperren“: nur die Passkeys, für die ein Schlüssel hinterlegt ist */
+export async function unlockWithPasskey(): Promise<void> {
+  const { profile, me } = await load();
+  if (!profile?.keys.length) throw new Error("Bitte den Recovery-Code nehmen.");
+  const { credentialId, prf } = isMock()
+    ? {
+        credentialId: profile.keys[0].credential_id,
+        prf: new Uint8Array(32).buffer,
+      }
+    : await prfEval(
+        profile.keys.map((k) => k.credential_id),
+        await prfSalt(),
+      );
+  const wrap = profile.keys.find((k) => k.credential_id === credentialId)!.wrap;
+  const dek = await unwrapDek(await kekFromPrf(prf), wrap);
+  await opened(
+    me.id,
+    dek,
+    await decryptProfile(dek, me.id, profile.ciphertext),
+    profile,
+  );
+}
+
+export async function unlockWithRecovery(code: string): Promise<void> {
   const { profile, me } = await load();
   if (!profile) throw new Error("Noch kein Profil angelegt");
   const { kek } = await recoveryKeys(code);
   const dek = await unwrapDek(kek, profile.recovery_wrap).catch(() => {
     throw new Error("Dieser Recovery-Code passt nicht zu deinem Profil.");
   });
-  set({
-    userId: me.id,
+  await opened(
+    me.id,
     dek,
-    data: await decryptProfile(dek, me.id, profile.ciphertext),
-  });
-  if (remember) await rememberKey(me.id, dek);
+    await decryptProfile(dek, me.id, profile.ciphertext),
+    profile,
+  );
 }
 
-/** Offenes Profil auf diesem Gerät merken (Onboarding) */
-export async function rememberOnDevice(): Promise<void> {
-  const u = needWrappable();
-  await rememberKey(u.userId, u.dek);
-}
-
-/** Neues Profil (oder alles neu: neuer Schlüssel). Gibt den Recovery-Code zurück, der nur jetzt sichtbar ist.
- *  `withPasskey`: false, wenn der Passkey kein PRF kann; dann entsperrt nur der Recovery-Code. */
-export async function createProfile(
-  data: ProfileData,
-  withPasskey = true,
-): Promise<string> {
-  const { credentials, me } = await load();
+/** Neues Profil (Onboarding oder nach „Profil neu eingeben“), noch ohne Daten. Gibt den Recovery-Code
+ *  zurück, der nur jetzt sichtbar ist. */
+export async function startProfile(): Promise<string> {
+  const { me } = await load();
   const dek = await newDek();
-  const keys = [];
-  if (withPasskey) {
-    const { credentialId, kek } = await passkeyKek(credentials);
-    keys.push({ credential_id: credentialId, wrap: await wrapDek(dek, kek) });
-  }
   const code = newRecoveryCode();
   const rec = await recoveryKeys(code);
+  const ciphertext = await encryptProfile(dek, me.id, EMPTY_PROFILE);
   await api("/api/profile", {
     method: "PUT",
     body: JSON.stringify({
-      ciphertext: await encryptProfile(dek, me.id, data),
+      ciphertext,
       recovery_wrap: await wrapDek(dek, rec.kek),
       recovery_auth: rec.auth,
-      keys,
+      keys: [], // den Passkey hängt opened() an, wenn er PRF kann
     }),
   });
-  set({ userId: me.id, dek, data });
+  await opened(me.id, dek, EMPTY_PROFILE, {
+    ciphertext,
+    recovery_wrap: "",
+    keys: [],
+    updated_at: "",
+  });
   return code;
-}
-
-/** Onboarding: Profil gleich nach dem Passkey anlegen, noch ohne Daten und nur mit Recovery-Code.
- *  Der Passkey zum Entsperren kommt beim ersten Speichern der Daten dazu (bindPasskey). */
-export function startProfile(): Promise<string> {
-  return createProfile(EMPTY_PROFILE, false);
 }
 
 const REQUIRED: (keyof ProfileData)[] = [
@@ -225,33 +249,9 @@ export function profileComplete(d: ProfileData): boolean {
   return REQUIRED.every((k) => d[k].trim() !== "") && ibanValid(d.iban);
 }
 
-/** Passkey zum Entsperren hinterlegen, falls noch keiner kann. "no-prf": dieser Passkey kann es nicht
- *  (dann bleibt nur der Recovery-Code); Abbrechen wirft wie jeder Passkey-Dialog. */
-export async function bindPasskey(): Promise<"bound" | "already" | "no-prf"> {
-  const { profile, credentials } = await load();
-  if (profile?.keys.length) return "already";
-  try {
-    await addPasskeyKey(credentials);
-    return "bound";
-  } catch (e) {
-    if (e instanceof PrfUnsupported) return "no-prf";
-    throw e;
-  }
-}
-
 function need(): Unlocked {
   if (!unlocked) throw new Error("Profil ist gesperrt");
   return unlocked;
-}
-
-/** Neuen Code oder Passkey-Schlüssel verpacken braucht den Schlüssel im Klartext; der gemerkte gibt ihn nicht her */
-function needWrappable(): Unlocked {
-  const u = need();
-  if (!u.dek.extractable)
-    throw new Error(
-      "Dafür bitte einmal sperren und mit dem Recovery-Code oder Passkey entsperren.",
-    );
-  return u;
 }
 
 export async function saveProfile(data: ProfileData): Promise<void> {
@@ -267,7 +267,7 @@ export async function saveProfile(data: ProfileData): Promise<void> {
 
 /** Neuer Recovery-Code; der alte gilt danach nicht mehr (auch nicht für den Login). */
 export async function renewRecoveryCode(): Promise<string> {
-  const u = needWrappable();
+  const u = need();
   const { profile } = await load();
   if (!profile) throw new Error("Noch kein Profil angelegt");
   const code = newRecoveryCode();
@@ -284,25 +284,10 @@ export async function renewRecoveryCode(): Promise<string> {
   return code;
 }
 
-/** Passkeys, die das Profil noch nicht entsperren können (z. B. nach Login per Recovery-Code) */
-export function passkeysWithoutKey(state: ProfileState): string[] {
-  const have = new Set(state.profile?.keys.map((k) => k.credential_id) ?? []);
-  return state.credentials.filter((c) => !have.has(c));
-}
-
-/** Entsperrt: Profilschlüssel auch für einen weiteren Passkey hinterlegen */
-export async function addPasskeyKey(credentialIds: string[]): Promise<void> {
-  const u = needWrappable();
-  const { credentialId, kek } = await passkeyKek(credentialIds);
-  await api(`/api/profile/keys/${credentialId}`, {
-    method: "PUT",
-    body: JSON.stringify({ wrap: await wrapDek(u.dek, kek) }),
-  });
-}
-
 export async function resetProfile(): Promise<void> {
   await api("/api/profile", { method: "DELETE" });
-  lock();
+  set(null);
+  await forgetKey();
 }
 
 export const EMPTY_PROFILE: ProfileData = {

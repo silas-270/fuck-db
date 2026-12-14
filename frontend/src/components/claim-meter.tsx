@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import useSWR, { useSWRConfig } from "swr";
 import { toast } from "sonner";
 import {
@@ -15,8 +16,9 @@ import {
 import { api, openFile, uploadReceipt } from "@/lib/api";
 import { buildClaim, sendClaim, type BuiltClaim } from "@/lib/claim-package";
 import { dateTime, dayMonth, duration, euro, monthLabel } from "@/lib/format";
-import { passkeyError, PrfUnsupported } from "@/lib/passkey";
-import { unlockWithPasskey, useUnlockedProfile } from "@/lib/profile";
+import { passkeyError } from "@/lib/passkey";
+import { useUnlockedProfile, type ProfileState } from "@/lib/profile";
+import { UnlockControls } from "@/components/profile-board";
 import type { Claim } from "@/lib/types";
 import { useMonth } from "@/lib/use-month";
 import { cn } from "@/lib/utils";
@@ -369,27 +371,14 @@ function ClaimDialog({ claim: c }: { claim: Claim }) {
   const { mutate } = useSWRConfig();
   const [cc, setCc] = React.useState(true);
   const [busy, setBusy] = React.useState(false);
-  const [unlocking, setUnlocking] = React.useState(false);
+  const { data: state } = useSWR<ProfileState>(open ? "/api/profile" : null, {
+    revalidateOnFocus: false,
+  });
   const { data: b, error } = useSWR<BuiltClaim, Error>(
     open && profile ? ["claim-built", c.month, JSON.stringify(profile)] : null,
     () => buildClaim(c.month, profile!),
     { revalidateOnFocus: false },
   );
-
-  async function unlock() {
-    setUnlocking(true);
-    try {
-      await unlockWithPasskey();
-    } catch (e) {
-      const msg =
-        e instanceof PrfUnsupported
-          ? "Bitte auf der Konto-Seite mit dem Recovery-Code entsperren."
-          : passkeyError(e);
-      if (msg) toast.error(msg);
-    } finally {
-      setUnlocking(false);
-    }
-  }
 
   async function send() {
     if (!b) return;
@@ -438,16 +427,27 @@ function ClaimDialog({ claim: c }: { claim: Claim }) {
           </DialogDescription>
         </DialogHeader>
         {!profile ? (
-          <div className="space-y-3 text-sm">
-            <p>
-              Der Antrag enthält dein Profil (Name, Adresse, IBAN). Es ist
-              verschlüsselt; zum Ansehen bitte entsperren.
-            </p>
-            <Button onClick={unlock} disabled={unlocking}>
-              {unlocking ? <Loader2 className="animate-spin" /> : <KeyRound />}{" "}
-              Profil entsperren
-            </Button>
-          </div>
+          !state ? (
+            <Skeleton className="h-20 w-full" />
+          ) : !state.profile ? (
+            <div className="space-y-3 text-sm">
+              <p>
+                Für den Antrag braucht die Bahn Name, Adresse und IBAN. Die
+                stehen in deinem Profil, das es noch nicht gibt.
+              </p>
+              <Button asChild>
+                <Link href="/konto/">Profil anlegen</Link>
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-3 text-sm">
+              <p>
+                Der Antrag enthält dein Profil (Name, Adresse, IBAN). Es ist
+                verschlüsselt; zum Ansehen bitte entsperren.
+              </p>
+              <UnlockControls state={state} />
+            </div>
+          )
         ) : error ? (
           <p className="text-sm text-destructive">{error.message}</p>
         ) : !b ? (

@@ -34,7 +34,13 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { Board, BoardRow, BoardSkeleton, ErrorNotice, Notice } from "@/components/board";
+import {
+  Board,
+  BoardRow,
+  BoardSkeleton,
+  ErrorNotice,
+  Notice,
+} from "@/components/board";
 
 /** Fehler eines Passkey-Dialogs als Toast; Abbrechen ist kein Fehler */
 function fail(e: unknown) {
@@ -56,7 +62,9 @@ export function ProfileBoard() {
           <>
             Profil
             <span className="text-xs font-normal text-muted-foreground">
-              {state?.profile ? "verschlüsselt, nur in deinem Browser lesbar" : "für den Antrag"}
+              {state?.profile
+                ? "verschlüsselt, nur in deinem Browser lesbar"
+                : "für den Antrag"}
             </span>
           </>
         }
@@ -91,7 +99,12 @@ export function ProfileBoard() {
             />
           </li>
         ) : (
-          <Unlocked state={state} data={profile!} onNewCode={(c) => (setCode(c), mutate())} onChanged={() => mutate()} />
+          <Unlocked
+            state={state}
+            data={profile!}
+            onNewCode={(c) => (setCode(c), mutate())}
+            onChanged={() => mutate()}
+          />
         )}
       </Board>
       <RecoveryCodeDialog code={code} onClose={() => setCode(null)} />
@@ -102,10 +115,13 @@ export function ProfileBoard() {
 function CreateProfile({ onCreated }: { onCreated: (code: string) => void }) {
   const [open, setOpen] = React.useState(false);
   // Einmaliger Umzug: Das bisherige Profil aus den Env-Variablen (nur für den ersten Admin)
-  const { data: legacy } = useSWR<ProfileData>(open ? "/api/profile/legacy" : null, {
-    shouldRetryOnError: false,
-    revalidateOnFocus: false,
-  });
+  const { data: legacy } = useSWR<ProfileData>(
+    open ? "/api/profile/legacy" : null,
+    {
+      shouldRetryOnError: false,
+      revalidateOnFocus: false,
+    },
+  );
   const [noPrf, setNoPrf] = React.useState(false);
 
   if (!open)
@@ -120,14 +136,19 @@ function CreateProfile({ onCreated }: { onCreated: (code: string) => void }) {
     <li className="px-4 py-4 sm:px-5">
       {legacy && (
         <p className="mb-4 rounded-lg bg-accent px-3 py-2 text-sm">
-          Übernommen aus dem bisherigen Profil (Railway-Variablen). Nach dem Speichern kannst du die
+          Übernommen aus dem bisherigen Profil (Railway-Variablen). Nach dem
+          Speichern kannst du die
           <code className="mx-1">USER_*</code>-Variablen löschen.
         </p>
       )}
       <ProfileForm
         key={legacy ? "legacy" : "empty"}
         initial={legacy ? { ...EMPTY_PROFILE, ...legacy } : EMPTY_PROFILE}
-        submitLabel={noPrf ? "Nur mit Recovery-Code speichern" : "Mit Passkey verschlüsseln"}
+        submitLabel={
+          noPrf
+            ? "Nur mit Recovery-Code speichern"
+            : "Mit Passkey verschlüsseln"
+        }
         onCancel={() => setOpen(false)}
         onSubmit={async (d) => {
           try {
@@ -148,6 +169,20 @@ function CreateProfile({ onCreated }: { onCreated: (code: string) => void }) {
 }
 
 function Unlock({ state }: { state: ProfileState }) {
+  return (
+    <li className="flex flex-col gap-3 px-4 py-5 sm:px-5">
+      <p className="flex items-center gap-2 text-sm">
+        <Lock className="size-4 text-muted-foreground" /> Gesperrt. Nur dein
+        Passkey oder dein Recovery-Code können es öffnen.
+      </p>
+      <UnlockControls state={state} />
+      <ResetProfile />
+    </li>
+  );
+}
+
+/** Entsperren per Passkey oder Recovery-Code; auch im Antrag-Dialog */
+export function UnlockControls({ state }: { state: ProfileState }) {
   const [busy, setBusy] = React.useState(false);
   const [withCode, setWithCode] = React.useState(!state.profile?.keys.length);
   const [code, setCode] = React.useState("");
@@ -164,45 +199,37 @@ function Unlock({ state }: { state: ProfileState }) {
     }
   }
 
-  return (
-    <li className="flex flex-col gap-3 px-4 py-5 sm:px-5">
-      <p className="flex items-center gap-2 text-sm">
-        <Lock className="size-4 text-muted-foreground" /> Gesperrt. Nur dein Passkey oder dein Recovery-Code
-        können es öffnen.
-      </p>
-      {!withCode ? (
-        <div className="flex flex-wrap gap-2">
-          <Button onClick={() => run(unlockWithPasskey)} disabled={busy}>
-            {busy ? <Loader2 className="animate-spin" /> : <KeyRound />} Mit Passkey entsperren
-          </Button>
-          <Button variant="ghost" onClick={() => setWithCode(true)}>
-            Recovery-Code eingeben
-          </Button>
-        </div>
-      ) : (
-        <form
-          className="flex flex-wrap gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            run(() => unlockWithRecovery(code));
-          }}
-        >
-          <Input
-            value={code}
-            onChange={(e) => setCode(e.target.value)}
-            placeholder="XXXX-XXXX-…"
-            aria-label="Recovery-Code"
-            className="max-w-sm font-mono"
-            autoComplete="off"
-            spellCheck={false}
-          />
-          <Button type="submit" disabled={busy || !code.trim()}>
-            {busy && <Loader2 className="animate-spin" />} Entsperren
-          </Button>
-        </form>
-      )}
-      <ResetProfile />
-    </li>
+  return !withCode ? (
+    <div className="flex flex-wrap gap-2">
+      <Button onClick={() => run(unlockWithPasskey)} disabled={busy}>
+        {busy ? <Loader2 className="animate-spin" /> : <KeyRound />} Mit Passkey
+        entsperren
+      </Button>
+      <Button variant="ghost" onClick={() => setWithCode(true)}>
+        Recovery-Code eingeben
+      </Button>
+    </div>
+  ) : (
+    <form
+      className="flex flex-wrap gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        run(() => unlockWithRecovery(code));
+      }}
+    >
+      <Input
+        value={code}
+        onChange={(e) => setCode(e.target.value)}
+        placeholder="XXXX-XXXX-…"
+        aria-label="Recovery-Code"
+        className="max-w-sm font-mono"
+        autoComplete="off"
+        spellCheck={false}
+      />
+      <Button type="submit" disabled={busy || !code.trim()}>
+        {busy && <Loader2 className="animate-spin" />} Entsperren
+      </Button>
+    </form>
   );
 }
 
@@ -227,17 +254,26 @@ function Unlocked({
     ["Deutschlandticket", data.contract_number],
     [
       "IBAN",
-      <button key="iban" className="font-mono hover:underline" onClick={() => setShowIban((s) => !s)} title="Anzeigen/verbergen">
+      <button
+        key="iban"
+        className="font-mono hover:underline"
+        onClick={() => setShowIban((s) => !s)}
+        title="Anzeigen/verbergen"
+      >
         {showIban ? data.iban : maskIban(data.iban)}
       </button>,
     ],
-    ...(data.account_holder ? ([["Kontoinhaber", data.account_holder]] as [string, string][]) : []),
+    ...(data.account_holder
+      ? ([["Kontoinhaber", data.account_holder]] as [string, string][])
+      : []),
   ];
   return (
     <>
       {rows.map(([k, v]) => (
         <BoardRow key={k} className="py-3">
-          <span className="w-36 shrink-0 text-sm text-muted-foreground">{k}</span>
+          <span className="w-36 shrink-0 text-sm text-muted-foreground">
+            {k}
+          </span>
           <span className="min-w-0 break-words">{v}</span>
         </BoardRow>
       ))}
@@ -286,16 +322,41 @@ function Unlocked({
   );
 }
 
-const FIELDS: { key: keyof ProfileData; label: string; auto?: string; optional?: boolean; wide?: boolean }[] = [
+const FIELDS: {
+  key: keyof ProfileData;
+  label: string;
+  auto?: string;
+  optional?: boolean;
+  wide?: boolean;
+}[] = [
   { key: "first_name", label: "Vorname", auto: "given-name" },
   { key: "last_name", label: "Nachname", auto: "family-name" },
-  { key: "street", label: "Straße und Hausnummer", auto: "street-address", wide: true },
+  {
+    key: "street",
+    label: "Straße und Hausnummer",
+    auto: "street-address",
+    wide: true,
+  },
   { key: "zip", label: "PLZ", auto: "postal-code" },
   { key: "city", label: "Ort", auto: "address-level2" },
-  { key: "email", label: "E-Mail (Antworten der Bahn)", auto: "email", wide: true },
-  { key: "contract_number", label: "Vertragsnummer Deutschlandticket", wide: true },
+  {
+    key: "email",
+    label: "E-Mail (Antworten der Bahn)",
+    auto: "email",
+    wide: true,
+  },
+  {
+    key: "contract_number",
+    label: "Vertragsnummer Deutschlandticket",
+    wide: true,
+  },
   { key: "iban", label: "IBAN", wide: true },
-  { key: "account_holder", label: "Kontoinhaber, falls nicht du", optional: true, wide: true },
+  {
+    key: "account_holder",
+    label: "Kontoinhaber, falls nicht du",
+    optional: true,
+    wide: true,
+  },
 ];
 
 function ProfileForm({
@@ -318,7 +379,9 @@ function ProfileForm({
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const clean = Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.trim()])) as ProfileData;
+    const clean = Object.fromEntries(
+      Object.entries(d).map(([k, v]) => [k, v.trim()]),
+    ) as ProfileData;
     clean.iban = clean.iban.replace(/\s/g, "").toUpperCase();
     try {
       await onSubmit(clean);
@@ -333,7 +396,10 @@ function ProfileForm({
   return (
     <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
       {FIELDS.map((f) => (
-        <div key={f.key} className={f.wide ? "grid gap-2 sm:col-span-2" : "grid gap-2"}>
+        <div
+          key={f.key}
+          className={f.wide ? "grid gap-2 sm:col-span-2" : "grid gap-2"}
+        >
           <Label htmlFor={f.key} className="text-sm font-medium">
             {f.label}
           </Label>
@@ -348,11 +414,20 @@ function ProfileForm({
             aria-invalid={(f.key === "iban" && ibanBad) || undefined}
           />
           {f.key === "iban" && ibanBad && (
-            <p className="text-xs text-destructive">Die Prüfziffer stimmt nicht. Bitte noch einmal abschreiben.</p>
+            <p className="text-xs text-destructive">
+              Die Prüfziffer stimmt nicht. Bitte noch einmal abschreiben.
+            </p>
           )}
         </div>
       ))}
-      {error && <p role="alert" className="rounded-lg bg-destructive/8 px-3 py-2 text-sm text-destructive sm:col-span-2">{error}</p>}
+      {error && (
+        <p
+          role="alert"
+          className="rounded-lg bg-destructive/8 px-3 py-2 text-sm text-destructive sm:col-span-2"
+        >
+          {error}
+        </p>
+      )}
       <div className="flex gap-2 sm:col-span-2">
         <Button type="submit" disabled={busy || ibanBad}>
           {busy && <Loader2 className="animate-spin" />} {submitLabel}
@@ -366,7 +441,13 @@ function ProfileForm({
 }
 
 /** Der Recovery-Code wird genau einmal gezeigt. */
-function RecoveryCodeDialog({ code, onClose }: { code: string | null; onClose: () => void }) {
+function RecoveryCodeDialog({
+  code,
+  onClose,
+}: {
+  code: string | null;
+  onClose: () => void;
+}) {
   const [copied, setCopied] = React.useState(false);
   const [noted, setNoted] = React.useState(false);
   return (
@@ -380,12 +461,16 @@ function RecoveryCodeDialog({ code, onClose }: { code: string | null; onClose: (
         }
       }}
     >
-      <DialogContent className="sm:max-w-md" onInteractOutside={(e) => e.preventDefault()}>
+      <DialogContent
+        className="sm:max-w-md"
+        onInteractOutside={(e) => e.preventDefault()}
+      >
         <DialogHeader>
           <DialogTitle>Dein Recovery-Code</DialogTitle>
           <DialogDescription>
-            Screenshot machen oder aufschreiben. Wenn dein Passkey weg ist, kommst du nur damit wieder an dein Konto
-            und dein Profil. Er wird nicht noch einmal angezeigt.
+            Screenshot machen oder aufschreiben. Wenn dein Passkey weg ist,
+            kommst du nur damit wieder an dein Konto und dein Profil. Er wird
+            nicht noch einmal angezeigt.
           </DialogDescription>
         </DialogHeader>
         <p className="rounded-lg bg-accent px-4 py-3 text-center font-mono text-lg tracking-wider select-all">
@@ -407,7 +492,12 @@ function RecoveryCodeDialog({ code, onClose }: { code: string | null; onClose: (
           {copied ? <Check /> : <Copy />} {copied ? "Kopiert" : "Kopieren"}
         </Button>
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={noted} onChange={(e) => setNoted(e.target.checked)} className="size-4" />
+          <input
+            type="checkbox"
+            checked={noted}
+            onChange={(e) => setNoted(e.target.checked)}
+            className="size-4"
+          />
           Ich habe den Code sicher aufbewahrt.
         </label>
         <DialogFooter>
@@ -435,7 +525,8 @@ function ResetProfile() {
         <DialogHeader>
           <DialogTitle>Profil neu eingeben?</DialogTitle>
           <DialogDescription>
-            Das verschlüsselte Profil wird gelöscht, danach legst du es neu an. Strecken und Verlauf bleiben.
+            Das verschlüsselte Profil wird gelöscht, danach legst du es neu an.
+            Strecken und Verlauf bleiben.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
@@ -468,6 +559,8 @@ function ResetProfile() {
 /** Kurzform fürs Antragsformular: für wen, oder Hinweis zum Entsperren */
 export function useProfileSummary() {
   const profile = useUnlockedProfile();
-  const { data: state } = useSWR<ProfileState>("/api/profile", { revalidateOnFocus: false });
+  const { data: state } = useSWR<ProfileState>("/api/profile", {
+    revalidateOnFocus: false,
+  });
   return { profile, hasProfile: state ? !!state.profile : undefined };
 }

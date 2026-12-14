@@ -8,7 +8,7 @@ import { AlertTriangle, Check, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { dateTime, hm, monthLabel, serviceDate } from "@/lib/format";
-import type { DelayCase } from "@/lib/types";
+import type { Chain, DelayCase } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { health, useStatus } from "@/components/app-shell";
 import {
@@ -21,6 +21,29 @@ import {
 import { DelayTile, LineBadge, Route } from "@/components/bits";
 import { MonthBoard } from "@/components/month-board";
 import { ClaimMeter } from "@/components/claim-meter";
+import { ChainRow } from "@/components/route-chains";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+
+type ReviewMode = "cases" | "routes";
+const MODE_KEY = "tracker.reviewMode";
+
+/** Einzeln (✓/✗ je Zug) oder smart (Routen mit Umstiegen); im Browser gemerkt */
+const modeListeners = new Set<() => void>();
+function useReviewMode(): [ReviewMode, (m: ReviewMode) => void] {
+  const mode = React.useSyncExternalStore(
+    (cb) => {
+      modeListeners.add(cb);
+      return () => modeListeners.delete(cb);
+    },
+    () => (localStorage.getItem(MODE_KEY) === "routes" ? "routes" : "cases"),
+    () => "cases" as ReviewMode,
+  );
+  const set = React.useCallback((m: ReviewMode) => {
+    localStorage.setItem(MODE_KEY, m);
+    modeListeners.forEach((cb) => cb());
+  }, []);
+  return [mode, set];
+}
 
 const OUT_MS = 180; // so lange klappt eine Zeile weg
 
@@ -31,6 +54,10 @@ export default function BoardPage() {
     mutate,
   } = useSWR<DelayCase[]>("/api/review", { refreshInterval: 30_000 });
   const { data: status, mutate: mutateStatus } = useStatus();
+  const [mode, setMode] = useReviewMode();
+  const routes = useSWR<Chain[]>(mode === "routes" ? "/api/review/routes" : null, {
+    refreshInterval: 30_000,
+  });
   const { mutate: mutateKey } = useSWRConfig();
   const [leaving, setLeaving] = React.useState<Set<number>>(new Set());
   const h = status && health(status);
@@ -102,8 +129,33 @@ export default function BoardPage() {
         )}
       >
         {showReview && (
-          <Board title={<>Zu prüfen {n > 0 && <Count n={n} />}</>}>
-            {error ? (
+          <Board
+            title={<>Zu prüfen {n > 0 && <Count n={n} />}</>}
+            aside={
+              <ToggleGroup
+                type="single"
+                value={mode}
+                onValueChange={(v) => v && setMode(v as ReviewMode)}
+                className="w-auto shrink-0"
+              >
+                <ToggleGroupItem value="cases" className="h-7 px-2.5 text-xs">
+                  Einzeln
+                </ToggleGroupItem>
+                <ToggleGroupItem value="routes" className="h-7 px-2.5 text-xs">
+                  Routen
+                </ToggleGroupItem>
+              </ToggleGroup>
+            }
+          >
+            {mode === "routes" ? (
+              routes.error ? (
+                <ErrorNotice error={routes.error} onRetry={() => routes.mutate()} />
+              ) : !routes.data ? (
+                <BoardSkeleton rows={Math.min(status?.review ?? 2, 4)} />
+              ) : (
+                routes.data.map((c) => <ChainRow key={c.id} c={c} />)
+              )
+            ) : error ? (
               <ErrorNotice error={error} onRetry={() => mutate()} />
             ) : !cases ? (
               <BoardSkeleton rows={Math.min(status?.review ?? 2, 4)} />

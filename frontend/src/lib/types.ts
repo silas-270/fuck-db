@@ -174,3 +174,42 @@ export type ClaimDraft = {
   body: string;
   attachments: ClaimAttachment[];
 };
+
+/** Smarter Modus: Abschnitt einer Kette (backend/src/tracker/smart/chains.py) */
+export type ChainLeg = {
+  run_id: number;
+  case_id: number | null;
+  line: string;
+  train_number: string;
+  from_name: string;
+  to_name: string;
+  planned_dep: string;
+  actual_dep: string | null;
+  planned_arr: string;
+  actual_arr: string | null;
+  arr_delay_min: number | null;
+  arrived: boolean;
+  cancelled: boolean;
+  /** derselbe Zug wie der Abschnitt davor: sitzen bleiben */
+  through: boolean;
+  /** laut Fahrplan wäre es dieser Zug gewesen (Anschluss verpasst oder ausgefallen) */
+  planned_instead: string | null;
+};
+
+/** Smarter Modus: Fahrt über eine ganze Route, ausgehend von offenen Fällen */
+export type Chain = {
+  id: string;
+  route: string[];
+  from_name: string;
+  to_name: string;
+  /** deckt die Route von Anfang bis Ende ab */
+  complete: boolean;
+  status: "done" | "open" | "uncertain";
+  planned_dep: string;
+  planned_arr: string;
+  actual_arr: string | null;
+  /** Verspätung am Ziel der Kette gegenüber der Soll-Verbindung */
+  delay_min: number | null;
+  case_ids: number[];
+  legs: ChainLeg[];
+};

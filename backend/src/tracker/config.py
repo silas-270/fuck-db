@@ -112,7 +112,8 @@ class Settings:
     board_lookback: timedelta = timedelta(minutes=60)  # echte Werte bleiben so lange sichtbar
     board_window_min: int = 120
     close_timeout: timedelta = timedelta(hours=4)  # ohne echte Ankunft: nach Soll-Ende ohne Fall schließen
-    purge_after: timedelta = timedelta(days=2)  # geschlossene Fahrten ohne offenen Fall löschen
+    # geschlossene Fahrten ohne offenen Fall löschen; so lange dienen sie als Anschlüsse (smarter Modus)
+    purge_after: timedelta = timedelta(days=40)
     match_window: timedelta = timedelta(hours=6)  # Zuordnung ohne journeyId
     max_requests_per_second: int = 8  # API erlaubt 10/s, etwas Abstand
     tick_seconds: float = 30.0

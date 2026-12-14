@@ -1,5 +1,6 @@
 """Ausfälle der Datenquelle, Neustarts, Abfragevolumen, Prüfliste und Aufräumen."""
 
+from dataclasses import replace
 from datetime import timedelta
 
 from conftest import at
@@ -134,6 +135,7 @@ def test_accept_moves_case_to_month_store(h, line):
 
 
 def test_purge_removes_old_runs_but_keeps_confirmed(h, line):
+    h.engine.s = replace(h.engine.s, purge_after=timedelta(days=2))
     h.world.train(line, "170", at(6, 0), delays=30)
     h.world.train(line, "171", at(7, 0), delays=30)
     h.world.train(line, "172", at(8, 0), delays=1)
@@ -149,6 +151,27 @@ def test_purge_removes_old_runs_but_keeps_confirmed(h, line):
         assert conn.execute("SELECT count(*) FROM run_stops").fetchone()[0] == 0
         assert conn.execute("SELECT count(*) FROM stop_obs").fetchone()[0] == 0
     assert [c["train_number"] for c in h.confirmed()] == ["170"]
+
+
+def test_punctual_runs_are_kept_trimmed_to_a_and_b(h, line):
+    """Pünktliche Fahrten bleiben 40 Tage als Anschlüsse (smarter Modus), aber nur mit A und B."""
+    h.world.train(line, "175", at(6, 0), delays=2)
+    h.world.train(line, "176", at(7, 0), delays=30)
+    h.watch(line)
+    h.run_until(at(10, 0, day=10), step=timedelta(minutes=30))
+    assert [r["train_number"] for r in h.runs()] == ["175", "176"]
+    with h.db.connect() as conn:
+        kept = {
+            r["train_number"]: sorted((s["eva"], s["kind"]) for s in conn.execute(
+                "SELECT eva, kind FROM run_stops WHERE run_id = ?", (r["id"],)))
+            for r in conn.execute("SELECT id, train_number FROM runs")
+        }
+        assert conn.execute(
+            "SELECT count(*) FROM stop_obs WHERE run_id = (SELECT id FROM runs WHERE train_number = '175')"
+        ).fetchone()[0] == 0
+    a, b = line.stations[0].eva, line.stations[-1].eva
+    assert kept["175"] == sorted([(a, "dep"), (b, "arr")])
+    assert len(kept["176"]) > 2  # Fall: alle Halte bleiben für die Prüfliste
 
 
 def test_closed_run_is_not_recreated_within_lookback(h, line):

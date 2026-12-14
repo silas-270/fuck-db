@@ -581,6 +581,18 @@ def delete_receipt(conn: sqlite3.Connection, month: str) -> bool:
 
 
 # --- Aufräumen --------------------------------------------------------------
+def trim_run(conn: sqlite3.Connection, run_id: int) -> None:
+    """Geschlossene Fahrt ohne Fall: nur Abfahrt an A und Ankunft an B bleiben (Anschlüsse im smarten
+    Modus), Zwischenhalte und Verlauf fliegen raus, damit 40 Tage Aufbewahrung klein bleiben."""
+    conn.execute(
+        "DELETE FROM run_stops WHERE run_id = ? AND NOT ("
+        "(kind = 'dep' AND eva = (SELECT from_eva FROM runs WHERE id = ?)) OR "
+        "(kind = 'arr' AND eva = (SELECT to_eva FROM runs WHERE id = ?)))",
+        (run_id, run_id, run_id),
+    )
+    conn.execute("DELETE FROM stop_obs WHERE run_id = ?", (run_id,))
+
+
 def _delete_runs(conn: sqlite3.Connection, run_ids: list[int]) -> None:
     for i in range(0, len(run_ids), 500):
         chunk = run_ids[i : i + 500]
@@ -597,11 +609,13 @@ def _delete_orphan_watches(conn: sqlite3.Connection) -> None:
 
 
 def purge(conn: sqlite3.Connection, before: datetime) -> int:
-    """Geschlossene Fahrten ohne offenen Fall (vor `before`) und beendete Strecken löschen."""
+    """Geschlossene Fahrten ohne offenen Fall (vor `before`, bei entfernten Strecken sofort) und
+    beendete Strecken löschen."""
     run_ids = [
         r["id"]
         for r in conn.execute(
-            "SELECT id FROM runs WHERE state = 'closed' AND closed_at < ? "
+            "SELECT id FROM runs WHERE state = 'closed' "
+            "AND (closed_at < ? OR watch_id IN (SELECT id FROM watches WHERE active = 0)) "
             "AND id NOT IN (SELECT run_id FROM delay_cases)",
             (ts(before),),
         )

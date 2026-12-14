@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from importlib import resources
 from pathlib import Path
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 
 # Verlustfreie Schritte: Version -> Anweisungen auf die nächste Version
 MIGRATIONS = {
@@ -36,6 +36,8 @@ MIGRATIONS = {
         "ALTER TABLE runs ADD COLUMN operator TEXT",
         "ALTER TABLE confirmed_cases ADD COLUMN operator TEXT",
     ],
+    # Fahrten bleiben länger (Anschlüsse für den smarten Modus), daher Index für die Zeitsuche
+    6: ["CREATE INDEX IF NOT EXISTS runs_start ON runs(watch_id, planned_start)"],
 }
 
 

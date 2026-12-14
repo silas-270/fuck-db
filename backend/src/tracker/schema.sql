@@ -1,4 +1,4 @@
--- Schema v6. Zeiten immer als ISO-8601 in UTC.
+-- Schema v7. Zeiten immer als ISO-8601 in UTC.
 CREATE TABLE IF NOT EXISTS stations (
     eva TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -60,6 +60,7 @@ CREATE TABLE IF NOT EXISTS runs (
 );
 CREATE INDEX IF NOT EXISTS runs_state ON runs(state);
 CREATE INDEX IF NOT EXISTS runs_train ON runs(watch_id, train_number);
+CREATE INDEX IF NOT EXISTS runs_start ON runs(watch_id, planned_start);  -- Anschlusssuche (smart/)
 
 CREATE TABLE IF NOT EXISTS run_stops (
     run_id INTEGER NOT NULL REFERENCES runs(id),

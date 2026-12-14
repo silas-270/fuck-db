@@ -7,7 +7,7 @@ tick():
   4. Abschluss – Fahrt endet mit echter Ankunft an B; Ankunft >= 20 min zu spät -> Fall in die Prüfliste
      (Teil C Nr. 8.1 Deutschlandtarif: maßgeblich ist die Verspätung am Zielbahnhof, siehe claim.py)
   5. Anträge   – Monat mit erreichter Obergrenze oder abgelaufener Monat mit Anspruch: Antrag vorbereiten
-  6. Aufräumen – alte geschlossene Fahrten ohne offenen Fall löschen
+  6. Aufräumen – geschlossene Fahrten ohne Fall auf A/B kürzen, nach 40 Tagen löschen
 """
 
 from __future__ import annotations
@@ -179,6 +179,8 @@ class Engine:
             if reason == "arrived" and self._is_case(conn, run):
                 repo.create_case(conn, run.id, now)
                 rep.cases += 1
+            else:
+                repo.trim_run(conn, run.id)
 
     def _close_reason(self, run: repo.RunRow, now: datetime) -> str | None:
         if run.planned_end is None:

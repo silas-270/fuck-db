@@ -4,9 +4,8 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import useSWR from "swr";
-import { LogOut } from "lucide-react";
+import { CircleUserRound } from "lucide-react";
 
-import { setToken } from "@/lib/api";
 import { hm, dateTime, minutesSince } from "@/lib/format";
 import type { Status } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -114,14 +113,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </span>
           )}
           <StatusLight status={status} />
-          <button
-            onClick={() => setToken(null)}
-            title="Abmelden"
-            className="-mr-2 flex size-9 items-center justify-center rounded-lg text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring"
+          <Link
+            href="/konto/"
+            title="Konto"
+            aria-current={norm(pathname) === "/konto" ? "page" : undefined}
+            className={cn(
+              "-mr-2 flex size-9 items-center justify-center rounded-lg transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring",
+              norm(pathname) === "/konto" ? "bg-accent text-foreground" : "text-muted-foreground",
+            )}
           >
-            <LogOut className="size-4" />
-            <span className="sr-only">Abmelden</span>
-          </button>
+            <CircleUserRound className="size-4" />
+            <span className="sr-only">Konto</span>
+          </Link>
         </div>
       </TopBar>
       <main className={cn(WIDTH, "w-full flex-1 py-6 sm:py-8")}>{children}</main>

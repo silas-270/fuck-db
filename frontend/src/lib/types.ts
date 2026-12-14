@@ -213,3 +213,8 @@ export type Chain = {
   case_ids: number[];
   legs: ChainLeg[];
 };
+
+export type Me = { id: number; name: string; is_admin: boolean };
+
+export type Invite = { id: number; note: string; created_at: string; expires_at: string };
+export type NewInvite = Invite & { url: string };

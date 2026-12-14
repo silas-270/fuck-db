@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from importlib import resources
 from pathlib import Path
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 # Verlustfreie Schritte: Version -> Anweisungen auf die nächste Version
 MIGRATIONS = {
@@ -38,6 +38,7 @@ MIGRATIONS = {
     ],
     # Fahrten bleiben länger (Anschlüsse für den smarten Modus), daher Index für die Zeitsuche
     6: ["CREATE INDEX IF NOT EXISTS runs_start ON runs(watch_id, planned_start)"],
+    7: [],  # Konten: nur neue Tabellen, die schema.sql anlegt
 }
 
 

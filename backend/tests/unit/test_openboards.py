@@ -6,7 +6,7 @@ from pathlib import Path
 
 import httpx
 import pytest
-from conftest import at
+from conftest import at, login
 
 from tracker.model import Kind, StopRef, TimeType, Watch
 from tracker.source.base import AuthError, SourceError
@@ -273,6 +273,7 @@ def test_connections_from_real_board(deps, arrs, db, clock):
     stgt = next(v.eva for v in mex(deps).via if v.name == "Stuttgart Hbf")
     app = create_app(Settings(source="sim"), db, Fixed(), clock)
     with TestClient(app) as c:
+        login(c, db, clock)
         r = c.get("/api/connections", params={"from_eva": HN, "to_eva": stgt, "direction": "fwd"})
     fwd = r.json()["fwd"]
     # MEX18 und RE8 bedienen beide Heilbronn -> Stuttgart; S4/RB83 & Co. nicht
@@ -390,6 +391,7 @@ def test_connections_show_coupled_part_as_note_not_as_line(rt_deps, db, clock):
     wendlingen = next(v.eva for v in mex(rt_deps, "19324").via if v.name.startswith("Wendlingen"))
     app = create_app(Settings(source="sim"), db, Fixed(), clock)
     with TestClient(app) as c:
+        login(c, db, clock)
         r = c.get("/api/connections", params={"from_eva": RT, "to_eva": wendlingen, "direction": "fwd"})
     lines = {g["line_name"]: g for g in r.json()["fwd"]["lines"]}
     assert "RB10a" not in lines

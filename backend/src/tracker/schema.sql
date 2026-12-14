@@ -1,4 +1,4 @@
--- Schema v7. Zeiten immer als ISO-8601 in UTC.
+-- Schema v8. Zeiten immer als ISO-8601 in UTC.
 CREATE TABLE IF NOT EXISTS stations (
     eva TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -149,3 +149,44 @@ CREATE TABLE IF NOT EXISTS receipts (
     data BLOB NOT NULL,
     uploaded_at TEXT NOT NULL
 );
+
+-- Konten (ACCOUNTS.md): Login nur per Passkey, Registrierung nur mit Einladung.
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY,
+    handle BLOB NOT NULL UNIQUE,                 -- WebAuthn user.id: zufällig, ohne Bezug zum Namen
+    name TEXT NOT NULL,
+    is_admin INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
+
+-- Passkeys: nur der öffentliche Schlüssel
+CREATE TABLE IF NOT EXISTS credentials (
+    id BLOB PRIMARY KEY,                         -- Credential-ID
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    public_key BLOB NOT NULL,                    -- COSE
+    sign_count INTEGER NOT NULL DEFAULT 0,
+    transports TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL,
+    last_used_at TEXT
+);
+CREATE INDEX IF NOT EXISTS credentials_user ON credentials(user_id);
+
+-- Offene Einladungen; beim Einlösen wird die Zeile gelöscht. Gespeichert ist nur der Hash des Tokens.
+CREATE TABLE IF NOT EXISTS invites (
+    id INTEGER PRIMARY KEY,
+    token_hash TEXT NOT NULL UNIQUE,
+    note TEXT NOT NULL DEFAULT '',               -- für wen (Vorschlag für den Namen)
+    is_admin INTEGER NOT NULL DEFAULT 0,
+    created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+);
+
+-- Anmeldungen (Bearer-Token, nur der Hash liegt hier); verfallen nach langer Nichtnutzung
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL,
+    last_seen_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);

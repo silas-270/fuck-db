@@ -1,12 +1,14 @@
-// Zugriff aufs Backend. Login = HTTP Basic, die Zugangsdaten liegen nur im localStorage des Browsers.
+// Zugriff aufs Backend. Login per Passkey; das Sitzungs-Token (Bearer) liegt nur im localStorage des Browsers.
 
 import { isMock, mockApi, mockFileUrl } from "@/lib/mock";
+import { createPasskey, getPasskey } from "@/lib/passkey";
+import type { Me } from "@/lib/types";
 
 export const API_URL = (
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"
 ).replace(/\/$/, "");
 
-const KEY = "tracker.auth";
+const KEY = "tracker.session";
 const listeners = new Set<() => void>();
 
 export function getToken(): string | null {
@@ -23,11 +25,6 @@ export function setToken(token: string | null) {
 export function onTokenChange(l: () => void): () => void {
   listeners.add(l);
   return () => listeners.delete(l);
-}
-
-export function basicToken(user: string, password: string): string {
-  const bytes = new TextEncoder().encode(`${user}:${password}`); // auch Umlaute im Passwort
-  return btoa(String.fromCharCode(...bytes));
 }
 
 export class ApiError extends Error {
@@ -64,7 +61,7 @@ export async function api<T>(
       ...init,
       headers: {
         ...(init.body ? { "Content-Type": "application/json" } : {}),
-        ...(token ? { Authorization: `Basic ${token}` } : {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...init.headers,
       },
     });
@@ -107,7 +104,7 @@ export function uploadReceipt(
 export async function fileObjectUrl(path: string): Promise<string> {
   if (isMock()) return mockFileUrl(path);
   const res = await fetch(`${API_URL}${path}`, {
-    headers: { Authorization: `Basic ${getToken()}` },
+    headers: { Authorization: `Bearer ${getToken()}` },
   });
   if (!res.ok) throw new ApiError(res.status, "Datei nicht abrufbar");
   return URL.createObjectURL(await res.blob());
@@ -124,4 +121,44 @@ export async function openFile(path: string) {
     win?.close();
     throw e;
   }
+}
+
+type Ceremony = { challenge_id: string; options: Record<string, unknown> };
+type SignedIn = { token: string; user: Me };
+
+/** Anmelden mit einem Passkey dieses Geräts (oder per QR-Code vom Handy) */
+export async function signIn(): Promise<void> {
+  if (isMock()) return setToken("mock");
+  const c = await api<Ceremony>("/api/auth/login/options", { method: "POST" }, null);
+  const credential = await getPasskey(c.options);
+  const r = await api<SignedIn>(
+    "/api/auth/login/verify",
+    { method: "POST", body: JSON.stringify({ challenge_id: c.challenge_id, credential }) },
+    null,
+  );
+  setToken(r.token);
+}
+
+/** Einladung einlösen: Passkey erstellen, danach ist man angemeldet */
+export async function register(invite: string, name: string): Promise<void> {
+  if (isMock()) return setToken("mock");
+  const c = await api<Ceremony>(
+    "/api/auth/register/options",
+    { method: "POST", body: JSON.stringify({ token: invite, name }) },
+    null,
+  );
+  const credential = await createPasskey(c.options);
+  const r = await api<SignedIn>(
+    "/api/auth/register/verify",
+    { method: "POST", body: JSON.stringify({ challenge_id: c.challenge_id, credential }) },
+    null,
+  );
+  setToken(r.token);
+}
+
+export async function signOut(): Promise<void> {
+  try {
+    await api("/api/auth/logout", { method: "POST" });
+  } catch {} // abgemeldet wird lokal ohnehin
+  setToken(null);
 }

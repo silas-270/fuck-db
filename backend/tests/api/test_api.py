@@ -3,8 +3,8 @@
 from conftest import at
 
 
-def test_health_is_public(client):
-    r = client.get("/health", auth=None)
+def test_health_is_public(anon):
+    r = anon.get("/health")
     assert r.status_code == 200 and r.json()["ok"] is True
 
 
@@ -12,7 +12,7 @@ def _eva(h, name):
     return h.world.station(name).eva
 
 
-def test_everything_else_needs_login(client):
+def test_everything_else_needs_login(anon):
     for path in [
         "/api/delays",
         "/api/watches",
@@ -21,10 +21,11 @@ def test_everything_else_needs_login(client):
         "/api/review/routes",
         "/api/profile",
     ]:
-        r = client.get(path, auth=None)
+        r = anon.get(path)
         assert r.status_code == 401, path
         assert "www-authenticate" not in r.headers  # kein Browser-Popup, das Frontend hat ein Login
-        assert client.get(path, auth=("admin", "falsch")).status_code == 401, path
+        assert anon.get(path, headers={"Authorization": "Bearer falsch"}).status_code == 401, path
+        assert anon.get(path, headers={"Authorization": "Basic YWRtaW46Z2VoZWlt"}).status_code == 401
 
 
 def test_old_html_dashboard_is_gone(client):
@@ -188,15 +189,13 @@ def test_add_watch_needs_regional_trains(client, h, world, line):
     assert client.post("/api/watches", json={**body, "direction": "sideways"}).status_code == 422
 
 
-def test_app_refuses_to_start_without_password_outside_demo(settings, h):
+def test_app_refuses_to_start_without_profile_outside_demo(settings, h):
     import pytest
 
     from tracker.config import Profile
     from tracker.web.app import create_app
 
-    with pytest.raises(RuntimeError, match="PASSWORD"):
-        create_app(settings.with_(source="openboards"), h.db, h.source, h.clock)
-    s = settings.with_(source="openboards", dashboard_password_hash="x")
+    s = settings.with_(source="openboards")
     with pytest.raises(RuntimeError, match="USER_CONTRACT_NUMBER"):
         create_app(s, h.db, h.source, h.clock)
     create_app(s.with_(profile=Profile.demo()), h.db, h.source, h.clock)  # vollständig: startet
@@ -224,14 +223,6 @@ def test_profile_from_env_and_masking(monkeypatch, client):
     monkeypatch.setenv("TRACKER_SOURCE", "sim")
     assert Settings.from_env().profile == Profile.demo()  # Demo ohne Profil: Demo-Profil
     assert client.get("/api/profile").json()["iban"] == ""
-
-
-def test_auth_hashing():
-    from tracker.web.auth import hash_password, verify_password
-
-    hsh = hash_password("pw")
-    assert verify_password("pw", hsh) and not verify_password("nein", hsh)
-    assert not verify_password("pw", "kaputt") and not verify_password("pw", "md5$a$b")
 
 
 def test_bundled_station_list_loads(db):

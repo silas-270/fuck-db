@@ -125,10 +125,10 @@ class Settings:
     db_client_id: str = ""
     db_api_key: str = field(default="", repr=False)
     openboards_url: str = "https://apis.deutschebahn.com/db-api-marketplace/apis/open-boards/v1"
-    dashboard_user: str = "admin"
-    dashboard_password_hash: str = field(default="", repr=False)
-    # Origins des Frontends (CORS), z. B. GitHub Pages; lokal der Next.js-Dev-Server
+    # Origins des Frontends (CORS), z. B. GitHub Pages; lokal der Next.js-Dev-Server.
+    # Zugleich die Origins, an denen Passkeys gelten (RP-ID = Hostname der Origin).
     cors_origins: tuple[str, ...] = ("http://localhost:3000",)
+    frontend_url: str = "http://localhost:3000"  # für Einladungslinks, mit Pfad (GitHub Pages: /fuck-db)
     profile: Profile = field(default_factory=Profile)
 
     @property
@@ -154,13 +154,12 @@ class Settings:
             sim_speed=float(e.get("SIM_SPEED", 60)),
             db_client_id=e.get("DB_CLIENT_ID", ""),
             db_api_key=e.get("DB_API_KEY", ""),
-            dashboard_user=e.get("DASHBOARD_USER", "admin"),
-            dashboard_password_hash=e.get("DASHBOARD_PASSWORD_HASH", ""),
             cors_origins=tuple(
                 o.strip().rstrip("/")
                 for o in e.get("CORS_ORIGINS", "http://localhost:3000").split(",")
                 if o.strip()
             ),
+            frontend_url=e.get("FRONTEND_URL", "http://localhost:3000").rstrip("/"),
             profile=profile,
         )
 
@@ -168,8 +167,6 @@ class Settings:
         """Startprüfung außerhalb des Demo-Modus."""
         if self.demo:
             return
-        if not self.dashboard_password_hash:
-            raise RuntimeError("DASHBOARD_PASSWORD_HASH fehlt (nur im Demo-Modus optional)")
         if missing := self.profile.missing():
             raise RuntimeError("Profil unvollständig, fehlende Variablen: " + ", ".join(missing))
 

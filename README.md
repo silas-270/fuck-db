@@ -50,7 +50,10 @@ TRACKER_SOURCE=sim uv run python -m tracker.main     # Demo ohne API-Key, simuli
 
 # Terminal 2: Frontend
 cd frontend && npm install && npm run dev
-# → http://localhost:3000  (im Demo-Modus geht jedes Passwort)
+# → http://localhost:3000
+
+# Terminal 3: erstes Konto (Admin), Link im Browser öffnen und Passkey anlegen
+cd backend && TRACKER_SOURCE=sim uv run python -m tracker.accounts invite --admin
 ```
 Das Frontend spricht `NEXT_PUBLIC_API_URL` an (Default `http://localhost:8000`, siehe `frontend/.env.example`).
 Das Backend erlaubt nur die Origins aus `CORS_ORIGINS` (Default `http://localhost:3000`).
@@ -61,12 +64,15 @@ Das Backend erlaubt nur die Origins aus `CORS_ORIGINS` (Default `http://localhos
   `railway up --service backend --no-gitignore` (die CLI wertet sonst die `.gitignore` falsch aus und lässt
   `src/tracker/data/` weg; `.railwayignore` hält `.env`, `.venv` und Tests draußen). Variablen aus `backend/.env.example`.
   `CORS_ORIGINS=https://silas-270.github.io` setzen. Ohne vollständiges Profil (`USER_*`) startet das Backend
-  außerhalb des Demo-Modus nicht. Passwort-Hash: `uv run python -m tracker.web.auth 'passwort'`.
+  außerhalb des Demo-Modus nicht. `FRONTEND_URL=https://silas-270.github.io/fuck-db` setzen (Einladungslinks).
 - **Frontend (GitHub Pages)**: `.github/workflows/pages.yml` baut bei jedem Push auf `main`
   (`frontend/**`) und veröffentlicht `frontend/out`. Einmalig: Settings → Pages → Source „GitHub Actions“
   und die Repository-Variable `API_URL` (öffentliche Backend-URL) setzen.
-- **Login**: Das Frontend fragt Benutzer und Passwort ab und schickt sie per HTTP Basic an die API; sie
-  liegen nur im localStorage des Browsers (Abmelden löscht sie).
+- **Login**: nur per Passkey, Konten nur per Einladungslink (Plan: `ACCOUNTS.md`). Das Sitzungs-Token liegt
+  im localStorage des Browsers, in der DB nur sein Hash; nach 90 Tagen ohne Nutzung verfällt es.
+  Admins laden auf der Seite **Konto** ein. Die erste Einladung (Admin) kommt von der Kommandozeile:
+  `railway ssh --service backend -- sh -c 'cd /app && uv run --no-sync python -m tracker.accounts invite --admin'`.
+  Passkeys gelten je Origin: Ein auf localhost angelegter Passkey funktioniert nicht auf GitHub Pages.
 
 ## Tests
 ```bash

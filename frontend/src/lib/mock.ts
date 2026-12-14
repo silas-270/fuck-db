@@ -9,6 +9,7 @@ import type {
   ClaimDraft,
   Connections,
   DelayCase,
+  Invite,
   LineGroup,
   Profile,
   Receipt,
@@ -490,6 +491,8 @@ function status(sc: Scenario): Status {
   };
 }
 
+let invites: Invite[] = [];
+
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function mockApi<T>(
@@ -503,14 +506,23 @@ export async function mockApi<T>(
   const url = new URL(path, "http://mock");
   const method = (init.method ?? "GET").toUpperCase();
   const route = `${method} ${url.pathname}`;
+  let m: RegExpMatchArray | null;
 
-  // Login: jedes Passwort außer „falsch“
+  // Login: Im Mock reicht ein Klick auf „Mit Passkey anmelden“
+  if (route === "POST /api/auth/invite") return { note: "Max", expires_at: dayOffset(7) } as T;
   if (!token) throw new ApiError(401, "Nicht angemeldet");
-  try {
-    if (atob(token).endsWith(":falsch"))
-      throw new ApiError(401, "Benutzer oder Passwort falsch");
-  } catch (e) {
-    if (e instanceof ApiError) throw e;
+  if (route === "GET /api/me") return { id: 1, name: "Mock-Admin", is_admin: true } as T;
+  if (route === "POST /api/auth/logout") return undefined as T;
+  if (route === "GET /api/invites") return invites as T;
+  if (route === "POST /api/invites") {
+    const note = JSON.parse(String(init.body ?? "{}")).note ?? "";
+    const inv = { id: invites.length + 1, note, created_at: dayOffset(0), expires_at: dayOffset(7) };
+    invites = [inv, ...invites];
+    return { ...inv, url: `${window.location.origin}/einladung/#mock-${inv.id}` } as T;
+  }
+  if ((m = route.match(/^DELETE \/api\/invites\/(\d+)$/))) {
+    invites = invites.filter((i) => i.id !== Number(m![1]));
+    return undefined as T;
   }
 
   const failing =
@@ -523,8 +535,6 @@ export async function mockApi<T>(
       503,
       "Backend nicht erreichbar (Mock: Fehler eingeschaltet)",
     );
-
-  let m: RegExpMatchArray | null;
 
   if (route === "GET /api/status") return status(sc) as T;
   if (route === "GET /api/profile") return PROFILE as T;

@@ -7,9 +7,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel
 
 from tracker import claim, euform, repo
@@ -21,6 +20,7 @@ from tracker.model import Kind, coupled_through, norm_line
 from tracker.smart.chains import smart_review
 from tracker.source.base import Source, SourceError
 from tracker.web import auth
+from tracker.web.auth import User
 
 MONTH = re.compile(r"^\d{4}-\d{2}$")
 
@@ -33,24 +33,6 @@ RECEIPT_TYPES = {
     "image/tiff": ".tif",
 }
 RECEIPT_MAX_BYTES = 5 * 1024 * 1024
-
-
-_basic = HTTPBasic(auto_error=False)
-
-
-def require_user(request: Request, creds: Annotated[HTTPBasicCredentials | None, Depends(_basic)]) -> str:
-    settings: Settings = request.app.state.settings
-    if not settings.dashboard_password_hash:
-        return "demo"  # nur im Demo-Modus erlaubt, siehe Settings.check
-    if creds and auth.check(
-        creds.username, creds.password, settings.dashboard_user, settings.dashboard_password_hash
-    ):
-        return creds.username
-    # Bewusst ohne WWW-Authenticate: Das Frontend hat ein eigenes Login, kein Browser-Popup.
-    raise HTTPException(401, "Login erforderlich")
-
-
-User = Annotated[str, Depends(require_user)]
 
 
 Direction = Literal["fwd", "back", "both"]
@@ -91,6 +73,8 @@ def create_app(settings: Settings, db: Database, source: Source, clock: Clock) -
 
     app = FastAPI(title="Verspätungs-Tracker", docs_url="/api/docs", redoc_url=None)
     app.state.settings = settings
+    app.state.db = db
+    app.state.clock = clock
     app.add_middleware(  # Frontend liegt auf einer anderen Origin (GitHub Pages)
         CORSMiddleware,
         allow_origins=list(settings.cors_origins),
@@ -98,6 +82,7 @@ def create_app(settings: Settings, db: Database, source: Source, clock: Clock) -
         allow_headers=["Authorization", "Content-Type"],
         max_age=600,
     )
+    app.include_router(auth.router(settings, db, clock))
 
     def current_month() -> str:
         return to_berlin(clock.now()).strftime("%Y-%m")

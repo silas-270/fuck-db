@@ -71,25 +71,39 @@ def back(lines):
 
 
 # --- Web ---------------------------------------------------------------------
-PASSWORD = "geheim"
+ORIGIN = "http://localhost:3000"  # Frontend-Origin (Default von CORS_ORIGINS), zugleich Passkey-Origin
 
 
 @pytest.fixture
-def web_settings(settings) -> Settings:
-    from tracker.web.auth import hash_password
-
-    return settings.with_(dashboard_password_hash=hash_password(PASSWORD, salt=b"0" * 16))
-
-
-@pytest.fixture
-def client(h, lines, web_settings):
-    """Web-Client gegen dieselbe Simulation wie `h` (gleiche DB, Uhr, Welt)."""
-    from fastapi.testclient import TestClient
-
+def app(h, lines, settings):
+    """App gegen dieselbe Simulation wie `h` (gleiche DB, Uhr, Welt)."""
     from tracker.web.app import create_app
 
     h.register_stations()
-    app = create_app(web_settings, h.db, h.source, h.clock)
-    with TestClient(app) as c:
-        c.auth = ("admin", PASSWORD)
+    return create_app(settings, h.db, h.source, h.clock)
+
+
+def login(c, db, clock, name: str = "Admin", *, is_admin: bool = True) -> None:
+    """Meldet den Client als neuen Nutzer an (ohne Passkey-Zeremonie, die testet test_accounts.py)."""
+    from tracker import accounts
+
+    with db.connect() as conn:
+        user = accounts.create_user(conn, name, clock.now(), is_admin=is_admin)
+        token = accounts.create_session(conn, user.id, clock.now())
+    c.headers["Authorization"] = f"Bearer {token}"
+
+
+@pytest.fixture
+def anon(app):
+    """Web-Client ohne Anmeldung."""
+    from fastapi.testclient import TestClient
+
+    with TestClient(app, headers={"Origin": ORIGIN}) as c:
         yield c
+
+
+@pytest.fixture
+def client(anon, h):
+    """Web-Client, angemeldet als Admin."""
+    login(anon, h.db, h.clock)
+    return anon

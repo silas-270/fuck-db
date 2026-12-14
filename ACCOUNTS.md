@@ -1,6 +1,6 @@
 # Account-System
 
-Plan für den Mehrnutzerbetrieb (nur für Freunde). Noch nicht gebaut.
+Plan für den Mehrnutzerbetrieb (nur für Freunde). Gebaut: Schritt 1 (siehe unten).
 
 ## Was Nutzer erleben
 
@@ -64,7 +64,7 @@ Ein Klick, alles weg, keine Datenreste.
 
 ## Reihenfolge beim Bauen
 
-1. Passkey-Login und Einladungslinks (ersetzt Basic-Auth)
+1. ✓ Passkey-Login und Einladungslinks (ersetzt Basic-Auth). PRF wird beim Anlegen schon angefragt, für Schritt 3.
 2. Strecken und Fälle pro Nutzer (das Backend ist heute auf einen Nutzer ausgelegt)
 3. Verschlüsseltes Profil mit Recovery-Code
 4. PDF im Browser, signierte Bestätigung, Gmail-Versand mit Reply-To und CC

@@ -1,13 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { Loader2 } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { KeyRound, Loader2 } from "lucide-react";
 
-import { api, ApiError, API_URL, basicToken, getToken, onTokenChange, setToken } from "@/lib/api";
-import type { Status } from "@/lib/types";
+import { API_URL, getToken, onTokenChange, signIn } from "@/lib/api";
+import { passkeyError, passkeysSupported } from "@/lib/passkey";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { ShellSkeleton } from "@/components/app-shell";
 import { Logo } from "@/components/logo";
 import { isMock } from "@/lib/mock";
@@ -17,77 +16,88 @@ function useToken(): string | null | undefined {
   return React.useSyncExternalStore(onTokenChange, getToken, () => undefined);
 }
 
+/** Seiten, die ohne Anmeldung erreichbar sind (ohne Kopfleiste) */
+export const PUBLIC_PATHS = ["/einladung"];
+
+export function isPublicPath(pathname: string): boolean {
+  const p = pathname.replace(/\/$/, "");
+  return PUBLIC_PATHS.includes(p);
+}
+
 export function AuthGate({ children }: { children: React.ReactNode }) {
   const token = useToken();
+  const pathname = usePathname();
+  if (isPublicPath(pathname)) return <>{children}</>;
   if (token === undefined) return <ShellSkeleton />;
   if (!token) return <Login />;
   return <>{children}</>;
 }
 
+/** Rahmen für Login und Einladung: Logo, Überschrift, schmale Spalte */
+export function AuthFrame({
+  title,
+  lead,
+  children,
+}: {
+  title: string;
+  lead: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <main className="flex flex-1 items-center justify-center p-4">
+        <div className="w-full max-w-sm">
+          <Logo size="lg" />
+          <h1 className="mt-10 text-2xl font-semibold tracking-tight">{title}</h1>
+          <div className="mt-1 text-sm text-pretty text-muted-foreground">{lead}</div>
+          {children}
+          <p className="mt-8 text-xs text-muted-foreground">
+            {isMock() ? "Mock-Daten: Anmelden ohne echten Passkey" : `Backend: ${API_URL}`}
+          </p>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+export function AuthError({ children }: { children: React.ReactNode }) {
+  return (
+    <p role="alert" className="rounded-lg bg-destructive/8 px-3 py-2 text-sm text-destructive">
+      {children}
+    </p>
+  );
+}
+
 function Login() {
-  const [user, setUser] = React.useState("admin");
-  const [password, setPassword] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const supported = passkeysSupported() || isMock();
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
+  async function submit() {
     setBusy(true);
     setError(null);
-    const token = basicToken(user, password);
     try {
-      await api<Status>("/api/status", {}, token);
-      setToken(token);
+      await signIn();
     } catch (err) {
-      setError(err instanceof ApiError && err.status === 401 ? "Benutzer oder Passwort falsch." : (err as Error).message);
+      setError(passkeyError(err));
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <div className="flex min-h-dvh flex-col">
-      <main className="flex flex-1 items-center justify-center p-4">
-        <div className="w-full max-w-sm">
-          <Logo size="lg" />
-          <h1 className="mt-10 text-2xl font-semibold tracking-tight">Bitte einsteigen.</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Verspätungen erkennen, prüfen, Geld zurückholen.</p>
-          <form onSubmit={submit} className="mt-6 grid gap-4">
-            <div className="grid gap-2">
-              <Label htmlFor="user" className="text-sm font-medium">
-                Benutzer
-              </Label>
-              <Input id="user" value={user} onChange={(e) => setUser(e.target.value)} autoComplete="username" />
-            </div>
-            <div className="grid gap-2">
-              <Label htmlFor="password" className="text-sm font-medium">
-                Passwort
-              </Label>
-              <Input
-                id="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete="current-password"
-                autoFocus
-                aria-invalid={!!error || undefined}
-              />
-            </div>
-            {error && (
-              <p role="alert" className="rounded-lg bg-destructive/8 px-3 py-2 text-sm text-destructive">
-                {error}
-              </p>
-            )}
-            <Button type="submit" size="lg" disabled={busy}>
-              {busy && <Loader2 className="animate-spin" />}
-              Anmelden
-            </Button>
-          </form>
-          <p className="mt-8 text-xs text-muted-foreground">
-            {isMock() ? "Mock-Daten: jedes Passwort außer „falsch“" : `Backend: ${API_URL}`}
-          </p>
-        </div>
-      </main>
-    </div>
+    <AuthFrame title="Bitte einsteigen." lead="Verspätungen erkennen, prüfen, Geld zurückholen.">
+      <div className="mt-6 grid gap-4">
+        {!supported && <AuthError>Dieser Browser kann keine Passkeys. Bitte einen aktuellen Browser nehmen.</AuthError>}
+        {error && <AuthError>{error}</AuthError>}
+        <Button size="lg" onClick={submit} disabled={busy || !supported} autoFocus>
+          {busy ? <Loader2 className="animate-spin" /> : <KeyRound />}
+          Mit Passkey anmelden
+        </Button>
+        <p className="text-sm text-muted-foreground">
+          Neu hier? Konten gibt es nur mit Einladungslink.
+        </p>
+      </div>
+    </AuthFrame>
   );
 }

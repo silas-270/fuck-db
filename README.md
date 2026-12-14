@@ -63,8 +63,7 @@ Das Backend erlaubt nur die Origins aus `CORS_ORIGINS` (Default `http://localhos
   Neustart immer (in den Service-Einstellungen, `railway.json` liest Railway nicht mehr). Deploy aus `backend/` mit
   `railway up --service backend --no-gitignore` (die CLI wertet sonst die `.gitignore` falsch aus und lässt
   `src/tracker/data/` weg; `.railwayignore` hält `.env`, `.venv` und Tests draußen). Variablen aus `backend/.env.example`.
-  `CORS_ORIGINS=https://silas-270.github.io` setzen. Ohne vollständiges Profil (`USER_*`) startet das Backend
-  außerhalb des Demo-Modus nicht. `FRONTEND_URL=https://silas-270.github.io/fuck-db` setzen (Einladungslinks).
+  `CORS_ORIGINS=https://silas-270.github.io` setzen. `FRONTEND_URL=https://silas-270.github.io/fuck-db` setzen (Einladungslinks).
 - **Frontend (GitHub Pages)**: `.github/workflows/pages.yml` baut bei jedem Push auf `main`
   (`frontend/**`) und veröffentlicht `frontend/out`. Einmalig: Settings → Pages → Source „GitHub Actions“
   und die Repository-Variable `API_URL` (öffentliche Backend-URL) setzen.
@@ -74,7 +73,11 @@ Das Backend erlaubt nur die Origins aus `CORS_ORIGINS` (Default `http://localhos
   `railway ssh --service backend -- sh -c 'cd /app && uv run --no-sync python -m tracker.accounts invite --admin'`.
   Passkeys gelten je Origin: Ein auf localhost angelegter Passkey funktioniert nicht auf GitHub Pages.
   Jeder Nutzer hat eigene Strecken, Fälle, Anträge und Rechnungen. Was vor den Konten da war, übernimmt der
-  erste Admin, ebenso (vorerst) das Profil aus den `USER_*`-Variablen. **Konto löschen** entfernt alles.
+  erste Admin. **Konto löschen** entfernt alles.
+- **Profil** (Name, Adresse, IBAN, Vertragsnummer, E-Mail): auf der Konto-Seite, im Browser verschlüsselt; der
+  Server speichert nur Chiffretext. Entsperrt wird per Passkey oder Recovery-Code. Das alte Profil aus den
+  `USER_*`-Variablen bietet die Konto-Seite dem ersten Admin einmalig zur Übernahme an; danach die Variablen
+  löschen. Bis Schritt 4 nutzt die Antragsvorschau (Formular, Text) noch die `USER_*`-Werte, falls gesetzt.
 
 ## Tests
 ```bash

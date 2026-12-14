@@ -492,6 +492,12 @@ function status(sc: Scenario): Status {
 }
 
 let invites: Invite[] = [];
+let mockProfile: {
+  ciphertext: string;
+  recovery_wrap: string;
+  keys: { credential_id: string; wrap: string }[];
+  updated_at: string;
+} | null = null;
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -514,6 +520,22 @@ export async function mockApi<T>(
   if (route === "GET /api/me") return { id: 1, name: "Mock-Admin", is_admin: true } as T;
   if (route === "POST /api/auth/logout" || route === "DELETE /api/me") return undefined as T;
   if (route === "GET /api/invites") return invites as T;
+  // Profil: Im Mock speichert der „Server“ die Chiffretexte im Speicher, die Krypto läuft echt
+  if (route === "GET /api/profile") return { profile: mockProfile, credentials: ["bW9jaw"] } as T;
+  if (route === "GET /api/profile/legacy") throw new ApiError(404, "Kein altes Profil");
+  if (route === "PUT /api/profile") {
+    const b = JSON.parse(String(init.body));
+    mockProfile = { ciphertext: b.ciphertext, recovery_wrap: b.recovery_wrap, keys: b.keys, updated_at: dayOffset(0) };
+    return undefined as T;
+  }
+  if (route === "PUT /api/profile/data" && mockProfile) {
+    mockProfile = { ...mockProfile, ciphertext: JSON.parse(String(init.body)).ciphertext };
+    return undefined as T;
+  }
+  if (route === "DELETE /api/profile") {
+    mockProfile = null;
+    return undefined as T;
+  }
   if (route === "POST /api/invites") {
     const note = JSON.parse(String(init.body ?? "{}")).note ?? "";
     const inv = { id: invites.length + 1, note, created_at: dayOffset(0), expires_at: dayOffset(7) };
@@ -537,7 +559,6 @@ export async function mockApi<T>(
     );
 
   if (route === "GET /api/status") return status(sc) as T;
-  if (route === "GET /api/profile") return PROFILE as T;
   if (route === "GET /api/review") return (sc.leer ? [] : review) as T;
 
   if ((m = route.match(/^POST \/api\/review\/(\d+)\/(accept|reject)$/))) {

@@ -20,7 +20,7 @@ from tracker.engine.claims import month_claim
 from tracker.model import Kind, coupled_through, norm_line
 from tracker.smart.chains import smart_review
 from tracker.source.base import Source, SourceError
-from tracker.web import auth
+from tracker.web import auth, profile
 from tracker.web.auth import User
 
 MONTH = re.compile(r"^\d{4}-\d{2}$")
@@ -84,6 +84,7 @@ def create_app(settings: Settings, db: Database, source: Source, clock: Clock) -
         max_age=600,
     )
     app.include_router(auth.router(settings, db, clock))
+    app.include_router(profile.router(settings, db, clock))
 
     def current_month() -> str:
         return to_berlin(clock.now()).strftime("%Y-%m")
@@ -236,10 +237,6 @@ def create_app(settings: Settings, db: Database, source: Source, clock: Clock) -
         with db.connect() as conn:
             st = repo.status(conn, user.id)
         return {**st, "now": to_berlin(clock.now()).isoformat(), "demo": settings.demo}
-
-    @app.get("/api/profile")
-    def api_profile(user: User) -> dict:
-        return profile_for(user).public()
 
     @app.get("/api/review")
     def api_review(user: User) -> list[dict]:

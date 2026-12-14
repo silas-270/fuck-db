@@ -2,6 +2,7 @@
 
 import { isMock, mockApi, mockFileUrl } from "@/lib/mock";
 import { createPasskey, getPasskey } from "@/lib/passkey";
+import { recoveryKeys } from "@/lib/vault";
 import type { Me } from "@/lib/types";
 
 export const API_URL = (
@@ -150,6 +151,24 @@ export async function register(invite: string, name: string): Promise<void> {
   const credential = await createPasskey(c.options);
   const r = await api<SignedIn>(
     "/api/auth/register/verify",
+    { method: "POST", body: JSON.stringify({ challenge_id: c.challenge_id, credential }) },
+    null,
+  );
+  setToken(r.token);
+}
+
+/** Passkey weg: mit dem Recovery-Code einen neuen Passkey fürs bestehende Konto anlegen und anmelden */
+export async function recover(code: string): Promise<void> {
+  const { auth } = await recoveryKeys(code); // wirft bei falsch abgetipptem Code
+  if (isMock()) return setToken("mock");
+  const c = await api<Ceremony>(
+    "/api/auth/recover/options",
+    { method: "POST", body: JSON.stringify({ recovery_auth: auth }) },
+    null,
+  );
+  const credential = await createPasskey(c.options);
+  const r = await api<SignedIn>(
+    "/api/auth/recover/verify",
     { method: "POST", body: JSON.stringify({ challenge_id: c.challenge_id, credential }) },
     null,
   );

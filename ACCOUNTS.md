@@ -1,6 +1,6 @@
 # Account-System
 
-Plan für den Mehrnutzerbetrieb (nur für Freunde). Gebaut: Schritte 1 und 2 (siehe unten).
+Plan für den Mehrnutzerbetrieb (nur für Freunde). Gebaut: Schritte 1 bis 3 (siehe unten).
 
 ## Was Nutzer erleben
 
@@ -67,5 +67,10 @@ Ein Klick, alles weg, keine Datenreste.
 1. ✓ Passkey-Login und Einladungslinks (ersetzt Basic-Auth). PRF wird beim Anlegen schon angefragt, für Schritt 3.
 2. ✓ Strecken und Fälle pro Nutzer, dazu „Konto löschen“. Bestehende Daten (und bis Schritt 3 das Profil aus
    `USER_*`) gehören dem ersten Admin. Gleiche Strecke bei zwei Nutzern = zwei Abfragen an die Bahn-API.
-3. Verschlüsseltes Profil mit Recovery-Code
+3. ✓ Verschlüsseltes Profil mit Recovery-Code (`frontend/src/lib/vault.ts`): zufälliger Profilschlüssel
+   (AES-GCM), verpackt je Passkey (PRF → HKDF) und mit dem Recovery-Code (160 Bit, Crockford-Base32).
+   Der Server sieht nur Chiffretext und einen Hash eines aus dem Code abgeleiteten Werts (Login per Code →
+   neuer Passkey). Passkeys ohne PRF: Entsperren nur mit dem Recovery-Code. Der Umzug des alten Profils
+   läuft über die Konto-Seite (einmalig `GET /api/profile/legacy`), danach `USER_*` löschen.
+   Offen: „Beides weg“ ohne Login (Admin müsste das Konto neu verknüpfen); mit Login geht „Profil neu eingeben“.
 4. PDF im Browser, signierte Bestätigung, Gmail-Versand mit Reply-To und CC

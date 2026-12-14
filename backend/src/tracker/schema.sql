@@ -1,4 +1,4 @@
--- Schema v9. Zeiten immer als ISO-8601 in UTC.
+-- Schema v10. Zeiten immer als ISO-8601 in UTC.
 CREATE TABLE IF NOT EXISTS stations (
     eva TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -198,3 +198,20 @@ CREATE TABLE IF NOT EXISTS sessions (
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
 
 CREATE INDEX IF NOT EXISTS watches_user ON watches(user_id, active);
+
+-- Profil (Name, Adresse, IBAN, Vertragsnummer, E-Mail): nur Chiffretext, verschlüsselt im Browser.
+-- Der Server kennt keinen Schlüssel. Der Profilschlüssel liegt verpackt vor: je Passkey (PRF) und
+-- einmal mit dem Recovery-Code. recovery_hash = SHA-256 eines aus dem Code abgeleiteten Werts (Login).
+CREATE TABLE IF NOT EXISTS profiles (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    ciphertext TEXT NOT NULL,
+    recovery_wrap TEXT NOT NULL,
+    recovery_hash TEXT NOT NULL UNIQUE,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS profile_keys (
+    credential_id BLOB PRIMARY KEY REFERENCES credentials(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    wrap TEXT NOT NULL
+);

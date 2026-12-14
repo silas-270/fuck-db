@@ -1,0 +1,176 @@
+// Verschlüsseltes Profil: laden, entsperren, anlegen, ändern. Der entschlüsselte Stand und der
+// Profilschlüssel liegen nur im Arbeitsspeicher dieser Seite (weg beim Neuladen und beim Abmelden).
+
+import * as React from "react";
+
+import { api, onTokenChange } from "@/lib/api";
+import { isMock } from "@/lib/mock";
+import { prfEval } from "@/lib/passkey";
+import type { Me } from "@/lib/types";
+import {
+  decryptProfile,
+  encryptProfile,
+  kekFromPrf,
+  newDek,
+  newRecoveryCode,
+  prfSalt,
+  recoveryKeys,
+  unwrapDek,
+  wrapDek,
+  type ProfileData,
+} from "@/lib/vault";
+
+export type StoredProfile = {
+  ciphertext: string;
+  recovery_wrap: string;
+  keys: { credential_id: string; wrap: string }[];
+  updated_at: string;
+};
+export type ProfileState = { profile: StoredProfile | null; credentials: string[] };
+
+type Unlocked = { userId: number; dek: CryptoKey; data: ProfileData };
+
+let unlocked: Unlocked | null = null;
+const listeners = new Set<() => void>();
+const set = (u: Unlocked | null) => {
+  unlocked = u;
+  listeners.forEach((l) => l());
+};
+if (typeof window !== "undefined") onTokenChange(() => set(null)); // abgemeldet: Schlüssel vergessen
+
+/** Entschlüsseltes Profil, solange entsperrt; sonst null */
+export function useUnlockedProfile(): ProfileData | null {
+  return React.useSyncExternalStore(
+    (l) => {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+    () => unlocked?.data ?? null,
+    () => null,
+  );
+}
+
+export const lock = () => set(null);
+
+async function load(): Promise<ProfileState & { me: Me }> {
+  const [state, me] = await Promise.all([api<ProfileState>("/api/profile"), api<Me>("/api/me")]);
+  return { ...state, me };
+}
+
+/** Passkey fragen (nur die übergebenen) und daraus den Schlüssel ableiten */
+async function passkeyKek(credentialIds: string[]) {
+  if (isMock()) return { credentialId: credentialIds[0], kek: await kekFromPrf(new Uint8Array(32)) };
+  const { credentialId, prf } = await prfEval(credentialIds, await prfSalt());
+  return { credentialId, kek: await kekFromPrf(prf) };
+}
+
+export async function unlockWithPasskey(): Promise<void> {
+  const { profile, me } = await load();
+  if (!profile) throw new Error("Noch kein Profil angelegt");
+  if (!profile.keys.length) throw new Error("Für deine Passkeys ist kein Schlüssel hinterlegt. Bitte den Recovery-Code nehmen.");
+  const { credentialId, kek } = await passkeyKek(profile.keys.map((k) => k.credential_id));
+  const wrap = profile.keys.find((k) => k.credential_id === credentialId)!.wrap;
+  const dek = await unwrapDek(kek, wrap);
+  set({ userId: me.id, dek, data: await decryptProfile(dek, me.id, profile.ciphertext) });
+}
+
+export async function unlockWithRecovery(code: string): Promise<void> {
+  const { profile, me } = await load();
+  if (!profile) throw new Error("Noch kein Profil angelegt");
+  const { kek } = await recoveryKeys(code);
+  const dek = await unwrapDek(kek, profile.recovery_wrap).catch(() => {
+    throw new Error("Dieser Recovery-Code passt nicht zu deinem Profil.");
+  });
+  set({ userId: me.id, dek, data: await decryptProfile(dek, me.id, profile.ciphertext) });
+}
+
+/** Neues Profil (oder alles neu: neuer Schlüssel). Gibt den Recovery-Code zurück, der nur jetzt sichtbar ist.
+ *  `withPasskey`: false, wenn der Passkey kein PRF kann; dann entsperrt nur der Recovery-Code. */
+export async function createProfile(data: ProfileData, withPasskey = true): Promise<string> {
+  const { credentials, me } = await load();
+  const dek = await newDek();
+  const keys = [];
+  if (withPasskey) {
+    const { credentialId, kek } = await passkeyKek(credentials);
+    keys.push({ credential_id: credentialId, wrap: await wrapDek(dek, kek) });
+  }
+  const code = newRecoveryCode();
+  const rec = await recoveryKeys(code);
+  await api("/api/profile", {
+    method: "PUT",
+    body: JSON.stringify({
+      ciphertext: await encryptProfile(dek, me.id, data),
+      recovery_wrap: await wrapDek(dek, rec.kek),
+      recovery_auth: rec.auth,
+      keys,
+    }),
+  });
+  set({ userId: me.id, dek, data });
+  return code;
+}
+
+function need(): Unlocked {
+  if (!unlocked) throw new Error("Profil ist gesperrt");
+  return unlocked;
+}
+
+export async function saveProfile(data: ProfileData): Promise<void> {
+  const u = need();
+  await api("/api/profile/data", {
+    method: "PUT",
+    body: JSON.stringify({ ciphertext: await encryptProfile(u.dek, u.userId, data) }),
+  });
+  set({ ...u, data });
+}
+
+/** Neuer Recovery-Code; der alte gilt danach nicht mehr (auch nicht für den Login). */
+export async function renewRecoveryCode(): Promise<string> {
+  const u = need();
+  const { profile } = await load();
+  if (!profile) throw new Error("Noch kein Profil angelegt");
+  const code = newRecoveryCode();
+  const rec = await recoveryKeys(code);
+  await api("/api/profile", {
+    method: "PUT",
+    body: JSON.stringify({
+      ciphertext: profile.ciphertext,
+      recovery_wrap: await wrapDek(u.dek, rec.kek),
+      recovery_auth: rec.auth,
+      keys: profile.keys,
+    }),
+  });
+  return code;
+}
+
+/** Passkeys, die das Profil noch nicht entsperren können (z. B. nach Login per Recovery-Code) */
+export function passkeysWithoutKey(state: ProfileState): string[] {
+  const have = new Set(state.profile?.keys.map((k) => k.credential_id) ?? []);
+  return state.credentials.filter((c) => !have.has(c));
+}
+
+/** Entsperrt: Profilschlüssel auch für einen weiteren Passkey hinterlegen */
+export async function addPasskeyKey(credentialIds: string[]): Promise<void> {
+  const u = need();
+  const { credentialId, kek } = await passkeyKek(credentialIds);
+  await api(`/api/profile/keys/${credentialId}`, {
+    method: "PUT",
+    body: JSON.stringify({ wrap: await wrapDek(u.dek, kek) }),
+  });
+}
+
+export async function resetProfile(): Promise<void> {
+  await api("/api/profile", { method: "DELETE" });
+  set(null);
+}
+
+export const EMPTY_PROFILE: ProfileData = {
+  first_name: "",
+  last_name: "",
+  street: "",
+  zip: "",
+  city: "",
+  email: "",
+  contract_number: "",
+  iban: "",
+  account_holder: "",
+};

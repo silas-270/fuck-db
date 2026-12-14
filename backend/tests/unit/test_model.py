@@ -117,7 +117,7 @@ def _without_users(conn) -> None:
     conn.execute("PRAGMA foreign_keys=OFF")
     for idx in ("watches_user", "confirmed_month"):
         conn.execute(f"DROP INDEX {idx}")
-    for t in ("sessions", "invites", "credentials", "users"):
+    for t in ("profile_keys", "profiles", "sessions", "invites", "credentials", "users"):
         conn.execute(f"DROP TABLE {t}")
     for t in ("watches", "confirmed_cases", "claims", "receipts"):
         sql = conn.execute("SELECT sql FROM sqlite_master WHERE name = ?", (t,)).fetchone()[0]

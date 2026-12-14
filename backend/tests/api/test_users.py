@@ -63,14 +63,15 @@ def test_receipts_and_claims_are_per_user(client, friend):
 
 
 def test_env_profile_belongs_to_first_admin_only(client, friend, h):
-    """Bis Schritt 3 gehört das Profil aus den Env-Variablen dem ersten Admin, die anderen haben keins."""
+    """Das Profil aus den Env-Variablen gehört dem ersten Admin (Umzug ins verschlüsselte Profil)."""
     from tracker.web.app import create_app
 
     with TestClient(create_app(h.settings.with_(profile=Profile.demo()), h.db, h.source, h.clock)) as c:
         c.headers.update(client.headers)
-        assert c.get("/api/profile").json()["last_name"] == "Mustermann"
+        legacy = c.get("/api/profile/legacy").json()
+        assert legacy["last_name"] == "Mustermann" and legacy["iban"] == "DE02120300000000202051"
         c.headers["Authorization"] = friend.headers["Authorization"]
-        assert c.get("/api/profile").json()["last_name"] == ""
+        assert c.get("/api/profile/legacy").status_code == 404
 
 
 def test_delete_account_leaves_nothing(client, friend, h, line):

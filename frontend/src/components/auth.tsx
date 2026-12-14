@@ -4,7 +4,9 @@ import * as React from "react";
 import { usePathname } from "next/navigation";
 import { KeyRound, Loader2 } from "lucide-react";
 
-import { API_URL, getToken, onTokenChange, signIn } from "@/lib/api";
+import { api, API_URL, getToken, onTokenChange, recover, signIn } from "@/lib/api";
+import { addPasskeyKey, passkeysWithoutKey, unlockWithRecovery, type ProfileState } from "@/lib/profile";
+import { Input } from "@/components/ui/input";
 import { passkeyError, passkeysSupported } from "@/lib/passkey";
 import { Button } from "@/components/ui/button";
 import { ShellSkeleton } from "@/components/app-shell";
@@ -97,7 +99,64 @@ function Login() {
         <p className="text-sm text-muted-foreground">
           Neu hier? Konten gibt es nur mit Einladungslink.
         </p>
+        <Recover />
       </div>
     </AuthFrame>
+  );
+}
+
+/** Passkey weg: Recovery-Code → neuer Passkey fürs bestehende Konto, Profil gleich wieder entsperrt */
+function Recover() {
+  const [open, setOpen] = React.useState(false);
+  const [code, setCode] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await recover(code);
+    } catch (err) {
+      setError(passkeyError(err));
+      setBusy(false);
+      return;
+    }
+    try {
+      // Angemeldet. Profil mit dem Code öffnen und den neuen Passkey gleich als Schlüssel hinterlegen;
+      // klappt das nicht (kein PRF), geht es später auf der Konto-Seite.
+      await unlockWithRecovery(code);
+      const fresh = passkeysWithoutKey(await api<ProfileState>("/api/profile"));
+      if (fresh.length) await addPasskeyKey(fresh);
+    } catch {}
+  }
+
+  if (!open)
+    return (
+      <button onClick={() => setOpen(true)} className="justify-self-start text-left text-sm text-muted-foreground hover:text-foreground hover:underline">
+        Passkey verloren? Mit Recovery-Code anmelden
+      </button>
+    );
+  return (
+    <form onSubmit={submit} className="grid gap-2 border-t pt-4">
+      <p className="text-sm text-muted-foreground">
+        Mit dem Recovery-Code legst du einen neuen Passkey für dein Konto an.
+      </p>
+      <Input
+        value={code}
+        onChange={(e) => setCode(e.target.value)}
+        placeholder="XXXX-XXXX-…"
+        aria-label="Recovery-Code"
+        className="font-mono"
+        autoComplete="off"
+        spellCheck={false}
+        autoFocus
+      />
+      {error && <AuthError>{error}</AuthError>}
+      <Button type="submit" variant="outline" disabled={busy || !code.trim()}>
+        {busy ? <Loader2 className="animate-spin" /> : <KeyRound />} Neuen Passkey anlegen
+      </Button>
+    </form>
   );
 }

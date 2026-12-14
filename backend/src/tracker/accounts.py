@@ -126,6 +126,116 @@ def touch_credential(conn: sqlite3.Connection, credential_id: bytes, sign_count:
     )
 
 
+def add_credential(
+    conn: sqlite3.Connection,
+    user_id: int,
+    now: datetime,
+    *,
+    credential_id: bytes,
+    public_key: bytes,
+    sign_count: int,
+    transports: list[str],
+) -> None:
+    """Weiterer Passkey für ein bestehendes Konto (nach Login per Recovery-Code)."""
+    conn.execute(
+        "INSERT INTO credentials (id, user_id, public_key, sign_count, transports, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?)",
+        (credential_id, user_id, public_key, sign_count, json.dumps(transports), ts(now)),
+    )
+
+
+def user_credentials(conn: sqlite3.Connection, user_id: int) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT id, transports FROM credentials WHERE user_id = ? ORDER BY created_at", (user_id,)
+    ).fetchall()
+
+
+def user_handle(conn: sqlite3.Connection, user_id: int) -> bytes:
+    return conn.execute("SELECT handle FROM users WHERE id = ?", (user_id,)).fetchone()[0]
+
+
+# --------------------------------------------------------------------------- verschlüsseltes Profil
+def get_profile(conn: sqlite3.Connection, user_id: int) -> dict | None:
+    row = conn.execute("SELECT * FROM profiles WHERE user_id = ?", (user_id,)).fetchone()
+    if row is None:
+        return None
+    keys = conn.execute("SELECT credential_id, wrap FROM profile_keys WHERE user_id = ?", (user_id,))
+    return {
+        "ciphertext": row["ciphertext"],
+        "recovery_wrap": row["recovery_wrap"],
+        "keys": [{"credential_id": k["credential_id"], "wrap": k["wrap"]} for k in keys],
+        "updated_at": row["updated_at"],
+    }
+
+
+def put_profile(
+    conn: sqlite3.Connection,
+    user_id: int,
+    now: datetime,
+    *,
+    ciphertext: str,
+    recovery_wrap: str,
+    recovery_auth: str,
+    keys: list[tuple[bytes, str]],
+) -> bool:
+    """Profil neu anlegen oder ganz ersetzen (neuer Schlüssel, neuer Recovery-Code).
+    False, wenn ein Passkey nicht zum Nutzer gehört."""
+    own = {r["id"] for r in user_credentials(conn, user_id)}
+    if any(cid not in own for cid, _ in keys):
+        return False
+    conn.execute("DELETE FROM profile_keys WHERE user_id = ?", (user_id,))
+    conn.execute(
+        "INSERT INTO profiles (user_id, ciphertext, recovery_wrap, recovery_hash, updated_at) "
+        "VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET ciphertext = excluded.ciphertext, "
+        "recovery_wrap = excluded.recovery_wrap, recovery_hash = excluded.recovery_hash, "
+        "updated_at = excluded.updated_at",
+        (user_id, ciphertext, recovery_wrap, _hash(recovery_auth), ts(now)),
+    )
+    conn.executemany(
+        "INSERT INTO profile_keys (credential_id, user_id, wrap) VALUES (?, ?, ?)",
+        [(cid, user_id, wrap) for cid, wrap in keys],
+    )
+    return True
+
+
+def update_profile_data(conn: sqlite3.Connection, user_id: int, ciphertext: str, now: datetime) -> bool:
+    return (
+        conn.execute(
+            "UPDATE profiles SET ciphertext = ?, updated_at = ? WHERE user_id = ?",
+            (ciphertext, ts(now), user_id),
+        ).rowcount
+        > 0
+    )
+
+
+def put_profile_key(conn: sqlite3.Connection, user_id: int, credential_id: bytes, wrap: str) -> bool:
+    """Profilschlüssel für einen weiteren Passkey des Nutzers hinterlegen."""
+    if conn.execute("SELECT 1 FROM profiles WHERE user_id = ?", (user_id,)).fetchone() is None:
+        return False
+    if credential_id not in {r["id"] for r in user_credentials(conn, user_id)}:
+        return False
+    conn.execute(
+        "INSERT INTO profile_keys (credential_id, user_id, wrap) VALUES (?, ?, ?) "
+        "ON CONFLICT(credential_id) DO UPDATE SET wrap = excluded.wrap",
+        (credential_id, user_id, wrap),
+    )
+    return True
+
+
+def delete_profile(conn: sqlite3.Connection, user_id: int) -> bool:
+    conn.execute("DELETE FROM profile_keys WHERE user_id = ?", (user_id,))
+    return conn.execute("DELETE FROM profiles WHERE user_id = ?", (user_id,)).rowcount > 0
+
+
+def user_by_recovery(conn: sqlite3.Connection, recovery_auth: str) -> Account | None:
+    """Nutzer zum Recovery-Code. Der Browser schickt nur einen daraus abgeleiteten Wert, nie den Code."""
+    row = conn.execute(
+        "SELECT u.* FROM profiles p JOIN users u ON u.id = p.user_id WHERE p.recovery_hash = ?",
+        (_hash(recovery_auth),),
+    ).fetchone()
+    return _account(row) if row else None
+
+
 def get_user(conn: sqlite3.Connection, user_id: int) -> Account | None:
     row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
     return _account(row) if row else None
@@ -174,7 +284,7 @@ def delete_account(conn: sqlite3.Connection, user_id: int) -> None:
     for table in OWNED:
         conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
     conn.execute("UPDATE invites SET created_by = NULL WHERE created_by = ?", (user_id,))
-    for table in ("sessions", "credentials"):
+    for table in ("profile_keys", "profiles", "sessions", "credentials"):
         conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
     conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
 

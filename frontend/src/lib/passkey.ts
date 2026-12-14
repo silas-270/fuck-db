@@ -89,3 +89,32 @@ export async function getPasskey(options: Json): Promise<Json> {
     clientExtensionResults: {},
   };
 }
+
+export class PrfUnsupported extends Error {
+  constructor() {
+    super(
+      "Dieser Passkey kann keinen Schlüssel liefern (PRF). Mit dem Recovery-Code geht es trotzdem.",
+    );
+  }
+}
+
+/** Passkey bestätigen lassen und seine PRF-Ausgabe holen: daraus entsteht der Schlüssel fürs Profil.
+ *  Nur lokal, der Server prüft hier nichts (die Challenge ist zufällig). */
+export async function prfEval(
+  credentialIds: string[],
+  salt: ArrayBuffer,
+): Promise<{ credentialId: string; prf: ArrayBuffer }> {
+  const cred = (await navigator.credentials.get({
+    publicKey: {
+      challenge: crypto.getRandomValues(new Uint8Array(32)),
+      allowCredentials: credentialIds.map((id) => ({ id: fromB64url(id), type: "public-key" as const })),
+      userVerification: "required",
+      extensions: { prf: { eval: { first: salt } } } as AuthenticationExtensionsClientInputs,
+    },
+  })) as PublicKeyCredential | null;
+  if (!cred) throw new Error("Kein Passkey gewählt");
+  const ext = cred.getClientExtensionResults() as { prf?: { results?: { first?: ArrayBuffer } } };
+  const prf = ext.prf?.results?.first;
+  if (!prf) throw new PrfUnsupported();
+  return { credentialId: toB64url(cred.rawId), prf };
+}

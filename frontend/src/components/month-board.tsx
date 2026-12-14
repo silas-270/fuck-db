@@ -1,11 +1,14 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import useSWR from "swr";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { monthLabel, serviceDate, shiftMonth } from "@/lib/format";
-import type { Claim, MonthDelays, Profile } from "@/lib/types";
+import type { Claim, MonthDelays } from "@/lib/types";
+import { maskIban } from "@/lib/vault";
+import { useProfileSummary } from "@/components/profile-board";
 import { useMonth } from "@/lib/use-month";
 import { cn } from "@/lib/utils";
 import {
@@ -117,18 +120,25 @@ export function MonthBoard() {
 
 /** Für wen der Antrag rausgeht, in einer Zeile */
 function Applicant() {
-  const { data: p } = useSWR<Profile>("/api/profile", {
-    revalidateOnFocus: false,
-  });
+  const { profile: p, hasProfile } = useProfileSummary();
   return (
     <p className="min-h-4 px-1 text-xs break-words text-muted-foreground">
-      {p && !p.last_name && <>Für dich ist noch kein Profil (Name, Adresse, IBAN) hinterlegt. Das kommt bald.</>}
-      {p?.last_name && (
+      {p ? (
         <>
           Antrag auf {p.first_name} {p.last_name} · Deutschlandticket{" "}
-          {p.contract_number} · Auszahlung auf {p.iban}
+          {p.contract_number} · Auszahlung auf {maskIban(p.iban)}
         </>
-      )}
+      ) : hasProfile === false ? (
+        <>
+          Noch kein Profil für den Antrag.{" "}
+          <Link href="/konto/" className="font-medium text-primary hover:underline">Profil anlegen</Link>
+        </>
+      ) : hasProfile ? (
+        <>
+          Profil verschlüsselt.{" "}
+          <Link href="/konto/" className="font-medium text-primary hover:underline">Entsperren</Link>
+        </>
+      ) : null}
     </p>
   );
 }

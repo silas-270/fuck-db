@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/dialog";
 import { PageHeader } from "@/components/app-shell";
 import { Board, BoardRow, BoardSkeleton, Count, ErrorNotice, Notice } from "@/components/board";
+import { ProfileBoard } from "@/components/profile-board";
 
 export default function AccountPage() {
   const { data: me } = useSWR<Me>("/api/me");
@@ -41,7 +42,10 @@ export default function AccountPage() {
           {busy ? <Loader2 className="animate-spin" /> : <LogOut />} Abmelden
         </Button>
       </PageHeader>
-      {me?.is_admin && <Invites />}
+      <div className="space-y-8">
+        <ProfileBoard />
+        {me?.is_admin && <Invites />}
+      </div>
       <div className="mt-10 border-t pt-6">
         <DeleteAccount />
       </div>

@@ -26,6 +26,8 @@ from webauthn.helpers import parse_authentication_credential_json
 from webauthn.helpers.exceptions import WebAuthnException
 from webauthn.helpers.structs import (
     AuthenticatorSelectionCriteria,
+    AuthenticatorTransport,
+    PublicKeyCredentialDescriptor,
     ResidentKeyRequirement,
     UserVerificationRequirement,
 )
@@ -41,6 +43,7 @@ CHALLENGE_TTL = 300.0
 CHALLENGES_MAX = 1000  # Obergrenze gegen Fluten des Speichers mit unbenutzten Challenges
 
 _bearer = HTTPBearer(auto_error=False)
+_TRANSPORTS = {t.value for t in AuthenticatorTransport}
 
 
 def require_user(
@@ -118,6 +121,10 @@ class VerifyIn(BaseModel):
 
 class NewInviteIn(BaseModel):
     note: str = ""
+
+
+class RecoverIn(BaseModel):
+    recovery_auth: str
 
 
 def router(settings: Settings, db: Database, clock: Clock) -> APIRouter:
@@ -204,6 +211,70 @@ def router(settings: Settings, db: Database, clock: Clock) -> APIRouter:
             )
         if user is None:
             raise HTTPException(404, "Einladung ungültig, abgelaufen oder schon benutzt")
+        return signed_in(user)
+
+    @r.post("/api/auth/recover/options")
+    def recover_options(request: Request, body: RecoverIn) -> dict:
+        """Passkey weg: Mit dem Recovery-Code einen neuen Passkey für das bestehende Konto anlegen."""
+        o = origin(request)
+        with db.connect() as conn:
+            user = accounts.user_by_recovery(conn, body.recovery_auth)
+            if user is None:
+                raise HTTPException(401, "Recovery-Code passt zu keinem Konto")
+            handle = accounts.user_handle(conn, user.id)
+            existing = accounts.user_credentials(conn, user.id)
+        opts = webauthn.generate_registration_options(
+            rp_id=rp_id(o),
+            rp_name=RP_NAME,
+            user_id=handle,
+            user_name=user.name,
+            user_display_name=user.name,
+            authenticator_selection=AuthenticatorSelectionCriteria(
+                resident_key=ResidentKeyRequirement.REQUIRED,
+                user_verification=UserVerificationRequirement.REQUIRED,
+            ),
+            exclude_credentials=[
+                PublicKeyCredentialDescriptor(
+                    id=c["id"],
+                    transports=[
+                        AuthenticatorTransport(t) for t in json.loads(c["transports"]) if t in _TRANSPORTS
+                    ],
+                )
+                for c in existing
+            ],
+        )
+        cid = challenges.put(
+            _Challenge(opts.challenge, o, "recover", {"user_id": user.id, "auth": body.recovery_auth})
+        )
+        return {"challenge_id": cid, "options": options(opts)}
+
+    @r.post("/api/auth/recover/verify")
+    def recover_verify(body: VerifyIn) -> dict:
+        c = challenges.take(body.challenge_id, "recover")
+        try:
+            v = webauthn.verify_registration_response(
+                credential=body.credential,
+                expected_challenge=c.challenge,
+                expected_rp_id=rp_id(c.origin),
+                expected_origin=c.origin,
+                require_user_verification=True,
+            )
+        except WebAuthnException as e:
+            raise HTTPException(400, f"Passkey nicht akzeptiert: {e}") from e
+        transports = body.credential.get("response", {}).get("transports") or []
+        with db.connect() as conn:
+            user = accounts.user_by_recovery(conn, c.data["auth"])  # Code inzwischen ersetzt?
+            if user is None or user.id != c.data["user_id"]:
+                raise HTTPException(401, "Recovery-Code passt zu keinem Konto")
+            accounts.add_credential(
+                conn,
+                user.id,
+                clock.now(),
+                credential_id=v.credential_id,
+                public_key=v.credential_public_key,
+                sign_count=v.sign_count,
+                transports=[t for t in transports if isinstance(t, str)],
+            )
         return signed_in(user)
 
     @r.post("/api/auth/login/options")

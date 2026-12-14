@@ -189,16 +189,11 @@ def test_add_watch_needs_regional_trains(client, h, world, line):
     assert client.post("/api/watches", json={**body, "direction": "sideways"}).status_code == 422
 
 
-def test_app_refuses_to_start_without_profile_outside_demo(settings, h):
-    import pytest
-
-    from tracker.config import Profile
+def test_app_starts_without_env_profile(settings, h):
+    """Das Profil liegt verschlüsselt beim Nutzer, die USER_*-Variablen sind nur noch für den Umzug."""
     from tracker.web.app import create_app
 
-    s = settings.with_(source="openboards")
-    with pytest.raises(RuntimeError, match="USER_CONTRACT_NUMBER"):
-        create_app(s, h.db, h.source, h.clock)
-    create_app(s.with_(profile=Profile.demo()), h.db, h.source, h.clock)  # vollständig: startet
+    create_app(settings.with_(source="openboards"), h.db, h.source, h.clock)
 
 
 def test_profile_from_env_and_masking(monkeypatch, client):
@@ -222,7 +217,7 @@ def test_profile_from_env_and_masking(monkeypatch, client):
     assert Profile.from_env().missing() == ["USER_EMAIL"]
     monkeypatch.setenv("TRACKER_SOURCE", "sim")
     assert Settings.from_env().profile == Profile.demo()  # Demo ohne Profil: Demo-Profil
-    assert client.get("/api/profile").json()["iban"] == ""
+    assert client.get("/api/profile/legacy").status_code == 404  # Test-Settings: kein Env-Profil
 
 
 def test_bundled_station_list_loads(db):

@@ -167,8 +167,8 @@ class Settings:
         """Startprüfung außerhalb des Demo-Modus."""
         if self.demo:
             return
-        if missing := self.profile.missing():
-            raise RuntimeError("Profil unvollständig, fehlende Variablen: " + ", ".join(missing))
+        # Das Profil aus USER_* ist optional: Es wird nur noch einmalig ins verschlüsselte Profil
+        # übernommen (GET /api/profile/legacy) und bis Schritt 4 für die Vorschau des Admins genutzt.
 
     def with_(self, **kw) -> Settings:
         return replace(self, **kw)

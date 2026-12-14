@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { ShellSkeleton } from "@/components/app-shell";
 import { Logo } from "@/components/logo";
 import { isMock } from "@/lib/mock";
+import { unlockWithPrf } from "@/lib/profile";
 
 function useToken(): string | null | undefined {
   // undefined = noch nicht gelesen (statischer Export rendert ohne localStorage vor)
@@ -100,7 +101,8 @@ function Login() {
     setBusy(true);
     setError(null);
     try {
-      await signIn();
+      const r = await signIn();
+      if (r) void unlockWithPrf(r.credentialId, r.prf);
     } catch (err) {
       setError(passkeyError(err));
     } finally {

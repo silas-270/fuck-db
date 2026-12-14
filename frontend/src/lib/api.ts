@@ -1,8 +1,8 @@
 // Zugriff aufs Backend. Login per Passkey; das Sitzungs-Token (Bearer) liegt nur im localStorage des Browsers.
 
 import { isMock, mockApi, mockFileUrl } from "@/lib/mock";
-import { createPasskey, getPasskey } from "@/lib/passkey";
-import { recoveryKeys } from "@/lib/vault";
+import { createPasskey, getPasskeyWithPrf } from "@/lib/passkey";
+import { prfSalt, recoveryKeys } from "@/lib/vault";
 import type { Me } from "@/lib/types";
 
 export const API_URL = (
@@ -127,17 +127,35 @@ export async function openFile(path: string) {
 type Ceremony = { challenge_id: string; options: Record<string, unknown> };
 type SignedIn = { token: string; user: Me };
 
-/** Anmelden mit einem Passkey dieses Geräts (oder per QR-Code vom Handy) */
-export async function signIn(): Promise<void> {
-  if (isMock()) return setToken("mock");
-  const c = await api<Ceremony>("/api/auth/login/options", { method: "POST" }, null);
-  const credential = await getPasskey(c.options);
+/** Anmelden. Gibt die PRF-Ausgabe des Passkeys zurück (falls er das kann): damit entsperrt
+ *  profile.unlockWithPrf das Profil ohne zweite Abfrage. */
+export async function signIn(): Promise<{
+  credentialId: string;
+  prf: ArrayBuffer;
+} | null> {
+  if (isMock()) {
+    setToken("mock");
+    return null;
+  }
+  const c = await api<Ceremony>(
+    "/api/auth/login/options",
+    { method: "POST" },
+    null,
+  );
+  const { credential, credentialId, prf } = await getPasskeyWithPrf(
+    c.options,
+    await prfSalt(),
+  );
   const r = await api<SignedIn>(
     "/api/auth/login/verify",
-    { method: "POST", body: JSON.stringify({ challenge_id: c.challenge_id, credential }) },
+    {
+      method: "POST",
+      body: JSON.stringify({ challenge_id: c.challenge_id, credential }),
+    },
     null,
   );
   setToken(r.token);
+  return prf ? { credentialId, prf } : null;
 }
 
 /** Einladung einlösen: Passkey erstellen, danach ist man angemeldet */
@@ -151,7 +169,10 @@ export async function register(invite: string, name: string): Promise<void> {
   const credential = await createPasskey(c.options);
   const r = await api<SignedIn>(
     "/api/auth/register/verify",
-    { method: "POST", body: JSON.stringify({ challenge_id: c.challenge_id, credential }) },
+    {
+      method: "POST",
+      body: JSON.stringify({ challenge_id: c.challenge_id, credential }),
+    },
     null,
   );
   setToken(r.token);
@@ -169,7 +190,10 @@ export async function recover(code: string): Promise<void> {
   const credential = await createPasskey(c.options);
   const r = await api<SignedIn>(
     "/api/auth/recover/verify",
-    { method: "POST", body: JSON.stringify({ challenge_id: c.challenge_id, credential }) },
+    {
+      method: "POST",
+      body: JSON.stringify({ challenge_id: c.challenge_id, credential }),
+    },
     null,
   );
   setToken(r.token);

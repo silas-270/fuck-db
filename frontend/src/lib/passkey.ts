@@ -4,7 +4,10 @@
 type Json = Record<string, unknown>;
 
 function fromB64url(s: string): ArrayBuffer {
-  const b64 = s.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(s.length / 4) * 4, "=");
+  const b64 = s
+    .replace(/-/g, "+")
+    .replace(/_/g, "/")
+    .padEnd(Math.ceil(s.length / 4) * 4, "=");
   const bin = atob(b64);
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
@@ -17,9 +20,14 @@ function toB64url(buf: ArrayBuffer): string {
   return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-type Descriptor = { id: string; type: "public-key"; transports?: AuthenticatorTransport[] };
+type Descriptor = {
+  id: string;
+  type: "public-key";
+  transports?: AuthenticatorTransport[];
+};
 
-const descriptors = (list?: Descriptor[]) => list?.map((d) => ({ ...d, id: fromB64url(d.id) }));
+const descriptors = (list?: Descriptor[]) =>
+  list?.map((d) => ({ ...d, id: fromB64url(d.id) }));
 
 export function passkeysSupported(): boolean {
   return typeof window !== "undefined" && !!window.PublicKeyCredential;
@@ -29,8 +37,10 @@ export function passkeysSupported(): boolean {
 export function passkeyError(e: unknown): string | null {
   if (e instanceof DOMException) {
     if (e.name === "NotAllowedError" || e.name === "AbortError") return null;
-    if (e.name === "InvalidStateError") return "Auf diesem Gerät gibt es schon einen Passkey für dieses Konto.";
-    if (e.name === "SecurityError") return "Passkeys gehen nur über HTTPS oder localhost.";
+    if (e.name === "InvalidStateError")
+      return "Auf diesem Gerät gibt es schon einen Passkey für dieses Konto.";
+    if (e.name === "SecurityError")
+      return "Passkeys gehen nur über HTTPS oder localhost.";
   }
   return e instanceof Error ? e.message : String(e);
 }
@@ -67,14 +77,47 @@ export async function createPasskey(options: Json): Promise<Json> {
 }
 
 export async function getPasskey(options: Json): Promise<Json> {
+  return (await getPasskeyWithPrf(options, null)).credential;
+}
+
+/** Wie getPasskey, aber in derselben Abfrage auch die PRF-Ausgabe für `salt` holen (Login entsperrt
+ *  so gleich das Profil). prf ist null, wenn der Passkey das nicht kann. */
+export async function getPasskeyWithPrf(
+  options: Json,
+  salt: ArrayBuffer | null,
+): Promise<{
+  credential: Json;
+  credentialId: string;
+  prf: ArrayBuffer | null;
+}> {
   const o = options as unknown as PublicKeyCredentialRequestOptions & {
     challenge: string;
     allowCredentials?: Descriptor[];
   };
   const cred = (await navigator.credentials.get({
-    publicKey: { ...o, challenge: fromB64url(o.challenge), allowCredentials: descriptors(o.allowCredentials) },
+    publicKey: {
+      ...o,
+      challenge: fromB64url(o.challenge),
+      allowCredentials: descriptors(o.allowCredentials),
+      ...(salt && {
+        extensions: {
+          prf: { eval: { first: salt } },
+        } as AuthenticationExtensionsClientInputs,
+      }),
+    },
   })) as PublicKeyCredential | null;
   if (!cred) throw new Error("Kein Passkey gewählt");
+  const ext = cred.getClientExtensionResults() as {
+    prf?: { results?: { first?: ArrayBuffer } };
+  };
+  return {
+    credential: assertionJson(cred),
+    credentialId: toB64url(cred.rawId),
+    prf: ext.prf?.results?.first ?? null,
+  };
+}
+
+function assertionJson(cred: PublicKeyCredential): Json {
   const r = cred.response as AuthenticatorAssertionResponse;
   return {
     id: cred.id,
@@ -107,13 +150,20 @@ export async function prfEval(
   const cred = (await navigator.credentials.get({
     publicKey: {
       challenge: crypto.getRandomValues(new Uint8Array(32)),
-      allowCredentials: credentialIds.map((id) => ({ id: fromB64url(id), type: "public-key" as const })),
+      allowCredentials: credentialIds.map((id) => ({
+        id: fromB64url(id),
+        type: "public-key" as const,
+      })),
       userVerification: "required",
-      extensions: { prf: { eval: { first: salt } } } as AuthenticationExtensionsClientInputs,
+      extensions: {
+        prf: { eval: { first: salt } },
+      } as AuthenticationExtensionsClientInputs,
     },
   })) as PublicKeyCredential | null;
   if (!cred) throw new Error("Kein Passkey gewählt");
-  const ext = cred.getClientExtensionResults() as { prf?: { results?: { first?: ArrayBuffer } } };
+  const ext = cred.getClientExtensionResults() as {
+    prf?: { results?: { first?: ArrayBuffer } };
+  };
   const prf = ext.prf?.results?.first;
   if (!prf) throw new PrfUnsupported();
   return { credentialId: toB64url(cred.rawId), prf };

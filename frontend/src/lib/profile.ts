@@ -129,6 +129,28 @@ export async function unlockWithPasskey(): Promise<void> {
   });
 }
 
+/** Nach dem Login: PRF-Ausgabe aus derselben Passkey-Abfrage. Still, wenn es nicht passt. */
+export async function unlockWithPrf(
+  credentialId: string,
+  prf: ArrayBuffer,
+): Promise<void> {
+  try {
+    const { profile, me } = await load();
+    const wrap = profile?.keys.find(
+      (k) => k.credential_id === credentialId,
+    )?.wrap;
+    if (!profile || !wrap) return;
+    const dek = await unwrapDek(await kekFromPrf(prf), wrap);
+    set({
+      userId: me.id,
+      dek,
+      data: await decryptProfile(dek, me.id, profile.ciphertext),
+    });
+  } catch {
+    // dann eben gesperrt, wie bisher
+  }
+}
+
 export async function unlockWithRecovery(
   code: string,
   remember = false,

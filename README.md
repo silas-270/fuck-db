@@ -36,9 +36,9 @@ Dashboard, drei Seiten:
   EUAntragFGR@deutschebahn.com mit dem ausgefüllten **EU-Antragsformular** (Abschnitt 4 „wiederholte Verspätungen,
   Zeitfahrkarte“, Fahrten in Abschnitt 6), der Aufstellung aller Fahrten als Text und der Rechnung.
 
-`GET /api/delays?month=YYYY-MM` liefert die bestätigten Fälle, `GET /api/claim` den Anspruch, `GET /api/claim/draft`
-Begleittext und Anhänge, `GET /api/claim/form` das ausgefüllte EU-Formular, `GET /api/claim/appendix` die Aufstellung
-(Versand per Gmail folgt),
+`GET /api/delays?month=YYYY-MM` liefert die bestätigten Fälle, `GET /api/claim` den Anspruch, `GET /api/claim/package`
+den Antrag mit Platzhaltern statt Profil (Browser füllt aus), `GET /api/claim/template` das leere EU-Formular,
+`POST /api/claim/send/options` und `POST /api/claim/send` den passkey-signierten Versand per Gmail,
 die ganze API ist unter `/api/docs` beschrieben.
 
 ## Lokal starten
@@ -77,7 +77,7 @@ Das Backend erlaubt nur die Origins aus `CORS_ORIGINS` (Default `http://localhos
 - **Profil** (Name, Adresse, IBAN, Vertragsnummer, E-Mail): auf der Konto-Seite, im Browser verschlüsselt; der
   Server speichert nur Chiffretext. Entsperrt wird per Passkey oder Recovery-Code. Das alte Profil aus den
   `USER_*`-Variablen bietet die Konto-Seite dem ersten Admin einmalig zur Übernahme an; danach die Variablen
-  löschen. Bis Schritt 4 nutzt die Antragsvorschau (Formular, Text) noch die `USER_*`-Werte, falls gesetzt.
+  löschen.
 
 ## Tests
 ```bash

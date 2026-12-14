@@ -129,6 +129,13 @@ class Settings:
     # Zugleich die Origins, an denen Passkeys gelten (RP-ID = Hostname der Origin).
     cors_origins: tuple[str, ...] = ("http://localhost:3000",)
     frontend_url: str = "http://localhost:3000"  # für Einladungslinks, mit Pfad (GitHub Pages: /fuck-db)
+    # Versand per Gmail-API (scripts/gmail_token.py); ohne diese Werte ist Versenden aus
+    gmail_client_id: str = ""
+    gmail_client_secret: str = field(default="", repr=False)
+    gmail_refresh_token: str = field(default="", repr=False)
+    mail_from: str = ""  # Adresse des Gmail-Kontos
+    claim_to: str = "EUAntragFGR@deutschebahn.com"  # zum Testen auf die eigene Adresse umbiegen
+    mail_outbox: str = ""  # nur lokal: Mails als .eml-Dateien ablegen statt senden
     profile: Profile = field(default_factory=Profile)
 
     @property
@@ -160,6 +167,12 @@ class Settings:
                 if o.strip()
             ),
             frontend_url=e.get("FRONTEND_URL", "http://localhost:3000").rstrip("/"),
+            gmail_client_id=e.get("GMAIL_CLIENT_ID", ""),
+            gmail_client_secret=e.get("GMAIL_CLIENT_SECRET", ""),
+            gmail_refresh_token=e.get("GMAIL_REFRESH_TOKEN", ""),
+            mail_from=e.get("MAIL_FROM", ""),
+            claim_to=e.get("CLAIM_TO", "EUAntragFGR@deutschebahn.com"),
+            mail_outbox=e.get("MAIL_OUTBOX", ""),
             profile=profile,
         )
 

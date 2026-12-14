@@ -44,9 +44,12 @@ Ein Klick, alles weg, keine Datenreste.
 
 ### Versand
 
-1. Der Browser entschlüsselt das Profil und füllt das PDF aus.
-2. Der Passkey signiert „Antrag Monat X, Hash des PDFs Y“.
-3. Der Server prüft die Signatur. Ohne gültige Signatur verschickt er nichts.
+1. Der Server liefert den Antrag mit Platzhaltern statt Profil (`GET /api/claim/package`). Der Browser
+   entschlüsselt das Profil, setzt es ein und füllt das PDF aus (pdf-lib, `frontend/src/lib/claim-package.ts`).
+2. Der Passkey signiert einen Hash über die ganze Sendung: Monat, Empfänger, Reply-To, CC, Name, Betreff,
+   Text und alle Anhänge (`backend/src/tracker/package.py`), dazu eine Nonce vom Server.
+3. Der Server rechnet denselben Hash über das, was ankommt, und prüft die Signatur. Ohne gültige Signatur
+   verschickt er nichts; ändert jemand unterwegs etwas (z. B. die IBAN im Text), passt sie nicht mehr.
 4. Der Server verschickt das PDF per Gmail-API, mit Reply-To und (optional) CC an den Nutzer.
 5. Das PDF und die E-Mail-Adresse liegen nur während des Versands im Arbeitsspeicher. Gespeichert wird nur „Monat X versendet“.
 
@@ -73,4 +76,6 @@ Ein Klick, alles weg, keine Datenreste.
    neuer Passkey). Passkeys ohne PRF: Entsperren nur mit dem Recovery-Code. Der Umzug des alten Profils
    läuft über die Konto-Seite (einmalig `GET /api/profile/legacy`), danach `USER_*` löschen.
    Offen: „Beides weg“ ohne Login (Admin müsste das Konto neu verknüpfen); mit Login geht „Profil neu eingeben“.
-4. PDF im Browser, signierte Bestätigung, Gmail-Versand mit Reply-To und CC
+4. ✓ PDF im Browser, signierte Bestätigung, Gmail-Versand mit Reply-To und CC. Der Server rendert nichts
+   mehr mit Profil (alte Vorschau-Endpunkte entfernt). Versand nur in Phase „bereit“ und nur einmal; scheitert
+   Gmail, bleibt der Antrag offen. Einrichten: `scripts/gmail_token.py`, Variablen in `.env.example`.

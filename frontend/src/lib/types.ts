@@ -163,18 +163,6 @@ export type Claim = {
   sent_at: string | null;
 };
 
-export type ClaimAttachment = {
-  kind: "form" | "appendix" | "receipt";
-  name: string | null;
-};
-
-export type ClaimDraft = {
-  to: string;
-  subject: string;
-  body: string;
-  attachments: ClaimAttachment[];
-};
-
 /** Smarter Modus: Abschnitt einer Kette (backend/src/tracker/smart/chains.py) */
 export type ChainLeg = {
   run_id: number;

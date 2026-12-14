@@ -4,7 +4,6 @@ from datetime import timedelta
 
 from conftest import at
 
-from tracker import euform
 from tracker.engine.claims import update_claims
 
 
@@ -136,31 +135,24 @@ def test_missing_receipt_blocks_ready(client, h):
     assert client.get("/api/claim", params={"month": "2026-12"}).json()["phase"] == "bereit"
 
 
-def test_draft_only_when_prepared(client, h):
+def test_package_only_when_prepared_and_without_profile(client, h):
+    """Der Server kennt das Profil nicht: Text, Anlage und Formularwerte kommen mit Platzhaltern."""
     confirm(h, 11)
-    assert client.get("/api/claim/draft", params={"month": "2026-12"}).status_code == 404
+    assert client.get("/api/claim/package", params={"month": "2026-12"}).status_code == 404
     update(h, h.clock.now())
-    d = client.get("/api/claim/draft", params={"month": "2026-12"}).json()
-    assert d["to"] == "EUAntragFGR@deutschebahn.com" and "15,75 €" in d["body"]
-    assert "DE02120300000000202051" not in d["body"]  # IBAN nur maskiert
-    assert [a["kind"] for a in d["attachments"]] == ["form", "appendix", "receipt"]
-    assert d["attachments"][2]["name"] is None  # Rechnung fehlt
-
-
-def test_form_and_appendix(client, h):
-    confirm(h, 11)
-    assert client.get("/api/claim/form", params={"month": "2026-12"}).status_code == 404
-    update(h, h.clock.now())
-    f = client.get("/api/claim/form", params={"month": "2026-12"})
-    assert f.status_code == 200 and f.headers["content-type"] == "application/pdf"
-    v = euform.read_values(f.content)
-    assert v["Selezionare una delle 3 opzioni 3"] == "/Yes"
-    assert "11 Fahrten" in v["Informazioni supplementari 1"]
-    assert "DE02120300000000202051" not in v["Estremi del pagamento 1"]
-    t = client.get("/api/claim/appendix", params={"month": "2026-12"})
+    p = client.get("/api/claim/package", params={"month": "2026-12"}).json()
+    assert p["to"] == "EUAntragFGR@deutschebahn.com" and "15,75 €" in p["body"]
+    assert "IBAN {{iban}}" in p["body"] and "{{contract_number}}" in p["subject"]
+    assert p["receipt"] is None  # Rechnung fehlt
+    f = p["form"]["fields"]
     assert (
-        t.headers["content-type"].startswith("text/plain") and "Beantragte Entschädigung: 15,75 €" in t.text
+        f["Selezionare una delle 3 opzioni 3"] == "/Yes" and "11 Fahrten" in f["Informazioni supplementari 1"]
     )
+    assert f["Estremi del pagamento 1"] == "{{iban}}" and f["Indirizzo 2"] == "{{house_number}}"
+    assert "Beantragte Entschädigung: 15,75 €" in p["appendix"]["text"]
+    assert p["form"]["name"] == "EU-Antragsformular-2026-12.pdf"
+    t = client.get("/api/claim/template")
+    assert t.status_code == 200 and t.content.startswith(b"%PDF")
 
 
 def test_receipt_without_price_keeps_previous(client):

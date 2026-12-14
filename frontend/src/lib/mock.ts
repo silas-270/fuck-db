@@ -6,12 +6,10 @@
 
 import type {
   Claim,
-  ClaimDraft,
   Connections,
   DelayCase,
   Invite,
   LineGroup,
-  Profile,
   Receipt,
   Station,
   Status,
@@ -102,18 +100,6 @@ const NET: { a: string; b: string; lines: string[]; oneWay?: boolean }[] = [
   // nur Richtung a -> b: zeigt beim Anlegen „kein direkter Nahverkehrszug“ für die Gegenrichtung
   { a: "8000096", b: "8006024", lines: ["MEX19"], oneWay: true },
 ];
-
-const PROFILE: Profile = {
-  first_name: "Erika",
-  last_name: "Mustermann",
-  street: "Musterstraße 1",
-  zip: "70173",
-  city: "Stuttgart",
-  email: "erika@example.org",
-  contract_number: "DT-0000-1234",
-  iban: "DE02 •••• •••• •••• 1234",
-  account_holder: "Erika Mustermann",
-};
 
 // ---------- Fälle relativ zu heute, damit „dieser Monat“ immer passt ----------
 
@@ -341,9 +327,16 @@ const eur = (c: number) =>
     c / 100,
   );
 
-function draftFor(month: string, sc: Scenario): ClaimDraft {
+/** Antrag mit Platzhaltern wie /api/claim/package (Profil setzt der Browser ein) */
+function draftFor(month: string, sc: Scenario) {
   const { claim: c, counted } = claimFor(month, sc);
-  const p = PROFILE;
+  const p = {
+    contract_number: "{{contract_number}}",
+    account_holder: "{{holder}}",
+    iban: "{{iban}}",
+    first_name: "{{first_name}}",
+    last_name: "{{last_name}}",
+  };
   const hm = (s: string | null) =>
     s
       ? new Date(s).toLocaleTimeString("de-DE", {
@@ -515,21 +508,34 @@ export async function mockApi<T>(
   let m: RegExpMatchArray | null;
 
   // Login: Im Mock reicht ein Klick auf „Mit Passkey anmelden“
-  if (route === "POST /api/auth/invite") return { note: "Max", expires_at: dayOffset(7) } as T;
+  if (route === "POST /api/auth/invite")
+    return { note: "Max", expires_at: dayOffset(7) } as T;
   if (!token) throw new ApiError(401, "Nicht angemeldet");
-  if (route === "GET /api/me") return { id: 1, name: "Mock-Admin", is_admin: true } as T;
-  if (route === "POST /api/auth/logout" || route === "DELETE /api/me") return undefined as T;
+  if (route === "GET /api/me")
+    return { id: 1, name: "Mock-Admin", is_admin: true } as T;
+  if (route === "POST /api/auth/logout" || route === "DELETE /api/me")
+    return undefined as T;
   if (route === "GET /api/invites") return invites as T;
   // Profil: Im Mock speichert der „Server“ die Chiffretexte im Speicher, die Krypto läuft echt
-  if (route === "GET /api/profile") return { profile: mockProfile, credentials: ["bW9jaw"] } as T;
-  if (route === "GET /api/profile/legacy") throw new ApiError(404, "Kein altes Profil");
+  if (route === "GET /api/profile")
+    return { profile: mockProfile, credentials: ["bW9jaw"] } as T;
+  if (route === "GET /api/profile/legacy")
+    throw new ApiError(404, "Kein altes Profil");
   if (route === "PUT /api/profile") {
     const b = JSON.parse(String(init.body));
-    mockProfile = { ciphertext: b.ciphertext, recovery_wrap: b.recovery_wrap, keys: b.keys, updated_at: dayOffset(0) };
+    mockProfile = {
+      ciphertext: b.ciphertext,
+      recovery_wrap: b.recovery_wrap,
+      keys: b.keys,
+      updated_at: dayOffset(0),
+    };
     return undefined as T;
   }
   if (route === "PUT /api/profile/data" && mockProfile) {
-    mockProfile = { ...mockProfile, ciphertext: JSON.parse(String(init.body)).ciphertext };
+    mockProfile = {
+      ...mockProfile,
+      ciphertext: JSON.parse(String(init.body)).ciphertext,
+    };
     return undefined as T;
   }
   if (route === "DELETE /api/profile") {
@@ -538,9 +544,17 @@ export async function mockApi<T>(
   }
   if (route === "POST /api/invites") {
     const note = JSON.parse(String(init.body ?? "{}")).note ?? "";
-    const inv = { id: invites.length + 1, note, created_at: dayOffset(0), expires_at: dayOffset(7) };
+    const inv = {
+      id: invites.length + 1,
+      note,
+      created_at: dayOffset(0),
+      expires_at: dayOffset(7),
+    };
     invites = [inv, ...invites];
-    return { ...inv, url: `${window.location.origin}/einladung/#mock-${inv.id}` } as T;
+    return {
+      ...inv,
+      url: `${window.location.origin}/einladung/#mock-${inv.id}`,
+    } as T;
   }
   if ((m = route.match(/^DELETE \/api\/invites\/(\d+)$/))) {
     invites = invites.filter((i) => i.id !== Number(m![1]));
@@ -584,15 +598,28 @@ export async function mockApi<T>(
     return claimFor(month, sc).claim as T;
   }
 
-  if (route === "GET /api/claim/draft") {
+  if (route === "GET /api/claim/package") {
     const month = url.searchParams.get("month") ?? dayOffset(0).slice(0, 7);
     if (!claimFor(month, sc).claim.prepared)
       throw new ApiError(
         404,
         "Für diesen Monat ist noch kein Antrag vorbereitet",
       );
-    return draftFor(month, sc) as T;
+    const d = draftFor(month, sc);
+    const r = receipts.get(month);
+    return {
+      month,
+      to: d.to,
+      subject: d.subject,
+      body: d.body,
+      form: { name: `EU-Antragsformular-${month}.pdf`, fields: {} },
+      appendix: { name: `Aufstellung-${month}.txt`, text: d.body },
+      receipt: r ? { name: r.filename, sha256: "0".repeat(64) } : null,
+      placeholders: [],
+    } as T;
   }
+  if (route === "POST /api/claim/send")
+    return { sent_at: new Date().toISOString() } as T;
 
   if ((m = route.match(/^PUT \/api\/receipts\/(\d{4}-\d{2})$/))) {
     const body = init.body as Blob;

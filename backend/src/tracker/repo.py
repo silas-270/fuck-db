@@ -557,6 +557,21 @@ def prepare_claim(conn: sqlite3.Connection, user_id: int, month: str, reason: st
     )
 
 
+def mark_claim_sent(conn: sqlite3.Connection, user_id: int, month: str, when: datetime | None) -> bool:
+    """Versand vermerken (when) oder zurücknehmen (None, Versand gescheitert). Mehr wird nicht gespeichert.
+    Beim Vermerken False, wenn schon versendet: schützt vor doppeltem Versand."""
+    if when is None:
+        conn.execute("UPDATE claims SET sent_at = NULL WHERE user_id = ? AND month = ?", (user_id, month))
+        return True
+    return (
+        conn.execute(
+            "UPDATE claims SET sent_at = ? WHERE user_id = ? AND month = ? AND sent_at IS NULL",
+            (ts(when), user_id, month),
+        ).rowcount
+        > 0
+    )
+
+
 def drop_claim(conn: sqlite3.Connection, user_id: int, month: str) -> None:
     """Vorbereiteten (nicht gesendeten) Antrag verwerfen, z. B. wenn er nach ✗ nicht mehr reicht."""
     conn.execute("DELETE FROM claims WHERE user_id = ? AND month = ? AND sent_at IS NULL", (user_id, month))

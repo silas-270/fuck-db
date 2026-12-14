@@ -3,11 +3,21 @@
 import * as React from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { toast } from "sonner";
-import { FileText, Loader2, Mail, Receipt, Upload } from "lucide-react";
+import {
+  FileText,
+  KeyRound,
+  Loader2,
+  Mail,
+  Receipt,
+  Upload,
+} from "lucide-react";
 
 import { api, openFile, uploadReceipt } from "@/lib/api";
-import { dayMonth, duration, euro, monthLabel } from "@/lib/format";
-import type { Claim, ClaimAttachment, ClaimDraft } from "@/lib/types";
+import { buildClaim, sendClaim, type BuiltClaim } from "@/lib/claim-package";
+import { dateTime, dayMonth, duration, euro, monthLabel } from "@/lib/format";
+import { passkeyError, PrfUnsupported } from "@/lib/passkey";
+import { unlockWithPasskey, useUnlockedProfile } from "@/lib/profile";
+import type { Claim } from "@/lib/types";
 import { useMonth } from "@/lib/use-month";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -84,7 +94,7 @@ export function ClaimMeter() {
         </div>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
           <ReceiptDialog claim={c} />
-          {c.prepared && <DraftDialog month={c.month} />}
+          {c.prepared && <ClaimDialog claim={c} />}
         </div>
       </div>
 
@@ -351,56 +361,61 @@ function ReceiptDialog({ claim: c }: { claim: Claim }) {
   );
 }
 
-const FILE_PATH: Record<ClaimAttachment["kind"], (m: string) => string> = {
-  form: (m) => `/api/claim/form?month=${m}`,
-  appendix: (m) => `/api/claim/appendix?month=${m}`,
-  receipt: (m) => `/api/receipts/${m}/file`,
-};
-
-const FILE_LABEL: Record<ClaimAttachment["kind"], string> = {
-  form: "EU-Formular",
-  appendix: "Aufstellung",
-  receipt: "Rechnung",
-};
-
-/** Ein Anhang des Antrags, zum Ansehen; fehlende Rechnung in Warnfarbe */
-function AttachmentButton({
-  month,
-  attachment: a,
-}: {
-  month: string;
-  attachment: ClaimAttachment;
-}) {
-  if (!a.name)
-    return (
-      <div className="flex items-center gap-2 rounded-lg border border-sev-2/40 px-3 py-2 text-sev-2">
-        <FileText className="size-4 shrink-0" />
-        <span className="font-medium">{FILE_LABEL[a.kind]} fehlt noch</span>
-      </div>
-    );
-  return (
-    <button
-      type="button"
-      title={a.name}
-      onClick={() =>
-        openFile(FILE_PATH[a.kind](month)).catch((e) =>
-          toast.error((e as Error).message),
-        )
-      }
-      className="flex min-w-0 items-center gap-2 rounded-lg border px-3 py-2 text-left hover:bg-accent"
-    >
-      <FileText className="size-4 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 truncate font-medium">{FILE_LABEL[a.kind]}</span>
-    </button>
-  );
-}
-
-/** Begleittext und Anhänge, so wie der Antrag rausgeht (IBAN gekürzt) */
-function DraftDialog({ month }: { month: string }) {
+/** Antrag ansehen und senden. Alles mit Profil entsteht hier im Browser (Profil muss entsperrt sein);
+ *  „Bestätigen und senden“ lässt den Passkey genau diese Sendung signieren. */
+function ClaimDialog({ claim: c }: { claim: Claim }) {
   const [open, setOpen] = React.useState(false);
-  const { data: d, error } = useSWR<ClaimDraft>(
-    open ? `/api/claim/draft?month=${month}` : null,
+  const profile = useUnlockedProfile();
+  const { mutate } = useSWRConfig();
+  const [cc, setCc] = React.useState(true);
+  const [busy, setBusy] = React.useState(false);
+  const [unlocking, setUnlocking] = React.useState(false);
+  const { data: b, error } = useSWR<BuiltClaim, Error>(
+    open && profile ? ["claim-built", c.month, JSON.stringify(profile)] : null,
+    () => buildClaim(c.month, profile!),
+    { revalidateOnFocus: false },
   );
+
+  async function unlock() {
+    setUnlocking(true);
+    try {
+      await unlockWithPasskey();
+    } catch (e) {
+      const msg =
+        e instanceof PrfUnsupported
+          ? "Bitte auf der Konto-Seite mit dem Recovery-Code entsperren."
+          : passkeyError(e);
+      if (msg) toast.error(msg);
+    } finally {
+      setUnlocking(false);
+    }
+  }
+
+  async function send() {
+    if (!b) return;
+    setBusy(true);
+    try {
+      await sendClaim(b, cc);
+      toast.success(`Antrag ${monthLabel(c.month)} ist verschickt`, {
+        description: cc
+          ? `Eine Kopie geht an ${b.replyTo}.`
+          : `Antworten der Bahn kommen an ${b.replyTo}.`,
+      });
+      setOpen(false);
+      mutate(`/api/claim?month=${c.month}`);
+    } catch (e) {
+      const msg = passkeyError(e);
+      if (msg) toast.error("Nicht verschickt", { description: msg });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const openBlob = (data: BlobPart, type: string) => {
+    const url = URL.createObjectURL(new Blob([data], { type }));
+    window.open(url, "_blank");
+  };
+
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
@@ -408,35 +423,120 @@ function DraftDialog({ month }: { month: string }) {
           size="sm"
           className="h-auto min-h-8 max-w-full bg-gelb py-1.5 text-left whitespace-normal text-gelb-foreground hover:bg-gelb/90 sm:h-8 sm:py-0 sm:whitespace-nowrap"
         >
-          <Mail /> Antrag ansehen
+          <Mail /> {c.phase === "bereit" ? "Antrag senden" : "Antrag ansehen"}
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Antrag {monthLabel(month)}</DialogTitle>
-          <DialogDescription>{d ? `An ${d.to}` : " "}</DialogDescription>
+          <DialogTitle>Antrag {monthLabel(c.month)}</DialogTitle>
+          <DialogDescription>
+            {c.sent_at
+              ? `Verschickt am ${dateTime(c.sent_at)}`
+              : b
+                ? `An ${b.pkg.to}`
+                : " "}
+          </DialogDescription>
         </DialogHeader>
-        {error ? (
-          <p className="text-sm text-destructive">{(error as Error).message}</p>
-        ) : !d ? (
+        {!profile ? (
+          <div className="space-y-3 text-sm">
+            <p>
+              Der Antrag enthält dein Profil (Name, Adresse, IBAN). Es ist
+              verschlüsselt; zum Ansehen bitte entsperren.
+            </p>
+            <Button onClick={unlock} disabled={unlocking}>
+              {unlocking ? <Loader2 className="animate-spin" /> : <KeyRound />}{" "}
+              Profil entsperren
+            </Button>
+          </div>
+        ) : error ? (
+          <p className="text-sm text-destructive">{error.message}</p>
+        ) : !b ? (
           <Skeleton className="h-72 w-full" />
         ) : (
           <div className="space-y-3 text-sm">
             <p className="break-words">
               <span className="text-muted-foreground">Betreff:</span>{" "}
-              <span className="font-medium">{d.subject}</span>
+              <span className="font-medium">{b.subject}</span>
             </p>
             <div className="grid gap-1.5 sm:grid-cols-3">
-              {d.attachments.map((a) => (
-                <AttachmentButton key={a.kind} month={month} attachment={a} />
-              ))}
+              <FileButton
+                label="EU-Formular"
+                onClick={() => openBlob(b.pdf, "application/pdf")}
+              />
+              <FileButton
+                label="Aufstellung"
+                onClick={() => openBlob(b.appendix, "text/plain;charset=utf-8")}
+              />
+              {b.pkg.receipt ? (
+                <FileButton
+                  label="Rechnung"
+                  onClick={() =>
+                    openFile(`/api/receipts/${c.month}/file`).catch((e) =>
+                      toast.error((e as Error).message),
+                    )
+                  }
+                />
+              ) : (
+                <div className="flex items-center gap-2 rounded-lg border border-sev-2/40 px-3 py-2 text-sev-2">
+                  <FileText className="size-4 shrink-0" />
+                  <span className="font-medium">Rechnung fehlt noch</span>
+                </div>
+              )}
             </div>
-            <pre className="max-h-[55vh] overflow-auto rounded-lg border bg-muted/50 p-4 font-sans text-sm leading-relaxed break-words whitespace-pre-wrap">
-              {d.body}
+            <pre className="max-h-[45vh] overflow-auto rounded-lg border bg-muted/50 p-4 font-sans text-sm leading-relaxed break-words whitespace-pre-wrap">
+              {b.body}
             </pre>
+            {c.phase === "bereit" && (
+              <div className="space-y-3 border-t pt-3">
+                <p className="text-muted-foreground">
+                  Antworten der Bahn gehen an{" "}
+                  <span className="font-medium text-foreground">
+                    {b.replyTo}
+                  </span>
+                  .
+                </p>
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={cc}
+                    onChange={(e) => setCc(e.target.checked)}
+                    className="size-4"
+                  />
+                  Kopie an mich (zeigt der Bahn, dass du selbst beteiligt bist,
+                  und ist dein Nachweis)
+                </label>
+                <Button
+                  onClick={send}
+                  disabled={busy}
+                  className="w-full sm:w-auto"
+                >
+                  {busy ? <Loader2 className="animate-spin" /> : <KeyRound />}{" "}
+                  Bestätigen und senden
+                </Button>
+              </div>
+            )}
           </div>
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+function FileButton({
+  label,
+  onClick,
+}: {
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex min-w-0 items-center gap-2 rounded-lg border px-3 py-2 text-left hover:bg-accent"
+    >
+      <FileText className="size-4 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 truncate font-medium">{label}</span>
+    </button>
   );
 }

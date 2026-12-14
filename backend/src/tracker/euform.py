@@ -109,12 +109,27 @@ def appendix(claim: Claim, profile: Profile) -> str:
     return "\n".join(lines) + "\n"
 
 
-def fill(claim: Claim, profile: Profile, today: date, appendix_name: str, mask_iban: bool = True) -> bytes:
-    """Ausgefülltes EU-Formular als PDF. `mask_iban` für die Vorschau; der Versand nimmt die volle IBAN."""
+TEMPLATE = "data/eu_form_de.pdf"
+
+
+def template() -> bytes:
+    return resources.files("tracker").joinpath(TEMPLATE).read_bytes()
+
+
+def form_values(
+    claim: Claim,
+    profile: Profile,
+    today: date,
+    appendix_name: str,
+    mask_iban: bool = True,
+    street: tuple[str, str] | None = None,
+) -> dict[str, str]:
+    """Feldname -> Wert; Kästchen mit ihrem An-Wert ("/Yes", "/Ja"). `street` = (Straße, Hausnummer),
+    sonst aus profile.street getrennt."""
     p = profile
     first, last = _period(claim.month)
-    street, number = street_parts(p.street)
-    values = {
+    street_name, number = street or street_parts(p.street)
+    return {
         "Motivi della richiesta 1": "/Yes",  # 1. Verspätung
         "Nome dell'impresa ferroviaria 1": operators(claim) or SEE,  # 3.1
         "Viaggio previsto 1": f"{first:%d.%m.}-{last:%d.%m.%Y}",  # 3.2.1
@@ -133,7 +148,7 @@ def fill(claim: Claim, profile: Profile, today: date, appendix_name: str, mask_i
         "Selezionare una delle 3 opzioni 3": "/Yes",  # … für wiederholte Verspätungen (Zeitfahrkarte)
         "Nome 1": p.first_name,
         "Nome 2": p.last_name,
-        "Indirizzo 6": street,
+        "Indirizzo 6": street_name,
         "Indirizzo 2": number,
         "Indirizzo 3": "Deutschland",
         "Indirizzo 4": p.zip,
@@ -148,7 +163,13 @@ def fill(claim: Claim, profile: Profile, today: date, appendix_name: str, mask_i
         "Informazioni 2": p.city,
         "Informazioni 3": p.full_name,
     }
-    reader = PdfReader(resources.files("tracker").joinpath("data/eu_form_de.pdf").open("rb"))
+
+
+def fill(claim: Claim, profile: Profile, today: date, appendix_name: str, mask_iban: bool = True) -> bytes:
+    """Ausgefülltes EU-Formular als PDF (pypdf). Im Betrieb füllt der Browser aus (Profil nur dort),
+    das hier bleibt für Tests und als Referenz."""
+    values = form_values(claim, profile, today, appendix_name, mask_iban)
+    reader = PdfReader(io.BytesIO(template()))
     writer = PdfWriter(clone_from=reader)
     known = set(reader.get_fields() or {})
     missing = set(values) - known

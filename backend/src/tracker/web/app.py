@@ -11,16 +11,17 @@ from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from tracker import accounts, claim, euform, repo
+from tracker import claim, euform, package, repo
 from tracker.accounts import Account
 from tracker.clock import Clock, to_berlin
-from tracker.config import Profile, Settings
+from tracker.config import Settings
 from tracker.db import Database, dt
 from tracker.engine.claims import month_claim
+from tracker.mail import GmailMailer, Mailer, OutboxMailer
 from tracker.model import Kind, coupled_through, norm_line
 from tracker.smart.chains import smart_review
 from tracker.source.base import Source, SourceError
-from tracker.web import auth, profile
+from tracker.web import auth, profile, send
 from tracker.web.auth import User
 
 MONTH = re.compile(r"^\d{4}-\d{2}$")
@@ -69,7 +70,9 @@ def merge_stops(seqs: list[list[tuple[str, str]]]) -> list[tuple[str, str]]:
     return out
 
 
-def create_app(settings: Settings, db: Database, source: Source, clock: Clock) -> FastAPI:
+def create_app(
+    settings: Settings, db: Database, source: Source, clock: Clock, mailer: Mailer | None = None
+) -> FastAPI:
     settings.check()
 
     app = FastAPI(title="Verspätungs-Tracker", docs_url="/api/docs", redoc_url=None)
@@ -85,6 +88,13 @@ def create_app(settings: Settings, db: Database, source: Source, clock: Clock) -
     )
     app.include_router(auth.router(settings, db, clock))
     app.include_router(profile.router(settings, db, clock))
+    if mailer is None and settings.mail_outbox:
+        mailer = OutboxMailer(settings.mail_outbox)
+    elif mailer is None and settings.gmail_refresh_token:
+        mailer = GmailMailer(
+            settings.gmail_client_id, settings.gmail_client_secret, settings.gmail_refresh_token
+        )
+    app.include_router(send.router(settings, db, clock, mailer))
 
     def current_month() -> str:
         return to_berlin(clock.now()).strftime("%Y-%m")
@@ -193,12 +203,6 @@ def create_app(settings: Settings, db: Database, source: Source, clock: Clock) -
             boards = dict(zip(wanted, pool.map(lambda k: departures(legs[k][0], start), wanted), strict=True))
         with db.connect() as conn:
             return {k: leg(conn, *legs[k], start, boards[k]) for k in wanted}
-
-    def profile_for(user: Account) -> Profile:
-        """Bis Schritt 3 (verschlüsseltes Profil) gibt es nur das Profil aus den USER_*-Env-Variablen,
-        und das gehört dem ersten Admin. Alle anderen haben noch keins."""
-        with db.connect() as conn:
-            return settings.profile if accounts.owner_id(conn) == user.id else Profile()
 
     def add_watch(user: Account, w: WatchIn) -> list[int]:
         """Strecke(n) anlegen. Die Halte kommen live aus den Tafeln; ohne Nahverkehrszug kein Anlegen."""
@@ -309,42 +313,27 @@ def create_app(settings: Settings, db: Database, source: Source, clock: Clock) -
         with db.connect() as conn:
             return claim_summary(conn, user.id, month)
 
-    @app.get("/api/claim/draft")
-    def api_claim_draft(user: User, month: str | None = None) -> dict:
-        """Text des Antrags (IBAN maskiert). Gibt es erst, wenn der Antrag vorbereitet ist."""
-        month = check_month(month)
-        c = prepared_claim(user, month)
-        with db.connect() as conn:
-            receipt = repo.receipt_info(conn, user.id, month)
-        return claim.render(c, profile_for(user), receipt["filename"] if receipt else None)
-
     def prepared_claim(user: Account, month: str) -> claim.Claim:
         with db.connect() as conn:
             if repo.get_claim(conn, user.id, month) is None:
                 raise HTTPException(404, "Für diesen Monat ist noch kein Antrag vorbereitet")
             return month_claim(conn, user.id, month)
 
-    def inline(data: bytes, media_type: str, filename: str) -> Response:
-        return Response(
-            data, media_type=media_type, headers={"Content-Disposition": f'inline; filename="{filename}"'}
-        )
-
-    @app.get("/api/claim/form")
-    def api_claim_form(user: User, month: str | None = None) -> Response:
-        """Ausgefülltes EU-Antragsformular (Vorschau: IBAN maskiert, Datum heute)."""
+    @app.get("/api/claim/package")
+    def api_claim_package(user: User, month: str | None = None) -> dict:
+        """Antrag mit Platzhaltern statt Profil; der Browser setzt das Profil ein und füllt aus."""
         month = check_month(month)
         c = prepared_claim(user, month)
-        names = claim.attachment_names(month, None)
-        pdf = euform.fill(c, profile_for(user), to_berlin(clock.now()).date(), names["appendix"])
-        return inline(pdf, "application/pdf", names["form"])
+        with db.connect() as conn:
+            info = repo.receipt_info(conn, user.id, month)
+            file = repo.receipt_file(conn, user.id, month)
+        receipt = None if info is None else {**info, "sha256": package.sha256(file["data"])}
+        return package.build(c, to_berlin(clock.now()).date(), receipt, settings.claim_to)
 
-    @app.get("/api/claim/appendix")
-    def api_claim_appendix(user: User, month: str | None = None) -> Response:
-        """Anlage: Aufstellung aller Fahrten als Text."""
-        month = check_month(month)
-        c = prepared_claim(user, month)
-        text = euform.appendix(c, profile_for(user)).encode("utf-8")
-        return inline(text, "text/plain; charset=utf-8", claim.attachment_names(month, None)["appendix"])
+    @app.get("/api/claim/template")
+    def api_claim_template(_: User) -> Response:
+        """Leeres EU-Antragsformular (Vorlage zum Ausfüllen im Browser)."""
+        return Response(euform.template(), media_type="application/pdf")
 
     @app.put("/api/receipts/{month}", status_code=201)
     async def api_put_receipt(

@@ -133,11 +133,6 @@ export async function getPasskeyWithPrf(
   const ext = cred.getClientExtensionResults() as {
     prf?: { results?: { first?: ArrayBuffer } };
   };
-  console.info("[profil] Passkey-Abfrage", {
-    salzMitgeschickt: !!salt,
-    prf: !!ext.prf?.results?.first,
-    ext: Object.keys(ext),
-  });
   return {
     credential: assertionJson(cred),
     credentialId: toB64url(cred.rawId),

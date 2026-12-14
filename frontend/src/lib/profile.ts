@@ -96,7 +96,6 @@ export function useUnlocking(): boolean {
 
 /** Nach Login, Einladung oder Wiederherstellung: PRF-Ausgabe des Passkeys (falls er das kann) */
 export function signedIn(prf: SessionPrf | null): void {
-  log("angemeldet", { loginPrf: !!prf, id: prf?.credentialId ?? null });
   sessionPrf = prf;
   void autoUnlock();
 }
@@ -109,29 +108,15 @@ async function load(): Promise<ProfileState & { me: Me }> {
   return { ...state, me };
 }
 
-// Diagnose (vorübergehend): was beim automatischen Entsperren passiert, nur in der Browser-Konsole
-const log = (...a: unknown[]) => console.info("[profil]", ...a);
-
 async function autoUnlock(): Promise<void> {
-  log("autoUnlock: start", {
-    token: !!getToken(),
-    offen: !!unlocked,
-    loginPrf: sessionPrf?.credentialId ?? null,
-  });
   if (!getToken() || unlocked) return;
   checking = true;
   emit();
   try {
     const { profile, me } = await load();
-    log("geladen", {
-      profil: !!profile,
-      offen: !!unlocked,
-      schluessel: profile?.keys.map((k) => k.credential_id),
-    });
     if (!profile || unlocked) return;
     // 1. auf diesem Gerät gemerkt
     let saved = await rememberedKey(me.id);
-    log("Gerät", { gemerkt: !!saved, exportierbar: saved?.extractable });
     if (saved && !saved.extractable) {
       await forgetKey(); // von einer älteren Version, taugt nicht für neuen Code/Passkey
       saved = null;
@@ -147,12 +132,6 @@ async function autoUnlock(): Promise<void> {
     const s = sessionPrf;
     const wrap =
       s && profile.keys.find((k) => k.credential_id === s.credentialId)?.wrap;
-    log("Login-Passkey", {
-      id: s?.credentialId ?? null,
-      prfTyp: s ? Object.prototype.toString.call(s.prf) : null,
-      prfLaenge: s?.prf.byteLength,
-      passtZuSchluessel: !!wrap,
-    });
     if (s && wrap) {
       const dek = await unwrapDek(await kekFromPrf(s.prf), wrap);
       await opened(
@@ -162,9 +141,8 @@ async function autoUnlock(): Promise<void> {
         profile,
       );
     }
-    log("autoUnlock: ende", { offen: !!unlocked });
-  } catch (e) {
-    log("autoUnlock: Fehler", e); // dann fragt die Seite
+  } catch {
+    // dann fragt die Seite
   } finally {
     checking = false;
     emit();
@@ -179,10 +157,7 @@ async function opened(
   profile: StoredProfile,
 ) {
   set({ userId, dek, data });
-  await rememberKey(userId, dek).then(
-    () => log("auf Gerät gemerkt"),
-    (e) => log("merken fehlgeschlagen", e),
-  );
+  await rememberKey(userId, dek).catch(() => {});
   const s = sessionPrf;
   if (s && !profile.keys.some((k) => k.credential_id === s.credentialId)) {
     await api(`/api/profile/keys/${s.credentialId}`, {

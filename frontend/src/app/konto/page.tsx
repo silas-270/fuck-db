@@ -21,7 +21,14 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { PageHeader } from "@/components/app-shell";
-import { Board, BoardRow, BoardSkeleton, Count, ErrorNotice, Notice } from "@/components/board";
+import {
+  Board,
+  BoardRow,
+  BoardSkeleton,
+  Count,
+  ErrorNotice,
+  Notice,
+} from "@/components/board";
 import { ProfileBoard } from "@/components/profile-board";
 
 export default function AccountPage() {
@@ -69,7 +76,10 @@ function DeleteAccount() {
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive">
+        <Button
+          variant="ghost"
+          className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+        >
           <Trash2 /> Konto löschen
         </Button>
       </DialogTrigger>
@@ -77,8 +87,9 @@ function DeleteAccount() {
         <DialogHeader>
           <DialogTitle>Konto endgültig löschen?</DialogTitle>
           <DialogDescription>
-            Strecken, Fahrten, Verspätungen, Anträge und Rechnungen werden gelöscht. Das lässt sich nicht
-            rückgängig machen. Den Passkey auf deinem Gerät kannst du danach in den Einstellungen entfernen.
+            Strecken, Fahrten, Verspätungen, Anträge und Rechnungen werden
+            gelöscht. Das lässt sich nicht rückgängig machen. Den Passkey auf
+            deinem Gerät kannst du danach in den Einstellungen entfernen.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
@@ -98,17 +109,17 @@ function DeleteAccount() {
 /** Admin: Freunde einladen. Ein Link gilt 7 Tage und nur für ein Konto. */
 function Invites() {
   const { data: invites, error, mutate } = useSWR<Invite[]>("/api/invites");
-  const [note, setNote] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [fresh, setFresh] = React.useState<NewInvite | null>(null);
 
-  async function create(e: React.FormEvent) {
-    e.preventDefault();
+  async function create() {
     setBusy(true);
     try {
-      const inv = await api<NewInvite>("/api/invites", { method: "POST", body: JSON.stringify({ note }) });
+      const inv = await api<NewInvite>("/api/invites", {
+        method: "POST",
+        body: "{}",
+      });
       setFresh(inv);
-      setNote("");
       mutate();
     } catch (err) {
       toast.error((err as Error).message);
@@ -119,33 +130,37 @@ function Invites() {
 
   return (
     <div className="space-y-4">
-      <form onSubmit={create} className="flex gap-2">
-        <Input
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          placeholder="Für wen? (z. B. Max)"
-          maxLength={60}
-          aria-label="Für wen ist die Einladung"
-          className="max-w-xs"
-        />
-        <Button type="submit" disabled={busy}>
-          {busy ? <Loader2 className="animate-spin" /> : <UserPlus />} Einladen
-        </Button>
-      </form>
+      <Button onClick={create} disabled={busy}>
+        {busy ? <Loader2 className="animate-spin" /> : <UserPlus />} Freund
+        einladen
+      </Button>
       {fresh && <FreshLink invite={fresh} />}
-      <Board title={<>Offene Einladungen {!!invites?.length && <Count n={invites.length} />}</>}>
+      <Board
+        title={
+          <>
+            Offene Einladungen{" "}
+            {!!invites?.length && <Count n={invites.length} />}
+          </>
+        }
+      >
         {error ? (
           <ErrorNotice error={error} onRetry={() => mutate()} />
         ) : !invites ? (
           <BoardSkeleton rows={1} tile={false} />
         ) : invites.length === 0 ? (
-          <Notice title="Keine offenen Einladungen.">Eingelöste und abgelaufene Links verschwinden von selbst.</Notice>
+          <Notice title="Keine offenen Einladungen.">
+            Eingelöste und abgelaufene Links verschwinden von selbst.
+          </Notice>
         ) : (
           invites.map((i) => (
             <BoardRow key={i.id}>
               <div className="min-w-0 flex-1">
-                <p className="truncate font-medium">{i.note || "Ohne Namen"}</p>
-                <p className="text-sm text-muted-foreground">gültig bis {dateTime(i.expires_at)}</p>
+                <p className="truncate font-medium">
+                  {i.note || "Einladungslink"}
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  gültig bis {dateTime(i.expires_at)}
+                </p>
               </div>
               <Button
                 variant="ghost"
@@ -186,10 +201,16 @@ function FreshLink({ invite }: { invite: NewInvite }) {
   return (
     <div className="rounded-xl border bg-card p-4">
       <p className="text-sm font-medium">
-        Link für {invite.note || "die neue Person"}: jetzt kopieren und schicken, er wird nicht noch einmal angezeigt.
+        Neuer Link: jetzt kopieren und schicken, er wird nicht noch einmal
+        angezeigt. Gilt 7 Tage für ein Konto.
       </p>
       <div className="mt-3 flex gap-2">
-        <Input readOnly value={invite.url} onFocus={(e) => e.target.select()} className="font-mono text-xs" />
+        <Input
+          readOnly
+          value={invite.url}
+          onFocus={(e) => e.target.select()}
+          className="font-mono text-xs"
+        />
         <Button variant="outline" onClick={copy}>
           {copied ? <Check /> : <Copy />} {copied ? "Kopiert" : "Kopieren"}
         </Button>

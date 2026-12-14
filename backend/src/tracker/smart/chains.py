@@ -312,6 +312,16 @@ def edges_from(conn: sqlite3.Connection, runs: list[Run]) -> list[Edge]:
     ]
 
 
+def estimate_arrivals(runs: list[Run], edges: list[Edge]) -> None:
+    """Offene Fahrt, deren Ankunft in B noch nicht auf der Tafel steht: Soll-Ankunft aus der typischen
+    Fahrzeit der Strecke schätzen (sonst wäre es der letzte bekannte Zwischenhalt)."""
+    minutes = {e.watch_id: e.minutes for e in edges}
+    for r in runs:
+        m = minutes.get(r.watch_id)
+        if not r.has_arr and m is not None:
+            r.planned_arr = r.planned_dep + timedelta(minutes=m)
+
+
 def smart_review(conn: sqlite3.Connection, s: SmartSettings | None = None) -> list[dict]:
     """Alle offenen Fälle als Ketten über ihre Routen, älteste zuerst."""
     s = s or SmartSettings()
@@ -321,8 +331,10 @@ def smart_review(conn: sqlite3.Connection, s: SmartSettings | None = None) -> li
     if first is None:
         return []
     runs = load_runs(conn, dt(first) - timedelta(days=1))
+    edges = edges_from(conn, runs)
+    estimate_arrivals(runs, edges)
     tt = Timetable(runs, s)
-    routes = find_routes(edges_from(conn, runs), detour=s.detour)
+    routes = find_routes(edges, detour=s.detour)
 
     by_watch: dict[int, list[tuple[Route, int]]] = defaultdict(list)
     for route in routes:

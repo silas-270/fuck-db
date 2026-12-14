@@ -153,6 +153,9 @@ def test_chain_is_open_while_the_last_train_is_running(h, net):
     (c,) = chains(h)
     assert c["status"] == "open"
     assert trains(c) == ["120", "202", "902"]
+    # Ankunft in München steht noch nicht auf der Tafel: geschätzt aus der Fahrzeit (86 min), nicht
+    # der letzte bekannte Zwischenhalt
+    assert c["legs"][-1]["planned_arr"].startswith("2026-12-07T09:31")
 
 
 def test_lonely_watch_gives_a_one_leg_chain(h, net):

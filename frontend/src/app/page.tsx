@@ -20,7 +20,7 @@ import {
 } from "@/components/board";
 import { DelayTile, LineBadge, Route } from "@/components/bits";
 import { MonthBoard } from "@/components/month-board";
-import { ClaimMeter } from "@/components/claim-meter";
+import { ClaimMeter, PendingClaim } from "@/components/claim-meter";
 import { ChainRow } from "@/components/route-chains";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
@@ -120,6 +120,10 @@ export default function BoardPage() {
 
       <React.Suspense fallback={null}>
         <ClaimMeter />
+      </React.Suspense>
+
+      <React.Suspense fallback={null}>
+        <PendingClaim />
       </React.Suspense>
 
       <div

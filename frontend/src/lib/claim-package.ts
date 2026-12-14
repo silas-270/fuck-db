@@ -171,7 +171,11 @@ export async function sendClaim(
   b: BuiltClaim,
   cc: boolean,
 ): Promise<{ sent_at: string }> {
-  if (isMock()) return api("/api/claim/send", { method: "POST", body: "{}" });
+  if (isMock())
+    return api("/api/claim/send", {
+      method: "POST",
+      body: JSON.stringify({ month: b.pkg.month }),
+    });
   const o = await api<{
     challenge_id: string;
     nonce: string;

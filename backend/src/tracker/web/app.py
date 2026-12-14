@@ -240,7 +240,27 @@ def create_app(
         """Zustand für den Kopf des Dashboards; `now` ist die Uhr des Trackers (Demo: Zeitraffer)."""
         with db.connect() as conn:
             st = repo.status(conn, user.id)
-        return {**st, "now": to_berlin(clock.now()).isoformat(), "demo": settings.demo}
+            pending = pending_claims(conn, user.id)
+        return {
+            **st,
+            "pending_claims": pending,
+            "now": to_berlin(clock.now()).isoformat(),
+            "demo": settings.demo,
+        }
+
+    def pending_claims(conn, uid: int) -> list[dict]:
+        """Vergangene Monate, deren Antrag auf den Nutzer wartet (Rechnung fehlt oder bereit), älteste zuerst."""
+        today = to_berlin(clock.now()).date()
+        rows = conn.execute(
+            "SELECT month FROM claims WHERE user_id = ? AND sent_at IS NULL AND month < ? ORDER BY month",
+            (uid, today.strftime("%Y-%m")),
+        ).fetchall()
+        out = []
+        for (m,) in rows:
+            phase = month_claim(conn, uid, m).phase(today)
+            if phase in ("beleg_fehlt", "bereit"):
+                out.append({"month": m, "phase": phase})
+        return out
 
     @app.get("/api/review")
     def api_review(user: User) -> list[dict]:

@@ -60,6 +60,8 @@ export type Status = {
   open_runs: number;
   review: number;
   confirmed: number;
+  /** vergangene Monate, deren Antrag auf den Nutzer wartet (Rechnung fehlt oder bereit), älteste zuerst */
+  pending_claims: { month: string; phase: "beleg_fehlt" | "bereit" }[];
   heartbeat: Record<string, Heartbeat>;
 };
 

@@ -246,6 +246,22 @@ function priceFor(month: string): Claim["price"] {
   return { cents: reg[1], source: "regulaer", from_month: null };
 }
 
+const sent = new Map<string, string>(); // Monat -> verschickt am
+
+/** Vergangene Monate, deren Antrag wartet, älteste zuerst */
+function pendingClaims(sc: Scenario): Status["pending_claims"] {
+  const now = dayOffset(0).slice(0, 7);
+  const months = [...new Set(confirmed.map((c) => c.service_date.slice(0, 7)))];
+  return months
+    .filter((m) => m < now)
+    .sort()
+    .map((m) => ({ month: m, phase: claimFor(m, sc).claim.phase }))
+    .filter(
+      (p): p is Status["pending_claims"][number] =>
+        p.phase === "beleg_fehlt" || p.phase === "bereit",
+    );
+}
+
 function claimFor(
   month: string,
   sc: Scenario,
@@ -275,8 +291,9 @@ function claimFor(
   const capReached = raw >= cap;
   const sendable = `${nextMonth(month)}-01`;
   const today = dayOffset(0);
-  const phase: Claim["phase"] =
-    today < sendable
+  const phase: Claim["phase"] = sent.has(month)
+    ? "gesendet"
+    : today < sendable
       ? capReached
         ? "obergrenze"
         : "sammeln"
@@ -317,7 +334,7 @@ function claimFor(
       sendable_from: sendable,
       expires: `${y + 1}-${String(mo).padStart(2, "0")}-01`,
       prepared,
-      sent_at: null,
+      sent_at: sent.get(month) ?? null,
     },
   };
 }
@@ -474,6 +491,7 @@ function status(sc: Scenario): Status {
     open_runs: 3,
     review: sc.leer ? 0 : review.length,
     confirmed: confirmed.length,
+    pending_claims: pendingClaims(sc),
     heartbeat: {
       tick: hb("tick", sc.stoerung === "tracker" ? ago(47) : ago(1)),
       source:
@@ -618,8 +636,11 @@ export async function mockApi<T>(
       placeholders: [],
     } as T;
   }
-  if (route === "POST /api/claim/send")
-    return { sent_at: new Date().toISOString() } as T;
+  if (route === "POST /api/claim/send") {
+    const at = new Date().toISOString();
+    sent.set((JSON.parse(init.body as string) as { month: string }).month, at);
+    return { sent_at: at } as T;
+  }
 
   if ((m = route.match(/^PUT \/api\/receipts\/(\d{4}-\d{2})$/))) {
     const body = init.body as Blob;

@@ -24,18 +24,33 @@ function subscribeHash(l: () => void) {
 export default function InvitePage() {
   const router = useRouter();
   // undefined = noch nicht gelesen (statischer Export rendert ohne window vor)
-  const token = React.useSyncExternalStore(subscribeHash, () => window.location.hash.slice(1), () => undefined);
+  const token = React.useSyncExternalStore(
+    subscribeHash,
+    () => window.location.hash.slice(1),
+    () => undefined,
+  );
   const { data: invite, error: inviteError } = useSWR<InviteInfo, Error>(
     token ? ["invite", token] : null,
-    () => api<InviteInfo>("/api/auth/invite", { method: "POST", body: JSON.stringify({ token }) }, null),
+    () =>
+      api<InviteInfo>(
+        "/api/auth/invite",
+        { method: "POST", body: JSON.stringify({ token }) },
+        null,
+      ),
     { revalidateOnFocus: false }, // nach dem Einlösen nicht nochmal prüfen
   );
   const [name, setName] = React.useState<string | null>(null); // null = Vorschlag aus der Einladung
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const [done, setDone] = React.useState(false); // eingelöst: nicht mehr prüfen, nur noch weiterleiten
   const supported = passkeysSupported() || isMock();
 
-  const state = token === undefined || (token && !invite && !inviteError) ? "checking" : invite ? "ready" : "invalid";
+  const state =
+    done || token === undefined || (token && !invite && !inviteError)
+      ? "checking"
+      : invite
+        ? "ready"
+        : "invalid";
   const problem = !token
     ? "Im Link fehlt die Einladung. Bitte den ganzen Link öffnen."
     : inviteError instanceof ApiError && inviteError.status === 404
@@ -50,8 +65,9 @@ export default function InvitePage() {
     setError(null);
     try {
       await register(token, shownName);
-      history.replaceState(null, "", window.location.pathname); // Token aus der Adresszeile
-      router.replace("/");
+      setDone(true);
+      router.replace("/"); // ersetzt den Verlaufseintrag: das Token verschwindet mit
+      return;
     } catch (err) {
       setError(passkeyError(err));
     } finally {
@@ -66,7 +82,8 @@ export default function InvitePage() {
     >
       {state === "checking" && (
         <p className="mt-6 flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" /> Einladung wird geprüft …
+          <Loader2 className="size-4 animate-spin" />{" "}
+          {done ? "Angemeldet, einen Moment …" : "Einladung wird geprüft …"}
         </p>
       )}
       {state === "invalid" && (
@@ -77,7 +94,10 @@ export default function InvitePage() {
       {state === "ready" && (
         <form onSubmit={submit} className="mt-6 grid gap-4">
           {!supported && (
-            <AuthError>Dieser Browser kann keine Passkeys. Bitte einen aktuellen Browser nehmen.</AuthError>
+            <AuthError>
+              Dieser Browser kann keine Passkeys. Bitte einen aktuellen Browser
+              nehmen.
+            </AuthError>
           )}
           <div className="grid gap-2">
             <Label htmlFor="name" className="text-sm font-medium">
@@ -92,10 +112,16 @@ export default function InvitePage() {
               required
               autoFocus
             />
-            <p className="text-xs text-muted-foreground">So heißt der Passkey auf deinem Gerät.</p>
+            <p className="text-xs text-muted-foreground">
+              So heißt der Passkey auf deinem Gerät.
+            </p>
           </div>
           {error && <AuthError>{error}</AuthError>}
-          <Button type="submit" size="lg" disabled={busy || !supported || !shownName.trim()}>
+          <Button
+            type="submit"
+            size="lg"
+            disabled={busy || !supported || !shownName.trim()}
+          >
             {busy ? <Loader2 className="animate-spin" /> : <KeyRound />}
             Passkey erstellen
           </Button>

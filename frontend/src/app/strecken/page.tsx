@@ -22,6 +22,7 @@ import { PageHeader, useStatus } from "@/components/app-shell";
 import { Board, BoardRow, BoardSkeleton, Count, ErrorNotice, Notice } from "@/components/board";
 import { AddWatchDialog } from "@/components/add-watch-dialog";
 import { LineBadge, Route } from "@/components/bits";
+import { RouteMap } from "@/components/route-map";
 
 export default function WatchesPage() {
   const { data: watches, error, mutate } = useSWR<Watch[]>("/api/watches");
@@ -36,6 +37,7 @@ export default function WatchesPage() {
       <PageHeader title="Strecken">
         <AddWatchDialog onAdded={refresh} />
       </PageHeader>
+      {!!watches?.length && <RouteMap watches={watches} />}
       <Board title={<>Überwacht {!!watches?.length && <Count n={watches.length} />}</>}>
         {error ? (
           <ErrorNotice error={error} onRetry={() => mutate()} />

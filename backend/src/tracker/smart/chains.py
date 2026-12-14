@@ -104,13 +104,14 @@ LEFT JOIN run_stops d ON d.run_id = r.id AND d.eva = r.from_eva AND d.kind = 'de
 LEFT JOIN run_stops a ON a.run_id = r.id AND a.eva = r.to_eva AND a.kind = 'arr'
 LEFT JOIN delay_cases c ON c.run_id = r.id
 WHERE r.planned_start IS NOT NULL AND r.planned_end IS NOT NULL AND r.planned_start >= ?
+  AND r.watch_id IN (SELECT id FROM watches WHERE user_id = ?)
   AND (c.id IS NOT NULL OR r.watch_id IN (SELECT id FROM watches WHERE active = 1))
 """
 
 
-def load_runs(conn: sqlite3.Connection, since: datetime) -> list[Run]:
+def load_runs(conn: sqlite3.Connection, user_id: int, since: datetime) -> list[Run]:
     out = []
-    for r in conn.execute(_LOAD_SQL, (ts(since),)):
+    for r in conn.execute(_LOAD_SQL, (ts(since), user_id)):
         coupled = json.loads(r["coupled"])
         out.append(
             Run(
@@ -293,7 +294,7 @@ def build_chain(tt: Timetable, route: Route, pos: int, anchor: Run) -> dict:
     }
 
 
-def edges_from(conn: sqlite3.Connection, runs: list[Run]) -> list[Edge]:
+def edges_from(conn: sqlite3.Connection, user_id: int, runs: list[Run]) -> list[Edge]:
     minutes: dict[int, list[float]] = defaultdict(list)
     for r in runs:
         if not (r.has_dep and r.has_arr):
@@ -308,7 +309,10 @@ def edges_from(conn: sqlite3.Connection, runs: list[Run]) -> list[Edge]:
             w["to_name"],
             median(minutes[w["id"]]) if minutes[w["id"]] else None,
         )
-        for w in conn.execute("SELECT id, from_eva, to_eva, from_name, to_name FROM watches WHERE active = 1")
+        for w in conn.execute(
+            "SELECT id, from_eva, to_eva, from_name, to_name FROM watches WHERE active = 1 AND user_id = ?",
+            (user_id,),
+        )
     ]
 
 
@@ -322,16 +326,18 @@ def estimate_arrivals(runs: list[Run], edges: list[Edge]) -> None:
             r.planned_arr = r.planned_dep + timedelta(minutes=m)
 
 
-def smart_review(conn: sqlite3.Connection, s: SmartSettings | None = None) -> list[dict]:
-    """Alle offenen Fälle als Ketten über ihre Routen, älteste zuerst."""
+def smart_review(conn: sqlite3.Connection, user_id: int, s: SmartSettings | None = None) -> list[dict]:
+    """Alle offenen Fälle des Nutzers als Ketten über seine Routen, älteste zuerst."""
     s = s or SmartSettings()
     first = conn.execute(
-        "SELECT min(r.planned_start) FROM delay_cases c JOIN runs r ON r.id = c.run_id"
+        "SELECT min(r.planned_start) FROM delay_cases c JOIN runs r ON r.id = c.run_id "
+        "JOIN watches w ON w.id = r.watch_id WHERE w.user_id = ?",
+        (user_id,),
     ).fetchone()[0]
     if first is None:
         return []
-    runs = load_runs(conn, dt(first) - timedelta(days=1))
-    edges = edges_from(conn, runs)
+    runs = load_runs(conn, user_id, dt(first) - timedelta(days=1))
+    edges = edges_from(conn, user_id, runs)
     estimate_arrivals(runs, edges)
     tt = Timetable(runs, s)
     routes = find_routes(edges, detour=s.detour)

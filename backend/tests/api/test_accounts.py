@@ -81,7 +81,7 @@ def test_invite_is_single_use_even_when_raced(anon, h):
     r = anon.post(v, json={"challenge_id": o2["challenge_id"], "credential": k2.create(o2["options"])})
     assert r.status_code == 404
     with h.db.connect() as conn:
-        assert accounts.count_users(conn) == 1
+        assert accounts.count_users(conn) == 2  # Nutzer des Harness + A
 
 
 def test_expired_invite_and_idle_session(anon, h):
@@ -157,5 +157,5 @@ def test_admin_manages_invites(client, anon, h):
 
 
 def test_login_helper_makes_plain_users(anon, h):
-    login(anon, h.db, h.clock, "Freund", is_admin=False)
-    assert anon.get("/api/me").json() == {"id": 1, "name": "Freund", "is_admin": False}
+    uid = login(anon, h.db, h.clock, "Freund", is_admin=False)
+    assert anon.get("/api/me").json() == {"id": uid, "name": "Freund", "is_admin": False}

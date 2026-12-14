@@ -250,6 +250,12 @@ def router(settings: Settings, db: Database, clock: Clock) -> APIRouter:
     def me(user: User) -> dict:
         return user.public()
 
+    @r.delete("/api/me", status_code=204)
+    def delete_me(user: User) -> None:
+        """Konto löschen: Passkeys, Anmeldungen, Strecken, Fahrten, Fälle, Anträge, Rechnungen."""
+        with db.connect() as conn:
+            accounts.delete_account(conn, user.id)
+
     @r.post("/api/auth/logout", status_code=204)
     def logout(request: Request, _: User) -> None:
         with db.connect() as conn:

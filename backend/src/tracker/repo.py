@@ -44,21 +44,27 @@ Stop = tuple[str, str]  # (eva, name)
 
 
 def add_watch(
-    conn: sqlite3.Connection, stops: list[Stop], now: datetime, pair_id: int | None = None, lines: str = ""
+    conn: sqlite3.Connection,
+    user_id: int | None,
+    stops: list[Stop],
+    now: datetime,
+    pair_id: int | None = None,
+    lines: str = "",
 ) -> int:
-    """Strecke anlegen; `stops` in Fahrtrichtung von A bis B. Existiert sie schon, deren id."""
+    """Strecke anlegen; `stops` in Fahrtrichtung von A bis B. Hat der Nutzer sie schon, deren id."""
     if len(stops) < 2 or len({e for e, _ in stops}) != len(stops):
         raise ValueError("Strecke braucht mindestens zwei verschiedene Halte")
     (a_eva, a_name), (b_eva, b_name) = stops[0], stops[-1]
     row = conn.execute(
-        "SELECT id FROM watches WHERE from_eva = ? AND to_eva = ? AND active = 1", (a_eva, b_eva)
+        "SELECT id FROM watches WHERE user_id = ? AND from_eva = ? AND to_eva = ? AND active = 1",
+        (user_id, a_eva, b_eva),
     ).fetchone()
     if row:
         return row["id"]
     cur = conn.execute(
-        "INSERT INTO watches(pair_id, lines, from_eva, from_name, to_eva, to_name, created_at, "
-        "next_collect_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        (pair_id, lines, a_eva, a_name, b_eva, b_name, ts(now), ts(now)),
+        "INSERT INTO watches(user_id, pair_id, lines, from_eva, from_name, to_eva, to_name, created_at, "
+        "next_collect_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (user_id, pair_id, lines, a_eva, a_name, b_eva, b_name, ts(now), ts(now)),
     )
     wid = cur.lastrowid
     if pair_id is None:
@@ -70,23 +76,28 @@ def add_watch(
     return wid
 
 
-def add_watches(conn: sqlite3.Connection, legs: list[tuple[list[Stop], str]], now: datetime) -> list[int]:
+def add_watches(
+    conn: sqlite3.Connection, user_id: int | None, legs: list[tuple[list[Stop], str]], now: datetime
+) -> list[int]:
     """Eine oder beide Richtungen anlegen: legs = [(Halte A..B, Linien-Info), ...]. Gemeinsame pair_id."""
     ids: list[int] = []
     pair: int | None = None
     for stops, lines in legs:
-        wid = add_watch(conn, stops, now, pair_id=pair, lines=lines)
+        wid = add_watch(conn, user_id, stops, now, pair_id=pair, lines=lines)
         ids.append(wid)
         if pair is None:
             pair = conn.execute("SELECT pair_id FROM watches WHERE id = ?", (wid,)).fetchone()["pair_id"]
     return ids
 
 
-def remove_pair(conn: sqlite3.Connection, pair_id: int, now: datetime) -> bool:
+def remove_pair(conn: sqlite3.Connection, user_id: int, pair_id: int, now: datetime) -> bool:
     """Strecke (beide Richtungen) beenden. Offene Fahrten ohne Fall werden sofort gelöscht,
     der Rest räumt `purge` auf, sobald keine Fahrt mehr daran hängt."""
     ids = [
-        r["id"] for r in conn.execute("SELECT id FROM watches WHERE pair_id = ? AND active = 1", (pair_id,))
+        r["id"]
+        for r in conn.execute(
+            "SELECT id FROM watches WHERE pair_id = ? AND user_id = ? AND active = 1", (pair_id, user_id)
+        )
     ]
     if not ids:
         return False
@@ -118,12 +129,13 @@ def active_watches(conn: sqlite3.Connection) -> list[tuple[Watch, datetime]]:
     return [(_watch(conn, r), dt(r["next_collect_at"])) for r in rows]
 
 
-def list_watches(conn: sqlite3.Connection) -> list[dict]:
+def list_watches(conn: sqlite3.Connection, user_id: int) -> list[dict]:
     """Eine Zeile pro Paar: 'A ⇄ B' bei beiden Richtungen, sonst 'A → B'."""
     rows = conn.execute(
         "SELECT w.*, (SELECT count(*) FROM watch_stops s WHERE s.watch_id = w.id) AS n_stops, "
         "(SELECT count(*) FROM runs r WHERE r.watch_id = w.id AND r.state = 'open') AS n_open "
-        "FROM watches w WHERE active = 1 ORDER BY id"
+        "FROM watches w WHERE active = 1 AND user_id = ? ORDER BY id",
+        (user_id,),
     ).fetchall()
     pairs: dict[int, list[sqlite3.Row]] = {}
     for r in rows:
@@ -333,10 +345,12 @@ def open_runs(conn: sqlite3.Connection) -> list[RunRow]:
 def create_case(conn: sqlite3.Connection, run_id: int, now: datetime) -> None:
     """Fall in die Prüfliste, außer derselbe Zug ist am Tag bestätigt (zweite Strecke, gleiche Fahrt)."""
     r = conn.execute(
-        "SELECT train_number, coupled, planned_start FROM runs WHERE id = ?", (run_id,)
+        "SELECT r.train_number, r.coupled, r.planned_start, w.user_id FROM runs r "
+        "JOIN watches w ON w.id = r.watch_id WHERE r.id = ?",
+        (run_id,),
     ).fetchone()
     mine = {"train_number": r["train_number"], "coupled": json.loads(r["coupled"])}
-    if confirmed_twin(conn, {**mine, "planned_dep": _local(r["planned_start"])}) is not None:
+    if confirmed_twin(conn, r["user_id"], {**mine, "planned_dep": _local(r["planned_start"])}) is not None:
         return
     conn.execute("INSERT OR IGNORE INTO delay_cases(run_id, created_at) VALUES (?, ?)", (run_id, ts(now)))
 
@@ -404,16 +418,22 @@ def _review_item(conn: sqlite3.Connection, r: sqlite3.Row) -> dict:
     }
 
 
-_REVIEW_SQL = "SELECT r.*, c.id AS case_id FROM delay_cases c JOIN runs r ON r.id = c.run_id"
+# Offene Fälle eines Nutzers (Parameter: user_id); Fahrten gehören über ihre Strecke einem Nutzer
+_REVIEW_SQL = (
+    "SELECT r.*, c.id AS case_id FROM delay_cases c JOIN runs r ON r.id = c.run_id "
+    "JOIN watches w ON w.id = r.watch_id WHERE w.user_id = ?"
+)
 
 
-def list_review(conn: sqlite3.Connection) -> list[dict]:
+def list_review(conn: sqlite3.Connection, user_id: int) -> list[dict]:
     """Offene Fälle (Prüfliste), älteste zuerst."""
-    return [_review_item(conn, r) for r in conn.execute(_REVIEW_SQL + " ORDER BY r.planned_start")]
+    return [
+        _review_item(conn, r) for r in conn.execute(_REVIEW_SQL + " ORDER BY r.planned_start", (user_id,))
+    ]
 
 
-def review_count(conn: sqlite3.Connection) -> int:
-    return conn.execute("SELECT count(*) FROM delay_cases").fetchone()[0]
+def review_count(conn: sqlite3.Connection, user_id: int) -> int:
+    return conn.execute(f"SELECT count(*) FROM ({_REVIEW_SQL})", (user_id,)).fetchone()[0]
 
 
 class DuplicateCase(Exception):
@@ -424,36 +444,38 @@ def _numbers(train_number: str, coupled: list[dict]) -> set[str]:
     return {train_number, *(p["train_number"] for p in coupled)}
 
 
-def confirmed_twin(conn: sqlite3.Connection, c: dict) -> sqlite3.Row | None:
-    """Bestätigter Fall mit demselben Zug (oder einem gekuppelten Teil) am selben Tag."""
+def confirmed_twin(conn: sqlite3.Connection, user_id: int, c: dict) -> sqlite3.Row | None:
+    """Bestätigter Fall des Nutzers mit demselben Zug (oder einem gekuppelten Teil) am selben Tag."""
     mine = _numbers(c["train_number"], c["coupled"])
     for r in conn.execute(
-        "SELECT * FROM confirmed_cases WHERE substr(planned_dep, 1, 10) = ?", (c["planned_dep"][:10],)
+        "SELECT * FROM confirmed_cases WHERE user_id = ? AND substr(planned_dep, 1, 10) = ?",
+        (user_id, c["planned_dep"][:10]),
     ):
         if _numbers(r["train_number"], json.loads(r["coupled"])) & mine:
             return r
     return None
 
 
-def accept_case(conn: sqlite3.Connection, case_id: int, now: datetime) -> int | None:
+def accept_case(conn: sqlite3.Connection, user_id: int, case_id: int, now: datetime) -> int | None:
     """✓: Schnappschuss in den Monatsspeicher, offenen Fall löschen. Gibt die neue id zurück.
 
     Ist derselbe Zug am selben Tag schon bestätigt, wird nichts gespeichert (DuplicateCase)."""
-    r = conn.execute(_REVIEW_SQL + " WHERE c.id = ?", (case_id,)).fetchone()
+    r = conn.execute(_REVIEW_SQL + " AND c.id = ?", (user_id, case_id)).fetchone()
     if r is None:
         return None
     c = _review_item(conn, r)
-    if (twin := confirmed_twin(conn, c)) is not None:
+    if (twin := confirmed_twin(conn, user_id, c)) is not None:
         raise DuplicateCase(
             f"{c['line']} am {to_berlin(dt(r['planned_start'])):%d.%m.} ist schon bestätigt "
             f"({twin['from_name']} → {twin['to_name']})"
         )
     cur = conn.execute(
-        "INSERT INTO confirmed_cases(month, confirmed_at, line, train_number, journey_id, origin, "
+        "INSERT INTO confirmed_cases(user_id, month, confirmed_at, line, train_number, journey_id, origin, "
         "destination, operator, from_eva, from_name, to_eva, to_name, planned_dep, actual_dep, "
         "planned_arr, actual_arr, arr_delay_min, cause_codes, stops, coupled) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
+            user_id,
             c["month"],
             ts(now),
             c["line"],
@@ -479,22 +501,23 @@ def accept_case(conn: sqlite3.Connection, case_id: int, now: datetime) -> int | 
     conn.execute("DELETE FROM delay_cases WHERE id = ?", (case_id,))
     # derselbe Zug auf einer anderen Strecke: ist jetzt erledigt, raus aus der Prüfliste
     mine = _numbers(c["train_number"], c["coupled"])
-    for o in conn.execute(_REVIEW_SQL).fetchall():
+    for o in conn.execute(_REVIEW_SQL, (user_id,)).fetchall():
         same_day = _local(o["planned_start"])[:10] == c["planned_dep"][:10]
         if same_day and _numbers(o["train_number"], json.loads(o["coupled"])) & mine:
             conn.execute("DELETE FROM delay_cases WHERE id = ?", (o["case_id"],))
     return cur.lastrowid
 
 
-def reject_case(conn: sqlite3.Connection, case_id: int) -> bool:
+def reject_case(conn: sqlite3.Connection, user_id: int, case_id: int) -> bool:
     """✗: Fall endgültig löschen."""
-    return conn.execute("DELETE FROM delay_cases WHERE id = ?", (case_id,)).rowcount > 0
+    mine = conn.execute(_REVIEW_SQL + " AND c.id = ?", (user_id, case_id)).fetchone()
+    return mine is not None and conn.execute("DELETE FROM delay_cases WHERE id = ?", (case_id,)).rowcount > 0
 
 
-def list_confirmed(conn: sqlite3.Connection, month: str | None = None) -> list[dict]:
-    sql, args = "SELECT * FROM confirmed_cases", ()
+def list_confirmed(conn: sqlite3.Connection, user_id: int, month: str | None = None) -> list[dict]:
+    sql, args = "SELECT * FROM confirmed_cases WHERE user_id = ?", (user_id,)
     if month:
-        sql, args = sql + " WHERE month = ?", (month,)
+        sql, args = sql + " AND month = ?", (user_id, month)
     out = []
     for r in conn.execute(sql + " ORDER BY planned_dep", args):
         d = dict(r)
@@ -504,56 +527,67 @@ def list_confirmed(conn: sqlite3.Connection, month: str | None = None) -> list[d
         d["coupled"] = json.loads(d["coupled"])
         d["service_date"] = d["planned_dep"][:10]
         d["claimed"] = d.pop("claim_id") is not None
+        del d["user_id"]
         out.append(d)
     return out
 
 
-def confirmed_months(conn: sqlite3.Connection) -> list[str]:
-    return [r[0] for r in conn.execute("SELECT DISTINCT month FROM confirmed_cases ORDER BY month")]
+def confirmed_months(conn: sqlite3.Connection, user_id: int) -> list[str]:
+    return [
+        r[0]
+        for r in conn.execute(
+            "SELECT DISTINCT month FROM confirmed_cases WHERE user_id = ? ORDER BY month", (user_id,)
+        )
+    ]
 
 
 # --- Anträge ----------------------------------------------------------------
-def get_claim(conn: sqlite3.Connection, month: str) -> sqlite3.Row | None:
-    return conn.execute("SELECT * FROM claims WHERE month = ?", (month,)).fetchone()
+def get_claim(conn: sqlite3.Connection, user_id: int, month: str) -> sqlite3.Row | None:
+    return conn.execute("SELECT * FROM claims WHERE user_id = ? AND month = ?", (user_id, month)).fetchone()
 
 
-def prepare_claim(conn: sqlite3.Connection, month: str, reason: str, now: datetime) -> None:
+def prepare_claim(conn: sqlite3.Connection, user_id: int, month: str, reason: str, now: datetime) -> None:
     """Antrag als vorbereitet markieren; bei Monatsende wird aus 'cap' 'month_end' (endgültige Fassung)."""
     conn.execute(
-        "INSERT INTO claims(month, reason, prepared_at) VALUES (?, ?, ?) "
-        "ON CONFLICT(month) DO UPDATE SET reason = excluded.reason, prepared_at = excluded.prepared_at "
+        "INSERT INTO claims(user_id, month, reason, prepared_at) VALUES (?, ?, ?, ?) "
+        "ON CONFLICT(user_id, month) DO UPDATE SET reason = excluded.reason, "
+        "prepared_at = excluded.prepared_at "
         "WHERE claims.sent_at IS NULL AND claims.reason <> excluded.reason",
-        (month, reason, ts(now)),
+        (user_id, month, reason, ts(now)),
     )
 
 
-def drop_claim(conn: sqlite3.Connection, month: str) -> None:
+def drop_claim(conn: sqlite3.Connection, user_id: int, month: str) -> None:
     """Vorbereiteten (nicht gesendeten) Antrag verwerfen, z. B. wenn er nach ✗ nicht mehr reicht."""
-    conn.execute("DELETE FROM claims WHERE month = ? AND sent_at IS NULL", (month,))
+    conn.execute("DELETE FROM claims WHERE user_id = ? AND month = ? AND sent_at IS NULL", (user_id, month))
 
 
 # --- Rechnungen ------------------------------------------------------------
-def receipt_prices(conn: sqlite3.Connection) -> dict[str, int]:
-    return {r["month"]: r["price_cents"] for r in conn.execute("SELECT month, price_cents FROM receipts")}
+def receipt_prices(conn: sqlite3.Connection, user_id: int) -> dict[str, int]:
+    return {
+        r["month"]: r["price_cents"]
+        for r in conn.execute("SELECT month, price_cents FROM receipts WHERE user_id = ?", (user_id,))
+    }
 
 
-def receipt_info(conn: sqlite3.Connection, month: str) -> dict | None:
+def receipt_info(conn: sqlite3.Connection, user_id: int, month: str) -> dict | None:
     r = conn.execute(
         "SELECT month, price_cents, filename, content_type, length(data) AS size, uploaded_at "
-        "FROM receipts WHERE month = ?",
-        (month,),
+        "FROM receipts WHERE user_id = ? AND month = ?",
+        (user_id, month),
     ).fetchone()
     return dict(r) if r else None
 
 
-def receipt_file(conn: sqlite3.Connection, month: str) -> sqlite3.Row | None:
+def receipt_file(conn: sqlite3.Connection, user_id: int, month: str) -> sqlite3.Row | None:
     return conn.execute(
-        "SELECT filename, content_type, data FROM receipts WHERE month = ?", (month,)
+        "SELECT filename, content_type, data FROM receipts WHERE user_id = ? AND month = ?", (user_id, month)
     ).fetchone()
 
 
 def save_receipt(
     conn: sqlite3.Connection,
+    user_id: int,
     month: str,
     price_cents: int,
     filename: str,
@@ -562,22 +596,27 @@ def save_receipt(
     now: datetime,
 ) -> None:
     conn.execute(
-        "INSERT INTO receipts(month, price_cents, filename, content_type, data, uploaded_at) "
-        "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(month) DO UPDATE SET price_cents = excluded.price_cents, "
+        "INSERT INTO receipts(user_id, month, price_cents, filename, content_type, data, uploaded_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, month) DO UPDATE SET "
+        "price_cents = excluded.price_cents, "
         "filename = excluded.filename, content_type = excluded.content_type, data = excluded.data, "
         "uploaded_at = excluded.uploaded_at",
-        (month, price_cents, filename, content_type, data, ts(now)),
+        (user_id, month, price_cents, filename, content_type, data, ts(now)),
     )
 
 
-def set_receipt_price(conn: sqlite3.Connection, month: str, price_cents: int) -> bool:
+def set_receipt_price(conn: sqlite3.Connection, user_id: int, month: str, price_cents: int) -> bool:
     return (
-        conn.execute("UPDATE receipts SET price_cents = ? WHERE month = ?", (price_cents, month)).rowcount > 0
+        conn.execute(
+            "UPDATE receipts SET price_cents = ? WHERE user_id = ? AND month = ?",
+            (price_cents, user_id, month),
+        ).rowcount
+        > 0
     )
 
 
-def delete_receipt(conn: sqlite3.Connection, month: str) -> bool:
-    return conn.execute("DELETE FROM receipts WHERE month = ?", (month,)).rowcount > 0
+def delete_receipt(conn: sqlite3.Connection, user_id: int, month: str) -> bool:
+    return conn.execute("DELETE FROM receipts WHERE user_id = ? AND month = ?", (user_id, month)).rowcount > 0
 
 
 # --- Aufräumen --------------------------------------------------------------
@@ -643,12 +682,18 @@ def heartbeat_error(conn: sqlite3.Connection, job: str, err: str, now: datetime)
     )
 
 
-def status(conn: sqlite3.Connection) -> dict:
+def status(conn: sqlite3.Connection, user_id: int | None = None) -> dict:
+    """Heartbeat (für alle gleich) und Zähler des Nutzers; ohne Nutzer nur der Heartbeat."""
     hb = {r["job"]: dict(r) for r in conn.execute("SELECT * FROM heartbeat")}
+    if user_id is None:
+        return {"heartbeat": hb}
+    mine = "SELECT id FROM watches WHERE user_id = :u"
     counts = conn.execute(
-        "SELECT (SELECT count(DISTINCT pair_id) FROM watches WHERE active = 1) AS watches, "
-        "(SELECT count(*) FROM runs WHERE state = 'open') AS open_runs, "
-        "(SELECT count(*) FROM delay_cases) AS review, "
-        "(SELECT count(*) FROM confirmed_cases) AS confirmed"
+        "SELECT (SELECT count(DISTINCT pair_id) FROM watches WHERE active = 1 AND user_id = :u) AS watches, "
+        f"(SELECT count(*) FROM runs WHERE state = 'open' AND watch_id IN ({mine})) AS open_runs, "
+        "(SELECT count(*) FROM delay_cases WHERE run_id IN "
+        f"(SELECT id FROM runs WHERE watch_id IN ({mine}))) AS review, "
+        "(SELECT count(*) FROM confirmed_cases WHERE user_id = :u) AS confirmed",
+        {"u": user_id},
     ).fetchone()
     return {"heartbeat": hb, **dict(counts)}

@@ -1,6 +1,6 @@
 # Account-System
 
-Plan für den Mehrnutzerbetrieb (nur für Freunde). Gebaut: Schritt 1 (siehe unten).
+Plan für den Mehrnutzerbetrieb (nur für Freunde). Gebaut: Schritte 1 und 2 (siehe unten).
 
 ## Was Nutzer erleben
 
@@ -65,6 +65,7 @@ Ein Klick, alles weg, keine Datenreste.
 ## Reihenfolge beim Bauen
 
 1. ✓ Passkey-Login und Einladungslinks (ersetzt Basic-Auth). PRF wird beim Anlegen schon angefragt, für Schritt 3.
-2. Strecken und Fälle pro Nutzer (das Backend ist heute auf einen Nutzer ausgelegt)
+2. ✓ Strecken und Fälle pro Nutzer, dazu „Konto löschen“. Bestehende Daten (und bis Schritt 3 das Profil aus
+   `USER_*`) gehören dem ersten Admin. Gleiche Strecke bei zwei Nutzern = zwei Abfragen an die Bahn-API.
 3. Verschlüsseltes Profil mit Recovery-Code
 4. PDF im Browser, signierte Bestätigung, Gmail-Versand mit Reply-To und CC

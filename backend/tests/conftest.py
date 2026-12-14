@@ -83,14 +83,17 @@ def app(h, lines, settings):
     return create_app(settings, h.db, h.source, h.clock)
 
 
-def login(c, db, clock, name: str = "Admin", *, is_admin: bool = True) -> None:
-    """Meldet den Client als neuen Nutzer an (ohne Passkey-Zeremonie, die testet test_accounts.py)."""
+def login(c, db, clock, name: str = "Admin", *, is_admin: bool = True, user_id: int | None = None) -> int:
+    """Meldet den Client an (ohne Passkey-Zeremonie, die testet test_accounts.py): als `user_id`,
+    sonst als neuer Nutzer. Gibt die user_id zurück."""
     from tracker import accounts
 
     with db.connect() as conn:
-        user = accounts.create_user(conn, name, clock.now(), is_admin=is_admin)
-        token = accounts.create_session(conn, user.id, clock.now())
+        if user_id is None:
+            user_id = accounts.create_user(conn, name, clock.now(), is_admin=is_admin).id
+        token = accounts.create_session(conn, user_id, clock.now())
     c.headers["Authorization"] = f"Bearer {token}"
+    return user_id
 
 
 @pytest.fixture
@@ -104,6 +107,6 @@ def anon(app):
 
 @pytest.fixture
 def client(anon, h):
-    """Web-Client, angemeldet als Admin."""
-    login(anon, h.db, h.clock)
+    """Web-Client, angemeldet als der Nutzer des Harness (erster Admin, dem `h.watch` die Strecken gibt)."""
+    login(anon, h.db, h.clock, user_id=h.user_id)
     return anon

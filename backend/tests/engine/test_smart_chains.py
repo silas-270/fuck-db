@@ -32,7 +32,7 @@ def watch(h, net, *names):
 
 def chains(h):
     with h.db.connect() as conn:
-        return smart_review(conn)
+        return smart_review(conn, h.user_id)
 
 
 def trains(chain):
@@ -188,5 +188,5 @@ def test_trains_serving_only_part_of_a_watch_do_not_skew_travel_times(h, net, wo
     h.run_until(at(10, 0))
 
     with h.db.connect() as conn:
-        (edge,) = edges_from(conn, load_runs(conn, at(0, 0)))
+        (edge,) = edges_from(conn, h.user_id, load_runs(conn, h.user_id, at(0, 0)))
     assert edge.minutes == 27

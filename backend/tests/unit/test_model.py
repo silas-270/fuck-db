@@ -110,10 +110,32 @@ def test_fake_clock_needs_timezone():
         FakeClock(datetime(2026, 1, 1))
 
 
+def _without_users(conn) -> None:
+    """Schema auf v7 zurückbauen: ohne Konten-Tabellen und ohne user_id (so wie in Produktion vor v8)."""
+    import re
+
+    conn.execute("PRAGMA foreign_keys=OFF")
+    for idx in ("watches_user", "confirmed_month"):
+        conn.execute(f"DROP INDEX {idx}")
+    for t in ("sessions", "invites", "credentials", "users"):
+        conn.execute(f"DROP TABLE {t}")
+    for t in ("watches", "confirmed_cases", "claims", "receipts"):
+        sql = conn.execute("SELECT sql FROM sqlite_master WHERE name = ?", (t,)).fetchone()[0]
+        sql = re.sub(r"\n\s*user_id INTEGER REFERENCES users\(id\),[^\n]*", "", sql)
+        if t in ("claims", "receipts"):
+            sql = re.sub(r",\s*PRIMARY KEY \(user_id, month\)", "", sql)
+            sql = sql.replace("month TEXT NOT NULL,", "month TEXT PRIMARY KEY,")
+        conn.execute(f"DROP TABLE {t}")
+        conn.execute(sql)
+    conn.execute("CREATE INDEX confirmed_month ON confirmed_cases(month)")
+    conn.execute("PRAGMA user_version = 7")
+
+
 def _old_schema(d, version: int) -> None:
     """Heutiges Schema auf alte Version zurückbauen (v4: mit Maximum-Spalten, v3: auch ohne coupled)."""
     d.migrate()
     with d.connect() as conn:
+        _without_users(conn)
         conn.execute("ALTER TABLE runs DROP COLUMN operator")  # gibt es erst ab v6
         conn.execute("ALTER TABLE confirmed_cases DROP COLUMN operator")
         for t, cols in (
@@ -175,3 +197,37 @@ def test_migration_from_v4_drops_cases_of_old_rule(tmp_path):
     with d.connect() as conn:
         assert [r[0] for r in conn.execute("SELECT run_id FROM delay_cases")] == [1]
         assert conn.execute("SELECT arr_delay_min FROM confirmed_cases").fetchone()[0] == 12
+
+
+def test_migration_from_v7_keeps_data_without_owner(tmp_path):
+    """v7 -> v9 (Konten): Strecken, Monatsspeicher, Anträge und Rechnungen bleiben, zunächst ohne Besitzer;
+    der erste Admin übernimmt sie."""
+    from tracker import accounts
+    from tracker.clock import berlin
+    from tracker.db import SCHEMA_VERSION, Database
+
+    d = Database(tmp_path / "t.db")
+    d.migrate()
+    with d.connect() as conn:
+        _without_users(conn)
+        conn.execute(
+            "INSERT INTO watches(id, from_eva, from_name, to_eva, to_name, created_at, next_collect_at) "
+            "VALUES (1, 'a', 'A', 'b', 'B', 'x', 'x')"
+        )
+        conn.execute(
+            "INSERT INTO claims(month, reason, prepared_at, sent_at) VALUES ('2026-11', 'cap', 'x', 'y')"
+        )
+        conn.execute(
+            "INSERT INTO receipts(month, price_cents, filename, content_type, data, uploaded_at) "
+            "VALUES ('2026-11', 6300, 'r.pdf', 'application/pdf', x'25', 'x')"
+        )
+    d.migrate()
+    with d.connect() as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
+        assert conn.execute("SELECT user_id, sent_at FROM claims").fetchone()[:] == (None, "y")
+        assert conn.execute("SELECT user_id, data FROM receipts").fetchone()[:] == (None, b"%")
+        admin = accounts.create_user(conn, "Silas", berlin(2026, 12, 14, 12), is_admin=True)
+        assert accounts.adopt_orphans(conn) == 3
+        assert {
+            r[0] for r in conn.execute("SELECT user_id FROM watches UNION SELECT user_id FROM claims")
+        } == {admin.id}

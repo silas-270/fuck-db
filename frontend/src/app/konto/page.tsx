@@ -5,11 +5,21 @@ import useSWR from "swr";
 import { toast } from "sonner";
 import { Check, Copy, Loader2, LogOut, Trash2, UserPlus } from "lucide-react";
 
-import { api, signOut } from "@/lib/api";
+import { api, setToken, signOut } from "@/lib/api";
 import { dateTime } from "@/lib/format";
 import type { Invite, Me, NewInvite } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { PageHeader } from "@/components/app-shell";
 import { Board, BoardRow, BoardSkeleton, Count, ErrorNotice, Notice } from "@/components/board";
 
@@ -32,7 +42,52 @@ export default function AccountPage() {
         </Button>
       </PageHeader>
       {me?.is_admin && <Invites />}
+      <div className="mt-10 border-t pt-6">
+        <DeleteAccount />
+      </div>
     </>
+  );
+}
+
+/** Ein Klick (plus Rückfrage), alles weg: keine Datenreste. */
+function DeleteAccount() {
+  const [busy, setBusy] = React.useState(false);
+  async function remove() {
+    setBusy(true);
+    try {
+      await api("/api/me", { method: "DELETE" });
+      setToken(null);
+    } catch (e) {
+      toast.error("Nicht gelöscht", { description: (e as Error).message });
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button variant="ghost" className="text-destructive hover:bg-destructive/10 hover:text-destructive">
+          <Trash2 /> Konto löschen
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Konto endgültig löschen?</DialogTitle>
+          <DialogDescription>
+            Strecken, Fahrten, Verspätungen, Anträge und Rechnungen werden gelöscht. Das lässt sich nicht
+            rückgängig machen. Den Passkey auf deinem Gerät kannst du danach in den Einstellungen entfernen.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <DialogClose asChild>
+            <Button variant="outline">Behalten</Button>
+          </DialogClose>
+          <Button variant="destructive" onClick={remove} disabled={busy}>
+            {busy && <Loader2 className="animate-spin" />}
+            Endgültig löschen
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

@@ -107,6 +107,8 @@ def register(
         " VALUES (?, ?, ?, ?, ?, ?)",
         (credential_id, cur.lastrowid, public_key, sign_count, json.dumps(transports), ts(now)),
     )
+    if inv["is_admin"]:
+        adopt_orphans(conn)
     return Account(cur.lastrowid, clean_name(name), bool(inv["is_admin"]))
 
 
@@ -140,6 +142,41 @@ def create_user(conn: sqlite3.Connection, name: str, now: datetime, *, is_admin:
         (secrets.token_bytes(32), clean_name(name), int(is_admin), ts(now)),
     )
     return Account(cur.lastrowid, clean_name(name), is_admin)
+
+
+OWNED = ("watches", "confirmed_cases", "claims", "receipts")  # Tabellen mit user_id
+
+
+def owner_id(conn: sqlite3.Connection) -> int | None:
+    """Der erste Admin: Ihm gehören die Daten aus der Zeit vor den Konten und (bis Schritt 3) das Profil
+    aus den USER_*-Env-Variablen."""
+    return conn.execute("SELECT min(id) FROM users WHERE is_admin = 1").fetchone()[0]
+
+
+def adopt_orphans(conn: sqlite3.Connection) -> int:
+    """Daten ohne Besitzer (Migration auf v9) dem ersten Admin geben. Gibt die Zahl der Zeilen zurück."""
+    uid = owner_id(conn)
+    if uid is None:
+        return 0
+    return sum(
+        conn.execute(f"UPDATE {t} SET user_id = ? WHERE user_id IS NULL", (uid,)).rowcount for t in OWNED
+    )
+
+
+def delete_account(conn: sqlite3.Connection, user_id: int) -> None:
+    """Konto mit allem, was daran hängt, endgültig löschen: keine Datenreste."""
+    watches = "SELECT id FROM watches WHERE user_id = ?"
+    runs = f"SELECT id FROM runs WHERE watch_id IN ({watches})"
+    for table in ("delay_cases", "run_stops", "stop_obs"):
+        conn.execute(f"DELETE FROM {table} WHERE run_id IN ({runs})", (user_id,))
+    conn.execute(f"DELETE FROM runs WHERE watch_id IN ({watches})", (user_id,))
+    conn.execute(f"DELETE FROM watch_stops WHERE watch_id IN ({watches})", (user_id,))
+    for table in OWNED:
+        conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
+    conn.execute("UPDATE invites SET created_by = NULL WHERE created_by = ?", (user_id,))
+    for table in ("sessions", "credentials"):
+        conn.execute(f"DELETE FROM {table} WHERE user_id = ?", (user_id,))
+    conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
 
 
 # --------------------------------------------------------------------------- Anmeldungen

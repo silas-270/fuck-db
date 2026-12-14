@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from importlib import resources
 from pathlib import Path
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 
 # Verlustfreie Schritte: Version -> Anweisungen auf die nächste Version
 MIGRATIONS = {
@@ -38,7 +38,32 @@ MIGRATIONS = {
     ],
     # Fahrten bleiben länger (Anschlüsse für den smarten Modus), daher Index für die Zeitsuche
     6: ["CREATE INDEX IF NOT EXISTS runs_start ON runs(watch_id, planned_start)"],
-    7: [],  # Konten: nur neue Tabellen, die schema.sql anlegt
+    # Konten: Die übrigen neuen Tabellen legt schema.sql an; users muss schon vor Schritt 8 da sein,
+    # weil dort Spalten darauf verweisen (gleiche Definition wie in schema.sql)
+    7: [
+        "CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, handle BLOB NOT NULL UNIQUE, "
+        "name TEXT NOT NULL, is_admin INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)"
+    ],
+    # Daten je Nutzer. Bestehende Zeilen bekommen erst einmal keinen Besitzer (NULL); sie gehen an den
+    # ersten Admin (accounts.adopt_orphans), sobald es einen gibt.
+    8: [
+        "DROP INDEX IF EXISTS confirmed_month",
+        "ALTER TABLE watches ADD COLUMN user_id INTEGER REFERENCES users(id)",
+        "ALTER TABLE confirmed_cases ADD COLUMN user_id INTEGER REFERENCES users(id)",
+        "CREATE TABLE claims_v9 (user_id INTEGER REFERENCES users(id), month TEXT NOT NULL, "
+        "reason TEXT NOT NULL, prepared_at TEXT NOT NULL, sent_at TEXT, PRIMARY KEY (user_id, month))",
+        "INSERT INTO claims_v9 (month, reason, prepared_at, sent_at) "
+        "SELECT month, reason, prepared_at, sent_at FROM claims",
+        "DROP TABLE claims",
+        "ALTER TABLE claims_v9 RENAME TO claims",
+        "CREATE TABLE receipts_v9 (user_id INTEGER REFERENCES users(id), month TEXT NOT NULL, "
+        "price_cents INTEGER NOT NULL, filename TEXT NOT NULL, content_type TEXT NOT NULL, "
+        "data BLOB NOT NULL, uploaded_at TEXT NOT NULL, PRIMARY KEY (user_id, month))",
+        "INSERT INTO receipts_v9 (month, price_cents, filename, content_type, data, uploaded_at) "
+        "SELECT month, price_cents, filename, content_type, data, uploaded_at FROM receipts",
+        "DROP TABLE receipts",
+        "ALTER TABLE receipts_v9 RENAME TO receipts",
+    ],
 }
 
 

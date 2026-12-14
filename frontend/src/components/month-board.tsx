@@ -122,7 +122,8 @@ function Applicant() {
   });
   return (
     <p className="min-h-4 px-1 text-xs break-words text-muted-foreground">
-      {p && (
+      {p && !p.last_name && <>Für dich ist noch kein Profil (Name, Adresse, IBAN) hinterlegt. Das kommt bald.</>}
+      {p?.last_name && (
         <>
           Antrag auf {p.first_name} {p.last_name} · Deutschlandticket{" "}
           {p.contract_number} · Auszahlung auf {p.iban}

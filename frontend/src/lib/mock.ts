@@ -512,7 +512,7 @@ export async function mockApi<T>(
   if (route === "POST /api/auth/invite") return { note: "Max", expires_at: dayOffset(7) } as T;
   if (!token) throw new ApiError(401, "Nicht angemeldet");
   if (route === "GET /api/me") return { id: 1, name: "Mock-Admin", is_admin: true } as T;
-  if (route === "POST /api/auth/logout") return undefined as T;
+  if (route === "POST /api/auth/logout" || route === "DELETE /api/me") return undefined as T;
   if (route === "GET /api/invites") return invites as T;
   if (route === "POST /api/invites") {
     const note = JSON.parse(String(init.body ?? "{}")).note ?? "";

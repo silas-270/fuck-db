@@ -73,6 +73,8 @@ Das Backend erlaubt nur die Origins aus `CORS_ORIGINS` (Default `http://localhos
   Admins laden auf der Seite **Konto** ein. Die erste Einladung (Admin) kommt von der Kommandozeile:
   `railway ssh --service backend -- sh -c 'cd /app && uv run --no-sync python -m tracker.accounts invite --admin'`.
   Passkeys gelten je Origin: Ein auf localhost angelegter Passkey funktioniert nicht auf GitHub Pages.
+  Jeder Nutzer hat eigene Strecken, Fälle, Anträge und Rechnungen. Was vor den Konten da war, übernimmt der
+  erste Admin, ebenso (vorerst) das Profil aus den `USER_*`-Variablen. **Konto löschen** entfernt alles.
 
 ## Tests
 ```bash

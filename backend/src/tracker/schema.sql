@@ -1,4 +1,4 @@
--- Schema v8. Zeiten immer als ISO-8601 in UTC.
+-- Schema v9. Zeiten immer als ISO-8601 in UTC.
 CREATE TABLE IF NOT EXISTS stations (
     eva TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -10,6 +10,7 @@ CREATE INDEX IF NOT EXISTS stations_name ON stations(name_norm);
 -- Hin- und Rückrichtung teilen pair_id. `lines` ist nur Info (beim Anlegen gefundene Linien).
 CREATE TABLE IF NOT EXISTS watches (
     id INTEGER PRIMARY KEY,
+    user_id INTEGER REFERENCES users(id),        -- wem die Strecke gehört; Fahrten und Fälle hängen daran
     pair_id INTEGER,
     lines TEXT NOT NULL DEFAULT '',
     from_eva TEXT NOT NULL,
@@ -98,6 +99,7 @@ CREATE TABLE IF NOT EXISTS delay_cases (
 -- Monatsspeicher: bestätigte Fälle als vollständiger Schnappschuss (keine Verweise auf runs)
 CREATE TABLE IF NOT EXISTS confirmed_cases (
     id INTEGER PRIMARY KEY,
+    user_id INTEGER REFERENCES users(id),
     month TEXT NOT NULL,                         -- YYYY-MM (Ortszeit, Soll-Abfahrt an A)
     confirmed_at TEXT NOT NULL,
     line TEXT NOT NULL,
@@ -120,16 +122,18 @@ CREATE TABLE IF NOT EXISTS confirmed_cases (
     coupled TEXT NOT NULL DEFAULT '[]',          -- JSON: angekuppelte Zugteile (Flügelzug)
     claim_id INTEGER
 );
-CREATE INDEX IF NOT EXISTS confirmed_month ON confirmed_cases(month);
+CREATE INDEX IF NOT EXISTS confirmed_month ON confirmed_cases(user_id, month);
 
 -- Antrag je Geltungsmonat (Deutschland-Ticket = Kalendermonat). Eine Zeile entsteht, sobald der Text
 -- fertig ist: Obergrenze erreicht (reason 'cap') oder Monat vorbei mit Anspruch über 4 € ('month_end').
 -- Der Text selbst wird aus den bestätigten Fällen und dem Profil (Env) erzeugt, die IBAN liegt nie in der DB.
 CREATE TABLE IF NOT EXISTS claims (
-    month TEXT PRIMARY KEY,                      -- YYYY-MM
+    user_id INTEGER REFERENCES users(id),
+    month TEXT NOT NULL,                         -- YYYY-MM
     reason TEXT NOT NULL,                        -- cap | month_end
     prepared_at TEXT NOT NULL,
-    sent_at TEXT
+    sent_at TEXT,
+    PRIMARY KEY (user_id, month)
 );
 
 CREATE TABLE IF NOT EXISTS heartbeat (
@@ -142,12 +146,14 @@ CREATE TABLE IF NOT EXISTS heartbeat (
 -- Rechnung des Deutschland-Tickets je Monat: Beleg über den gezahlten Preis (Teil C Nr. 8.2), geht als
 -- Anhang mit dem Antrag raus. Der Preis wird von Hand eingetragen; er bestimmt die Obergrenze (25 %).
 CREATE TABLE IF NOT EXISTS receipts (
-    month TEXT PRIMARY KEY,                      -- YYYY-MM
+    user_id INTEGER REFERENCES users(id),
+    month TEXT NOT NULL,                         -- YYYY-MM
     price_cents INTEGER NOT NULL,
     filename TEXT NOT NULL,
     content_type TEXT NOT NULL,
     data BLOB NOT NULL,
-    uploaded_at TEXT NOT NULL
+    uploaded_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, month)
 );
 
 -- Konten (ACCOUNTS.md): Login nur per Passkey, Registrierung nur mit Einladung.
@@ -190,3 +196,5 @@ CREATE TABLE IF NOT EXISTS sessions (
     last_seen_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
+
+CREATE INDEX IF NOT EXISTS watches_user ON watches(user_id, active);

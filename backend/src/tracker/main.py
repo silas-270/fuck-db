@@ -28,6 +28,11 @@ def build(settings: Settings) -> tuple[Database, Source, Clock]:
     db = Database(settings.db_path)
     db.migrate()
     load_bundled(db)
+    from tracker import accounts
+
+    with db.connect() as conn:
+        if n := accounts.adopt_orphans(conn):
+            log.info("%d Zeilen ohne Besitzer dem ersten Admin zugeordnet", n)
     if settings.source == "sim":
         from tracker import repo
         from tracker.sim.scenarios import demo_world
@@ -43,10 +48,12 @@ def build(settings: Settings) -> tuple[Database, Source, Clock]:
         demo_world(world, start)
         with db.connect() as conn:
             repo.upsert_stations(conn, [(s.eva, s.name) for s in world.stations])
-            if not repo.list_watches(conn):  # Beispielstrecke, damit die Demo sofort etwas zeigt
+            if not conn.execute("SELECT 1 FROM watches").fetchone():  # Beispielstrecke für die Demo
                 stops = ["Bergheim", "Celle-Süd", "Dornstadt", "Eschental", "Feldkirch Hbf"]
                 st = [(world.station(n).eva, n) for n in stops]
-                repo.add_watches(conn, [(st, "RE 99"), (st[::-1], "RE 99")], clock.now())
+                # ohne Admin noch ohne Besitzer: geht beim Registrieren an den ersten Admin
+                owner = accounts.owner_id(conn)
+                repo.add_watches(conn, owner, [(st, "RE 99"), (st[::-1], "RE 99")], clock.now())
         return db, SimSource(world), clock
     from tracker.engine.ratelimit import RateLimiter
     from tracker.source.openboards import OpenBoardsSource

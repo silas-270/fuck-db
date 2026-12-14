@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from tracker import repo
+from tracker import accounts, repo
 from tracker.clock import FakeClock
 from tracker.config import Settings
 from tracker.db import Database
@@ -21,6 +21,8 @@ class Harness:
         self.source = SimSource(world)
         self.engine = Engine(db, self.source, clock, settings)
         self.reports: list[TickReport] = []
+        with db.connect() as conn:  # alle Strecken des Harness gehören diesem Nutzer (erster Admin)
+            self.user_id = accounts.create_user(conn, "Test", clock.now(), is_admin=True).id
 
     # --- Aufbau ---------------------------------------------------------------
     def register_stations(self) -> None:
@@ -41,12 +43,12 @@ class Harness:
         stops = [(s.eva, s.name) for s in line.stations[i : j + 1]]
         legs = {"fwd": [stops], "back": [stops[::-1]], "both": [stops, stops[::-1]]}[direction]
         with self.db.connect() as conn:
-            ids = repo.add_watches(conn, [(leg, line.name) for leg in legs], self.clock.now())
+            ids = repo.add_watches(conn, self.user_id, [(leg, line.name) for leg in legs], self.clock.now())
             return conn.execute("SELECT pair_id FROM watches WHERE id = ?", (ids[0],)).fetchone()[0]
 
     def unwatch(self, pair_id: int) -> None:
         with self.db.connect() as conn:
-            repo.remove_pair(conn, pair_id, self.clock.now())
+            repo.remove_pair(conn, self.user_id, pair_id, self.clock.now())
 
     def restart(self) -> None:
         """Simuliert einen Prozess-Neustart: neue Engine, gleiche DB."""
@@ -71,7 +73,7 @@ class Harness:
     def cases(self) -> list[dict]:
         """Offene Fälle (Prüfliste)."""
         with self.db.connect() as conn:
-            return repo.list_review(conn)
+            return repo.list_review(conn, self.user_id)
 
     def case(self, train_number: str) -> dict:
         found = [c for c in self.cases() if c["train_number"] == train_number]
@@ -80,15 +82,15 @@ class Harness:
 
     def accept(self, train_number: str) -> None:
         with self.db.connect() as conn:
-            assert repo.accept_case(conn, self.case(train_number)["id"], self.clock.now())
+            assert repo.accept_case(conn, self.user_id, self.case(train_number)["id"], self.clock.now())
 
     def reject(self, train_number: str) -> None:
         with self.db.connect() as conn:
-            assert repo.reject_case(conn, self.case(train_number)["id"])
+            assert repo.reject_case(conn, self.user_id, self.case(train_number)["id"])
 
     def confirmed(self, month: str | None = None) -> list[dict]:
         with self.db.connect() as conn:
-            return repo.list_confirmed(conn, month)
+            return repo.list_confirmed(conn, self.user_id, month)
 
     def runs(self) -> list[dict]:
         with self.db.connect() as conn:

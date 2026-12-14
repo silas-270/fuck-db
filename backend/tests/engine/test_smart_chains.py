@@ -170,3 +170,20 @@ def test_no_cases_no_chains(h, net):
     watch(h, net, "re200", "re9")
     h.run_until(at(10, 0))
     assert chains(h) == []
+
+
+def test_trains_serving_only_part_of_a_watch_do_not_skew_travel_times(h, net, world):
+    """Echte Daten: Züge, die erst unterwegs einsetzen (oder in München unter einer Unter-EVA ankommen),
+    haben keine Abfahrt an A bzw. Ankunft an B. Sie dürfen weder Fahrzeit noch Anschluss sein."""
+    from tracker.smart.chains import edges_from, load_runs
+
+    shuttle = world.line("RB 33", ["Merklingen", "Ulm"], [12])
+    for k in range(4):
+        world.train(shuttle, f"33{k}", at(6, 10 + 15 * k))
+    world.train(net["re200"], "200", at(6, 30))
+    h.watch(net["re200"])
+    h.run_until(at(10, 0))
+
+    with h.db.connect() as conn:
+        (edge,) = edges_from(conn, load_runs(conn, at(0, 0)))
+    assert edge.minutes == 27

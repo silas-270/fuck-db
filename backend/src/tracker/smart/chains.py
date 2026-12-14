@@ -57,6 +57,7 @@ class Run:
     actual_dep: datetime | None
     has_dep: bool
     dep_cancelled: bool
+    has_arr: bool
     planned_arr: datetime
     actual_arr: datetime | None
     arr_type: str | None
@@ -72,8 +73,14 @@ class Run:
         return self.actual_arr or self.planned_arr
 
     @property
+    def serves(self) -> bool:
+        """Fährt wirklich von A ab und kommt in B an (nicht nur Zwischenhalte der Strecke). Solange die
+        Fahrt offen ist, steht die Ankunft in B oft noch nicht auf der Tafel: dann reicht die Abfahrt."""
+        return self.has_dep and (self.has_arr or self.state == "open")
+
+    @property
     def usable(self) -> bool:
-        return self.has_dep and not self.dep_cancelled and not self.arr_cancelled
+        return self.serves and not self.dep_cancelled and not self.arr_cancelled
 
     @property
     def arrived(self) -> bool:
@@ -88,7 +95,8 @@ _LOAD_SQL = """
 SELECT r.id, r.watch_id, r.state, r.close_reason, r.journey_id, r.line_name, r.train_number, r.coupled,
        r.from_name, r.to_name, r.planned_start, r.planned_end,
        d.actual AS dep_actual, d.cancelled AS dep_cancelled, d.run_id IS NOT NULL AS has_dep,
-       a.planned AS arr_planned, a.actual AS arr_actual, a.time_type AS arr_type,
+       a.run_id IS NOT NULL AS has_arr, a.planned AS arr_planned, a.actual AS arr_actual,
+       a.time_type AS arr_type,
        a.cancelled AS arr_cancelled,
        c.id AS case_id
 FROM runs r
@@ -120,6 +128,7 @@ def load_runs(conn: sqlite3.Connection, since: datetime) -> list[Run]:
                 actual_dep=dt(r["dep_actual"]),
                 has_dep=bool(r["has_dep"]),
                 dep_cancelled=bool(r["dep_cancelled"]),
+                has_arr=bool(r["has_arr"]),
                 planned_arr=dt(r["arr_planned"] or r["planned_end"]),
                 actual_arr=dt(r["arr_actual"]),
                 arr_type=r["arr_type"],
@@ -171,10 +180,10 @@ class Timetable:
 
     def next_planned(self, cur: Run, watch_id: int) -> tuple[Run, bool] | None:
         t = self.through_next(cur, watch_id)
-        if t is not None and t.has_dep:
+        if t is not None and t.serves:
             return t, True
         earliest = cur.planned_arr + self.s.min_transfer
-        ok = [c for c in self.window(watch_id, earliest, cur.planned_arr + self.s.max_transfer) if c.has_dep]
+        ok = [c for c in self.window(watch_id, earliest, cur.planned_arr + self.s.max_transfer) if c.serves]
         return (ok[0], False) if ok else None
 
     def prev(self, cur: Run, watch_id: int) -> tuple[Run, bool] | None:
@@ -256,12 +265,13 @@ def build_chain(tt: Timetable, route: Route, pos: int, anchor: Run) -> dict:
     n = min(len(actual), len(planned))
     last_actual, last_planned = actual[n - 1][0], planned[n - 1]
     runs = back_runs + [r for r, _ in actual]
-    if all(r.arrived for r in runs[: len(back_runs) + n]):
+    # Es zählt die Ankunft am Ende: Zwischenzüge ohne echte Ankunft (z. B. Unter-EVA in München) stören nicht
+    if last_actual.arrived:
         status = "done"
     elif any(r.state == "open" for r in runs):
         status = "open"
     else:
-        status = "uncertain"  # nie echt angekommen (Zeitüberschreitung) oder ausgefallen
+        status = "uncertain"  # am Ende nie echt angekommen (Zeitüberschreitung) oder ausgefallen
     return {
         "id": "-".join(str(r.id) for r in runs),
         "route": route.stations,
@@ -286,6 +296,8 @@ def build_chain(tt: Timetable, route: Route, pos: int, anchor: Run) -> dict:
 def edges_from(conn: sqlite3.Connection, runs: list[Run]) -> list[Edge]:
     minutes: dict[int, list[float]] = defaultdict(list)
     for r in runs:
+        if not (r.has_dep and r.has_arr):
+            continue  # nur Zwischenhalte bedient oder noch unterwegs: Fahrzeit A–B unbekannt
         minutes[r.watch_id].append((r.planned_arr - r.planned_dep).total_seconds() / 60)
     return [
         Edge(

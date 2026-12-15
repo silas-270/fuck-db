@@ -233,8 +233,8 @@ function CaseRow({
         <div className="flex gap-1.5 sm:gap-2">
           <Button
             variant="outline"
-            size="icon"
-            className="size-9 hover:border-destructive/40 hover:bg-destructive/8 hover:text-destructive sm:size-10"
+            size="icon-row"
+            className="hover:border-destructive/40 hover:bg-destructive/8 hover:text-destructive"
             onClick={() => onDecide("reject")}
             disabled={leaving}
             title="Verwerfen"
@@ -243,8 +243,7 @@ function CaseRow({
             <X />
           </Button>
           <Button
-            size="icon"
-            className="size-9 sm:size-10"
+            size="icon-row"
             onClick={() => onDecide("accept")}
             disabled={leaving}
             title="Mitgefahren: in den Antrag"

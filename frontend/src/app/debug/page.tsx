@@ -11,7 +11,6 @@ import {
   CircleUserRound,
   Copy,
   KeyRound,
-  Loader2,
   Monitor,
   Pencil,
   Plus,
@@ -619,9 +618,8 @@ function DebugShowcase() {
         <Variant label="PageHeader">
           <div className="rounded-xl border bg-card p-4">
             <PageHeader title="Strecken">
-              <Button className="gap-1">
-                <Plus strokeWidth={3} className="-ml-0.5" />
-                <span className="trim-caps">Strecke</span>
+              <Button>
+                <Plus strokeWidth={3} /> Strecke
               </Button>
             </PageHeader>
           </div>
@@ -717,21 +715,23 @@ function DebugShowcase() {
             title="Dezember 2026"
             aside={
               <div className="-mr-2 flex items-center">
-                <button
-                  type="button"
-                  className="flex size-8 items-center justify-center rounded-lg text-muted-foreground"
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="text-muted-foreground"
                   aria-label="Vormonat"
                 >
                   <ChevronLeft className="size-4" />
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
                   disabled
-                  className="flex size-8 items-center justify-center rounded-lg text-muted-foreground opacity-30"
+                  className="text-muted-foreground"
                   aria-label="Folgemonat"
                 >
                   <ChevronRight className="size-4" />
-                </button>
+                </Button>
               </div>
             }
           >
@@ -830,15 +830,14 @@ function DebugShowcase() {
                   <div className="flex gap-1.5 sm:gap-2">
                     <Button
                       variant="outline"
-                      size="icon"
-                      className="size-9 hover:border-destructive/40 hover:bg-destructive/8 hover:text-destructive sm:size-10"
+                      size="icon-row"
+                      className="hover:border-destructive/40 hover:bg-destructive/8 hover:text-destructive"
                       aria-label="Verwerfen"
                     >
                       <X />
                     </Button>
                     <Button
-                      size="icon"
-                      className="size-9 sm:size-10"
+                      size="icon-row"
                       aria-label="Mitgefahren"
                     >
                       <Check strokeWidth={2.5} />
@@ -1127,9 +1126,10 @@ function DebugShowcase() {
               <Button variant="ghost">Ghost</Button>
               <Button variant="destructive">Destructive</Button>
               <Button variant="link">Link</Button>
-              <Button disabled>
-                <Loader2 className="animate-spin" /> Lädt
+              <Button busy>
+                <KeyRound /> Entsperren
               </Button>
+              <Button busy>Speichern</Button>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Button size="sm">Small</Button>

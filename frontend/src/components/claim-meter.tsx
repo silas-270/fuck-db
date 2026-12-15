@@ -8,7 +8,6 @@ import {
   ChevronRight,
   FileText,
   KeyRound,
-  Loader2,
   Mail,
   Receipt,
   Upload,
@@ -331,18 +330,15 @@ function ReceiptDialog({ claim: c }: { claim: Claim }) {
         {r ? (
           <Button
             variant="outline"
-            size="sm"
-            className={cn(
-              ghost,
-              "h-auto min-h-8 max-w-full py-1.5 text-left whitespace-normal sm:h-8 sm:py-0 sm:whitespace-nowrap",
-            )}
+            size="sm-wrap"
+            className={ghost}
           >
             <Receipt /> 25 % von {euro(c.price.cents)}
           </Button>
         ) : (
           <Button
-            size="sm"
-            className="h-auto min-h-8 max-w-full bg-gelb py-1.5 text-left whitespace-normal text-gelb-foreground hover:bg-gelb/90 sm:h-8 sm:py-0 sm:whitespace-nowrap"
+            variant="signal"
+            size="sm-wrap"
             title={forecast ?? undefined}
           >
             <Upload /> {euro(c.price.cents)} · Prognose, Rechnung fehlt
@@ -418,9 +414,10 @@ function ReceiptDialog({ claim: c }: { claim: Claim }) {
         <DialogFooter>
           <Button
             onClick={save}
-            disabled={busy || !priceOk || (!r && !file) || (!!r && !changed)}
+            busy={busy}
+            disabled={!priceOk || (!r && !file) || (!!r && !changed)}
           >
-            {busy && <Loader2 className="animate-spin" />} Speichern
+            Speichern
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -478,8 +475,8 @@ function ClaimDialog({ claim: c }: { claim: Claim }) {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button
-          size="sm"
-          className="h-auto min-h-8 max-w-full bg-gelb py-1.5 text-left whitespace-normal text-gelb-foreground hover:bg-gelb/90 sm:h-8 sm:py-0 sm:whitespace-nowrap"
+          variant="signal"
+          size="sm-wrap"
         >
           <Mail /> {c.phase === "bereit" ? "Antrag senden" : "Antrag ansehen"}
         </Button>
@@ -586,11 +583,10 @@ function ClaimDialog({ claim: c }: { claim: Claim }) {
                 </label>
                 <Button
                   onClick={send}
-                  disabled={busy}
+                  busy={busy}
                   className="w-full sm:w-auto"
                 >
-                  {busy ? <Loader2 className="animate-spin" /> : <KeyRound />}{" "}
-                  Bestätigen und senden
+                  <KeyRound /> Bestätigen und senden
                 </Button>
               </div>
             )}

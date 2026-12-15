@@ -3,7 +3,7 @@
 import * as React from "react";
 import useSWR from "swr";
 import { toast } from "sonner";
-import { Loader2, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 
 import { api } from "@/lib/api";
 import type { Watch } from "@/lib/types";
@@ -108,8 +108,7 @@ function RemoveButton({ w, onRemoved }: { w: Watch; onRemoved: () => void }) {
           <DialogClose asChild>
             <Button variant="outline">Behalten</Button>
           </DialogClose>
-          <Button variant="destructive" onClick={remove} disabled={busy}>
-            {busy && <Loader2 className="animate-spin" />}
+          <Button variant="destructive" onClick={remove} busy={busy}>
             Entfernen
           </Button>
         </DialogFooter>

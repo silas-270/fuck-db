@@ -1,11 +1,12 @@
 import * as React from "react";
+import { Loader2 } from "lucide-react";
 import { Slot } from "radix-ui";
 import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-2 rounded-lg text-sm font-semibold whitespace-nowrap transition-[background-color,color,border-color,transform] outline-none select-none active:translate-y-px focus-visible:ring-[3px] focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "relative inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg text-sm font-semibold whitespace-nowrap transition-[background-color,color,border-color,transform] outline-none select-none active:translate-y-px focus-visible:ring-[3px] focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
@@ -16,13 +17,21 @@ const buttonVariants = cva(
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-secondary/80",
         ghost: "hover:bg-accent hover:text-accent-foreground",
+        signal: "bg-gelb text-gelb-foreground hover:bg-gelb/90",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
-        default: "h-10 px-4 has-[>svg]:px-3",
-        sm: "h-8 gap-1.5 px-3 has-[>svg]:px-2.5",
-        lg: "h-11 px-6 has-[>svg]:px-4",
+        // Icons bringen rund 2 px Leerraum mit: links entsprechend weniger, damit beide Ränder gleich wirken
+        default:
+          "h-10 px-4 has-[>svg:first-child]:pr-3 has-[>svg:first-child]:pl-2.5",
+        sm: "h-8 px-3 has-[>svg:first-child]:pr-2.5 has-[>svg:first-child]:pl-2",
+        // wie sm, bricht auf schmalen Schirmen um
+        "sm-wrap":
+          "h-auto min-h-8 max-w-full px-3 py-2 text-left whitespace-normal has-[>svg:first-child]:pr-2.5 has-[>svg:first-child]:pl-2 sm:h-8 sm:py-0 sm:whitespace-nowrap",
+        lg: "h-11 px-6 has-[>svg:first-child]:pr-4 has-[>svg:first-child]:pl-3.5",
         icon: "size-10",
+        // in Listenzeilen: auf dem Handy etwas kleiner
+        "icon-row": "size-9 sm:size-10",
         "icon-sm": "size-8",
       },
     },
@@ -30,21 +39,79 @@ const buttonVariants = cva(
   },
 );
 
+/** Text nach Versalhöhe zentrieren (trim-caps), Elemente wie Icons bleiben, wie sie sind */
+function layout(children: React.ReactNode, hidden = false) {
+  const out: React.ReactNode[] = [];
+  let text = "";
+  const flush = () => {
+    if (text.trim())
+      out.push(
+        <span
+          key={`text-${out.length}`}
+          className={cn("trim-caps min-w-0", hidden && "opacity-0")}
+        >
+          {text}
+        </span>,
+      );
+    text = "";
+  };
+  for (const child of React.Children.toArray(children)) {
+    if (typeof child === "string" || typeof child === "number") text += child;
+    else {
+      flush();
+      out.push(child);
+    }
+  }
+  flush();
+  return out;
+}
+
+/** Beschäftigt: Der Kringel ersetzt das Icon oder liegt über dem Text. Die Breite bleibt gleich. */
+function busyLayout(children: React.ReactNode) {
+  const [first, ...rest] = React.Children.toArray(children);
+  if (React.isValidElement(first))
+    return [<Loader2 key="busy" className="animate-spin" />, ...layout(rest)];
+  return [
+    ...layout(children, true),
+    <Loader2 key="busy" className="absolute inset-0 m-auto animate-spin" />,
+  ];
+}
+
+/** Knopf. Ein Icon steht als erstes Kind vor dem Text. */
 function Button({
   className,
   variant,
   size,
   asChild = false,
+  busy = false,
+  disabled,
+  children,
   ...props
 }: React.ComponentProps<"button"> &
-  VariantProps<typeof buttonVariants> & { asChild?: boolean }) {
-  const Comp = asChild ? Slot.Root : "button";
+  VariantProps<typeof buttonVariants> & {
+    asChild?: boolean;
+    /** Aktion läuft: Kringel zeigen und sperren */
+    busy?: boolean;
+  }) {
+  const shared = {
+    "data-slot": "button",
+    className: cn(buttonVariants({ variant, size, className })),
+    ...props,
+  };
+  if (asChild) {
+    const child = React.Children.only(
+      children,
+    ) as React.ReactElement<React.PropsWithChildren>;
+    return (
+      <Slot.Root {...shared}>
+        {React.cloneElement(child, undefined, ...layout(child.props.children))}
+      </Slot.Root>
+    );
+  }
   return (
-    <Comp
-      data-slot="button"
-      className={cn(buttonVariants({ variant, size, className }))}
-      {...props}
-    />
+    <button {...shared} disabled={disabled || busy} aria-busy={busy || undefined}>
+      {busy ? busyLayout(children) : layout(children)}
+    </button>
   );
 }
 

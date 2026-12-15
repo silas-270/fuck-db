@@ -3,7 +3,7 @@
 import * as React from "react";
 import useSWR from "swr";
 import { toast } from "sonner";
-import { Check, Copy, Loader2, LogOut, Trash2, UserPlus } from "lucide-react";
+import { Check, Copy, LogOut, Trash2, UserPlus } from "lucide-react";
 
 import { api, setToken, signOut } from "@/lib/api";
 import { dateTime } from "@/lib/format";
@@ -40,13 +40,13 @@ export default function AccountPage() {
       <PageHeader title={me ? me.name : "Konto"}>
         <Button
           variant="outline"
-          disabled={busy}
+          busy={busy}
           onClick={async () => {
             setBusy(true);
             await signOut();
           }}
         >
-          {busy ? <Loader2 className="animate-spin" /> : <LogOut />} Abmelden
+          <LogOut /> Abmelden
         </Button>
       </PageHeader>
       <div className="space-y-8">
@@ -96,8 +96,7 @@ function DeleteAccount() {
           <DialogClose asChild>
             <Button variant="outline">Behalten</Button>
           </DialogClose>
-          <Button variant="destructive" onClick={remove} disabled={busy}>
-            {busy && <Loader2 className="animate-spin" />}
+          <Button variant="destructive" onClick={remove} busy={busy}>
             Endgültig löschen
           </Button>
         </DialogFooter>
@@ -130,8 +129,8 @@ function Invites() {
 
   return (
     <div className="space-y-4">
-      <Button onClick={create} disabled={busy}>
-        {busy ? <Loader2 className="animate-spin" /> : <UserPlus />} Freund
+      <Button onClick={create} busy={busy}>
+        <UserPlus /> Freund
         einladen
       </Button>
       {fresh && <FreshLink invite={fresh} />}

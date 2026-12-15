@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { usePathname } from "next/navigation";
-import { KeyRound, Loader2 } from "lucide-react";
+import { KeyRound } from "lucide-react";
 
 import {
   API_URL,
@@ -118,10 +118,11 @@ function Login() {
         <Button
           size="lg"
           onClick={submit}
-          disabled={busy || !supported}
+          busy={busy}
+          disabled={!supported}
           autoFocus
         >
-          {busy ? <Loader2 className="animate-spin" /> : <KeyRound />}
+          <KeyRound />
           Mit Passkey anmelden
         </Button>
         <p className="text-sm text-muted-foreground">
@@ -182,8 +183,8 @@ function Recover() {
         autoFocus
       />
       {error && <AuthError>{error}</AuthError>}
-      <Button type="submit" variant="outline" disabled={busy || !code.trim()}>
-        {busy ? <Loader2 className="animate-spin" /> : <KeyRound />} Neuen
+      <Button type="submit" variant="outline" busy={busy} disabled={!code.trim()}>
+        <KeyRound /> Neuen
         Passkey anlegen
       </Button>
     </form>

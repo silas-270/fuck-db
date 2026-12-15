@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import useSWR from "swr";
 import { toast } from "sonner";
-import { Check, Copy, KeyRound, Loader2, Lock, Pencil } from "lucide-react";
+import { Check, Copy, KeyRound, Lock, Pencil } from "lucide-react";
 
 import { passkeyError, PrfUnsupported } from "@/lib/passkey";
 import {
@@ -153,8 +153,8 @@ export function UnlockControls({ state }: { state: ProfileState }) {
 
   return !withCode ? (
     <div className="flex flex-wrap gap-2">
-      <Button onClick={() => run(unlockWithPasskey)} disabled={busy}>
-        {busy ? <Loader2 className="animate-spin" /> : <KeyRound />} Mit Passkey
+      <Button onClick={() => run(unlockWithPasskey)} busy={busy}>
+        <KeyRound /> Mit Passkey
         entsperren
       </Button>
       <Button variant="ghost" onClick={() => setWithCode(true)}>
@@ -179,8 +179,8 @@ export function UnlockControls({ state }: { state: ProfileState }) {
         autoComplete="off"
         spellCheck={false}
       />
-      <Button type="submit" disabled={busy || !code.trim()}>
-        {busy && <Loader2 className="animate-spin" />} Entsperren
+      <Button type="submit" busy={busy} disabled={!code.trim()}>
+        Entsperren
       </Button>
       <p id="code-hint" className="w-full text-xs text-muted-foreground">
         Den Recovery-Code hast du beim Anlegen deines Profils bekommen.
@@ -231,7 +231,7 @@ function Unlocked({
       <li className="flex flex-wrap gap-2 px-4 py-4 sm:px-5">
         <Button
           variant="outline"
-          disabled={busy}
+          busy={busy}
           onClick={async () => {
             setBusy(true);
             try {
@@ -362,8 +362,8 @@ export function ProfileForm({
       )}
       {extra && <div className="sm:col-span-2">{extra}</div>}
       <div className="flex gap-2 sm:col-span-2">
-        <Button type="submit" disabled={busy || ibanBad}>
-          {busy && <Loader2 className="animate-spin" />} {submitLabel}
+        <Button type="submit" busy={busy} disabled={ibanBad}>
+          {submitLabel}
         </Button>
         {onCancel && (
           <Button type="button" variant="ghost" onClick={onCancel}>
@@ -486,7 +486,7 @@ function ResetProfile() {
           </DialogClose>
           <Button
             variant="destructive"
-            disabled={busy}
+            busy={busy}
             onClick={async () => {
               setBusy(true);
               try {

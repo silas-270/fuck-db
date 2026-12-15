@@ -20,10 +20,8 @@ import {
   Flip,
   Notice,
 } from "@/components/board";
+import { Button } from "@/components/ui/button";
 import { DelayTile, LineBadge, Route, Stamp } from "@/components/bits";
-
-const navBtn =
-  "flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-30 [&_svg]:size-4";
 
 /** Bestätigte Fahrten eines Monats, blätterbar über ?month= */
 export function MonthBoard() {
@@ -60,21 +58,25 @@ export function MonthBoard() {
         }
         aside={
           <div className="-mr-2 flex items-center">
-            <button
-              className={navBtn}
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="text-muted-foreground"
               onClick={() => setMonth(shiftMonth(month, -1))}
               aria-label="Vormonat"
             >
               <ChevronLeft />
-            </button>
-            <button
-              className={navBtn}
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="text-muted-foreground"
               onClick={() => setMonth(shiftMonth(month, 1))}
               disabled={month >= thisMonth}
               aria-label="Folgemonat"
             >
               <ChevronRight />
-            </button>
+            </Button>
           </div>
         }
       >

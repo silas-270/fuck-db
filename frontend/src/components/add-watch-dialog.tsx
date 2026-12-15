@@ -34,10 +34,9 @@ export function AddWatchDialog({ onAdded }: { onAdded: () => void }) {
       }}
     >
       <DialogTrigger asChild>
-        <Button className="gap-1">
-          {/* 3 = 2 px Strich, so kräftig wie die Schrift; -ml gleicht den Leerraum im Icon aus */}
-          <Plus strokeWidth={3} className="-ml-0.5" />
-          <span className="trim-caps">Strecke</span>
+        <Button>
+          {/* 3 = 2 px Strich, so kräftig wie die Schrift */}
+          <Plus strokeWidth={3} /> Strecke
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
@@ -176,10 +175,10 @@ function AddWatchForm({ onDone }: { onDone: () => void }) {
       <DialogFooter>
         <Button
           onClick={save}
-          disabled={!canSave || saving}
+          busy={saving}
+          disabled={!canSave}
           className="w-full sm:w-auto"
         >
-          {saving && <Loader2 className="animate-spin" />}
           Überwachen
         </Button>
       </DialogFooter>

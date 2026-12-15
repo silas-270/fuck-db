@@ -121,9 +121,10 @@ export default function InvitePage() {
           <Button
             type="submit"
             size="lg"
-            disabled={busy || !supported || !shownName.trim()}
+            busy={busy}
+            disabled={!supported || !shownName.trim()}
           >
-            {busy ? <Loader2 className="animate-spin" /> : <KeyRound />}
+            <KeyRound />
             Passkey erstellen
           </Button>
         </form>

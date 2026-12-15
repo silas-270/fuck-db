@@ -1,4 +1,4 @@
-import { ArrowLeftRight, ArrowRight, Check } from "lucide-react";
+import { ArrowLeftRight, ArrowRight } from "lucide-react";
 
 import { lineColor, severity } from "@/lib/look";
 import { cn } from "@/lib/utils";
@@ -71,16 +71,6 @@ export function Route({
   return (
     <span className="font-semibold">
       {from} <RouteArrow both={both} /> {to}
-    </span>
-  );
-}
-
-/** Markierung „beantragt“ */
-export function Stamp({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="inline-flex h-5 items-center gap-1 rounded-md bg-success/12 px-1.5 text-xs font-semibold text-success">
-      <Check className="size-3" strokeWidth={3} />
-      {children}
     </span>
   );
 }

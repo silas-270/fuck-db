@@ -2,9 +2,8 @@ import { Check, X } from "lucide-react";
 
 import { hm, serviceDate } from "@/lib/format";
 import type { DelayCase } from "@/lib/types";
-import { cn } from "@/lib/utils";
 import { BoardRow } from "@/components/board";
-import { DelayTile, LineBadge, Route, Stamp } from "@/components/bits";
+import { DelayTile, LineBadge, Route } from "@/components/bits";
 import { Button } from "@/components/ui/button";
 
 /** Linke Spalte: Abfahrt groß, Tag darunter */
@@ -74,40 +73,19 @@ export function CaseRow({
 }
 
 /** Bestätigte Fahrt im Monat */
-export function MonthRow({
-  c,
-  skipped = false,
-  stamp = false,
-}: {
-  c: Pick<
-    DelayCase,
-    "service_date" | "from_name" | "to_name" | "line" | "arr_delay_min"
-  >;
-  /** zählt nicht für den Antrag: zu wenig Verspätung oder derselbe Zug doppelt */
-  skipped?: boolean;
-  stamp?: boolean;
-}) {
-  const late = c.arr_delay_min ?? 0;
+export function MonthRow({ c }: { c: DelayCase }) {
   return (
     <BoardRow>
-      <div className="w-14 shrink-0 text-xs font-medium whitespace-nowrap text-muted-foreground tabular-nums sm:w-20 sm:text-sm">
-        {serviceDate(c.service_date)}
-      </div>
+      <DepartureCell dep={c.planned_dep} day={c.service_date} />
       <div className="min-w-0 flex-1 space-y-1">
         <p className="text-pretty break-words">
           <Route from={c.from_name} to={c.to_name} />
         </p>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex">
           <LineBadge name={c.line} />
-          {stamp && <Stamp>beantragt</Stamp>}
-          {skipped && (
-            <span className="text-xs text-muted-foreground">
-              zählt nicht, {late < 20 ? "unter 20 min" : "doppelt"}
-            </span>
-          )}
         </div>
       </div>
-      <DelayTile minutes={late} className={cn(skipped && "opacity-40")} />
+      <DelayTile minutes={c.arr_delay_min ?? 0} />
     </BoardRow>
   );
 }

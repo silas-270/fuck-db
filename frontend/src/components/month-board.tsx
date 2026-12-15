@@ -6,7 +6,7 @@ import useSWR from "swr";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { monthLabel, shiftMonth } from "@/lib/format";
-import type { Claim, MonthDelays } from "@/lib/types";
+import type { MonthDelays } from "@/lib/types";
 import { useProfileSummary } from "@/components/profile-board";
 import { profileComplete } from "@/lib/profile";
 import { useMonth } from "@/lib/use-month";
@@ -29,19 +29,9 @@ export function MonthBoard() {
     `/api/delays?month=${month}`,
     { keepPreviousData: true },
   );
-  const { data: claim } = useSWR<Claim>(`/api/claim?month=${month}`, {
-    keepPreviousData: true,
-  });
-  // Fälle, die im Antrag nicht zählen (Ankunft unter 20 min nach alter Regel, derselbe Zug doppelt)
-  const skipped = new Set(
-    (claim?.month === month ? claim.skipped : []).map((s) => s.id),
-  );
   const stale = !!data && data.month !== month; // beim Blättern: alte Liste gedimmt, statt Skeleton-Flackern
   const cases = data?.cases;
   const n = cases?.length ?? 0;
-  // „beantragt“ steht schon oben am Betrag; je Fahrt nur, wenn im selben Monat welche fehlen
-  const mixed =
-    !!cases?.some((c) => c.claimed) && !!cases?.some((c) => !c.claimed);
 
   return (
     <div className="space-y-3">
@@ -89,14 +79,7 @@ export function MonthBoard() {
           <Notice title="Noch keine Fahrten" />
         ) : (
           <LongList key={data?.month} items={cases}>
-            {(c) => (
-              <MonthRow
-                key={c.id}
-                c={c}
-                skipped={skipped.has(c.id)}
-                stamp={mixed && !!c.claimed}
-              />
-            )}
+            {(c) => <MonthRow key={c.id} c={c} />}
           </LongList>
         )}
       </Board>

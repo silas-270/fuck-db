@@ -130,7 +130,6 @@ function mkCase(
   to: string,
   line: string,
   delay: number,
-  claimed?: boolean,
   hints: string[] = [],
 ): DelayCase {
   const travel = 55;
@@ -154,7 +153,6 @@ function mkCase(
     exclusion_hints: hints,
     coupled: [],
     stops: [],
-    claimed,
   };
 }
 
@@ -167,7 +165,7 @@ const H = "8000157";
 let review: DelayCase[] = [
   mkCase(dayOffset(0), "07:12", S, O, "MEX18", 24),
   mkCase(dayOffset(-1), "17:48", O, S, "RE8", 47),
-  mkCase(dayOffset(-1), "06:42", S, T, "MEX12", 83, false, [
+  mkCase(dayOffset(-1), "06:42", S, T, "MEX12", 83, [
     "Personen im Gleis",
   ]),
   mkCase(dayOffset(-3), "18:05", T, S, "RB12", 21),
@@ -184,7 +182,6 @@ const confirmed: DelayCase[] = [
   mkCase(monthOffset(-1, 8), "06:42", S, T, "RB12", 39),
   mkCase(monthOffset(-1, 9), "06:42", S, T, "RB12", 58),
   mkCase(monthOffset(-1, 10), "17:48", O, S, "RE8", 71),
-  mkCase(monthOffset(-1, 21), "07:12", S, O, "MEX18", 12),
   mkCase(monthOffset(-2, 5), "07:12", S, O, "MEX18", 47),
 ].filter((c) => c.service_date <= dayOffset(0));
 
@@ -598,7 +595,7 @@ export async function mockApi<T>(
     const c = review.find((x) => x.id === id);
     if (!c) throw new ApiError(404, "Fall nicht gefunden");
     review = review.filter((x) => x.id !== id);
-    if (m[2] === "accept") confirmed.unshift({ ...c, claimed: false });
+    if (m[2] === "accept") confirmed.unshift(c);
     return (m[2] === "accept" ? c : undefined) as T;
   }
 

@@ -45,7 +45,7 @@ import {
   Notice,
   LongList,
 } from "@/components/board";
-import { DelayTile, LineBadge, Route, Stamp } from "@/components/bits";
+import { DelayTile, LineBadge, Route } from "@/components/bits";
 import {
   ClaimMeterCard,
   MeterSkeleton,
@@ -786,12 +786,11 @@ function DebugShowcase() {
         id="rows"
         title="5. Verspätungs-Elemente, Prüfliste, Monat & Ketten"
       >
-        <Variant label="DelayTile (3 Schweregrade + gedimmt), LineBadge, Route, Stamp">
+        <Variant label="DelayTile (3 Schweregrade), LineBadge, Route">
           <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4">
             <DelayTile minutes={24} />
             <DelayTile minutes={47} />
             <DelayTile minutes={83} />
-            <DelayTile minutes={12} className="opacity-40" />
             <span className="mx-1 h-5 w-px bg-border" />
             {["MEX18", "RE8", "MEX12", "RB12", "S1", "S41", "ICE"].map((l) => (
               <LineBadge key={l} name={l} />
@@ -799,7 +798,6 @@ function DebugShowcase() {
             <span className="mx-1 h-5 w-px bg-border" />
             <Route from="Stuttgart Hbf" to="Osterburken" />
             <Route from="Stuttgart Hbf" to="Tübingen Hbf" both />
-            <Stamp>beantragt</Stamp>
           </div>
         </Variant>
 
@@ -815,12 +813,11 @@ function DebugShowcase() {
           <LongCases />
         </Variant>
 
-        <Variant label="Monatstafel · Zeilen (normal, beantragt bei gemischtem Monat, zählt nicht)">
-          <Board title="Dezember 2026 · 4 Fahrten">
-            <MonthRow c={CASES[0]} />
-            <MonthRow c={CASES[1]} stamp />
-            <MonthRow c={{ ...CASES[0], arr_delay_min: 12 }} skipped />
-            <MonthRow c={CASES[2]} skipped />
+        <Variant label="Monatstafel · MonthRow">
+          <Board title="Dezember 2026 · 3 Fahrten">
+            {CASES.map((c) => (
+              <MonthRow key={c.id} c={c} />
+            ))}
           </Board>
         </Variant>
 

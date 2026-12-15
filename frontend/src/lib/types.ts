@@ -43,7 +43,6 @@ export type DelayCase = {
   exclusion_hints: string[];
   coupled: CoupledPart[];
   stops: StopDetail[];
-  claimed?: boolean;
 };
 
 export type Heartbeat = {

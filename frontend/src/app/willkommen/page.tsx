@@ -85,9 +85,8 @@ export default function WelcomePage() {
             Dein Recovery-Code
           </h1>
           <p className="text-sm text-pretty text-muted-foreground">
-            Verlierst du deinen Passkey, kommst du nur mit diesem Code wieder an
-            dein Konto und deine Daten. Leg ihn in deinen Passwort-Manager oder
-            schreib ihn auf. Er wird nicht noch einmal angezeigt.
+            Ist dein Passkey weg, kommst du nur hiermit wieder rein. Du siehst
+            den Code nur jetzt.
           </p>
           <RecoveryCode code={code!} noted={noted} onNoted={setNoted} />
           <Button disabled={!noted} onClick={() => setStep("data")}>
@@ -100,9 +99,8 @@ export default function WelcomePage() {
             Deine Daten für den Antrag
           </h1>
           <p className="text-sm text-pretty text-muted-foreground">
-            Das steht im Fahrgastrechte-Formular an die Bahn. Es wird in deinem
-            Browser verschlüsselt; der Server sieht es nie. Du kannst das auch
-            später auf der Konto-Seite machen.
+            Nur für das Formular an die Bahn. Gespeichert werden sie
+            verschlüsselt.
           </p>
           <ProfileForm
             key={legacy ? "legacy" : "empty"}

@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import { KeyRound } from "lucide-react";
 
 import {
-  API_URL,
   getToken,
   onTokenChange,
   recover,
@@ -64,18 +63,13 @@ export function AuthFrame({
             {lead}
           </div>
           {children}
-          <p className="mt-8 text-xs text-muted-foreground">
-            {isMock()
-              ? "Mock-Daten: Anmelden ohne echten Passkey"
-              : `Backend: ${API_URL}`}
-          </p>
         </div>
       </main>
     </div>
   );
 }
 
-function Login() {
+export function Login() {
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const supported = passkeysSupported() || isMock();
@@ -100,8 +94,7 @@ function Login() {
       <div className="mt-6 grid gap-4">
         {!supported && (
           <FormError>
-            Dieser Browser kann keine Passkeys. Bitte einen aktuellen Browser
-            nehmen.
+            Dieser Browser kann keine Passkeys.
           </FormError>
         )}
         {error && <FormError>{error}</FormError>}
@@ -116,7 +109,7 @@ function Login() {
           Mit Passkey anmelden
         </Button>
         <p className="text-sm text-muted-foreground">
-          Neu hier? Konten gibt es nur mit Einladungslink.
+          Neu hier? Nur mit Einladungslink.
         </p>
         <Recover />
       </div>
@@ -154,28 +147,23 @@ function Recover() {
         onClick={() => setOpen(true)}
         className="justify-self-start text-left text-sm text-muted-foreground hover:text-foreground hover:underline"
       >
-        Passkey verloren? Mit Recovery-Code anmelden
+        Passkey verloren?
       </button>
     );
   return (
     <form onSubmit={submit} className="grid gap-2 border-t pt-4">
-      <p className="text-sm text-muted-foreground">
-        Mit dem Recovery-Code legst du einen neuen Passkey für dein Konto an.
-      </p>
       <Input
         value={code}
         onChange={(e) => setCode(e.target.value)}
-        placeholder="XXXX-XXXX-…"
+        placeholder="Recovery-Code"
         aria-label="Recovery-Code"
-        className="font-mono"
         autoComplete="off"
         spellCheck={false}
         autoFocus
       />
       {error && <FormError>{error}</FormError>}
       <Button type="submit" variant="outline" busy={busy} disabled={!code.trim()}>
-        <KeyRound /> Neuen
-        Passkey anlegen
+        <KeyRound /> Neuen Passkey anlegen
       </Button>
     </form>
   );

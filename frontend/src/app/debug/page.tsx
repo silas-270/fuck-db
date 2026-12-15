@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { toast } from "sonner";
 import {
@@ -9,7 +10,6 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleUserRound,
-  Copy,
   KeyRound,
   Monitor,
   Pencil,
@@ -53,16 +53,18 @@ import {
 } from "@/components/claim-meter";
 import { Logo } from "@/components/logo";
 import { CaseRow, MonthRow } from "@/components/case-rows";
+import { InviteRow } from "@/components/invite-row";
 import { ChainRow } from "@/components/route-chains";
 import {
   ProfileForm,
   RecoveryCode,
-  UnlockControls,
+  CreateProfile,
+  ProfileRows,
+  Unlock,
 } from "@/components/profile-board";
 import { RouteMap } from "@/components/route-map";
 import { RoutePicker } from "@/components/route-picker";
-import { AuthFrame } from "@/components/auth";
-import { Banner, FormError } from "@/components/banner";
+import { Banner } from "@/components/banner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -313,6 +315,12 @@ const CASES: DelayCase[] = [
     stops: [],
   },
 ];
+
+// nur im Browser: ob Passkeys gehen, weiß der vorgerenderte Export nicht
+const Login = dynamic(
+  () => import("@/components/auth").then((m) => m.Login),
+  { ssr: false },
+);
 
 function LongCases() {
   const [cases, setCases] = React.useState(() =>
@@ -882,71 +890,40 @@ function DebugShowcase() {
       {/* 7. Konto, Profil, Einladungen & Auth */}
       <Section id="account" title="7. Konto, Profil, Einladungen & Auth">
         <Variant label="Profil · Leer & Verschlüsselt">
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid gap-4">
             <Board title="Profil">
-              <Notice title="Noch kein Profil. Ohne Name, Adresse und IBAN kann kein Antrag rausgehen.">
-                <Button className="mt-3">Profil anlegen</Button>
-              </Notice>
+              <CreateProfile />
             </Board>
-            <Board title="Profil · verschlüsselt">
-              <li className="flex flex-col gap-3 px-4 py-5 sm:px-5">
-                <p className="text-sm">
-                  Dein Profil ist verschlüsselt. Einmal entsperren, danach
-                  bleibt es auf diesem Gerät offen.
-                </p>
-                <UnlockControls
-                  state={{
-                    profile: {
-                      ciphertext: "x",
-                      recovery_wrap: "x",
-                      keys: [{ credential_id: "x", wrap: "x" }],
-                      updated_at: NOW,
-                    },
-                    credentials: ["x"],
-                  }}
-                />
-              </li>
+            <Board title="Profil">
+              <Unlock
+                state={{
+                  profile: {
+                    ciphertext: "x",
+                    recovery_wrap: "x",
+                    keys: [{ credential_id: "x", wrap: "x" }],
+                    updated_at: NOW,
+                  },
+                  credentials: ["x"],
+                }}
+              />
             </Board>
           </div>
         </Variant>
 
-        <Variant label="Profil · Entsperrt (Ansicht)">
+        <Variant label="Profil · Entsperrt">
           <Board
-            title={
-              <>
-                Profil{" "}
-                <span className="text-xs font-normal text-muted-foreground">
-                  verschlüsselt, nur in deinem Browser lesbar
-                </span>
-              </>
-            }
+            title="Profil"
             aside={
-              <Button variant="ghost" size="sm">
-                <Pencil /> Bearbeiten
+              <Button variant="outline" size="icon-sm" aria-label="Bearbeiten">
+                <Pencil />
               </Button>
             }
           >
-            {[
-              ["Name", `${PROFILE_DATA.first_name} ${PROFILE_DATA.last_name}`],
-              [
-                "Adresse",
-                `${PROFILE_DATA.street}, ${PROFILE_DATA.zip} ${PROFILE_DATA.city}`,
-              ],
-              ["E-Mail", PROFILE_DATA.email],
-              ["Deutschlandticket", PROFILE_DATA.contract_number],
-              ["IBAN", "DE89 •••• •••• •••• ••30 00"],
-            ].map(([k, v]) => (
-              <BoardRow key={k} className="py-3">
-                <span className="w-36 shrink-0 text-sm text-muted-foreground">
-                  {k}
-                </span>
-                <span className="min-w-0 break-words">{v}</span>
-              </BoardRow>
-            ))}
+            <ProfileRows data={PROFILE_DATA} onNewCode={() => {}} />
           </Board>
         </Variant>
 
-        <Variant label="Profil · Formular (ProfileForm)">
+        <Variant label="Profil · Formular">
           <div className="rounded-xl border bg-card p-4 sm:p-5">
             <ProfileForm
               initial={PROFILE_DATA}
@@ -959,75 +936,41 @@ function DebugShowcase() {
           </div>
         </Variant>
 
-        <Variant label="RecoveryCode & Einladungen">
-          <div className="grid gap-4 lg:grid-cols-2">
-            <div className="rounded-xl border bg-card p-4 sm:p-5">
-              <RecoveryCode
-                code="ABCD-EFGH-JKLM-NPQR-STUV-WXYZ"
-                noted={codeNoted}
-                onNoted={setCodeNoted}
-              />
-            </div>
-            <div className="space-y-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <Button>
-                  <UserPlus /> Freund einladen
-                </Button>
-              </div>
-              <div className="rounded-xl border bg-card p-4">
-                <p className="text-sm font-medium">
-                  Link nur jetzt sichtbar. Gilt 7 Tage für ein Konto.
-                </p>
-                <div className="mt-3 flex gap-2">
-                  <Input
-                    readOnly
-                    value="https://example.de/einladung/#mock-1"
-                    className="font-mono text-xs"
-                  />
-                  <Button variant="outline">
-                    <Copy /> Kopieren
-                  </Button>
-                </div>
-              </div>
-              <Board title={<>Offene Einladungen <Count n={1} /></>}>
-                {INVITES.map((i) => (
-                  <BoardRow key={i.id}>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium">{i.note}</p>
-                      <p className="text-xs text-muted-foreground">
-                        Gültig bis {dateTime(i.expires_at)}
-                      </p>
-                    </div>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="-mr-2 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                    >
-                      <Trash2 />
-                    </Button>
-                  </BoardRow>
-                ))}
-              </Board>
-            </div>
+        <Variant label="Recovery-Code">
+          <div className="max-w-md rounded-xl border bg-card p-4 sm:p-5">
+            <RecoveryCode
+              code="ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345-6789"
+              noted={codeNoted}
+              onNoted={setCodeNoted}
+            />
           </div>
         </Variant>
 
-        <Variant label="AuthFrame + FormError + Login-Schaltflächen">
-          <div className="overflow-hidden rounded-xl border bg-background">
-            <AuthFrame
-              title="Bitte einsteigen."
-              lead="Verspätungen erkennen, prüfen, Geld zurückholen."
-            >
-              <div className="mt-6 grid gap-4">
-                <FormError>
-                  Dieser Browser kann keine Passkeys. Bitte einen aktuellen
-                  Browser nehmen.
-                </FormError>
-                <Button size="lg">
-                  <KeyRound /> Mit Passkey anmelden
-                </Button>
-              </div>
-            </AuthFrame>
+        <Variant label="Einladungen (frisch & älter)">
+          <Board
+            title={<>Einladungen <Count n={2} /></>}
+            aside={
+              <Button variant="outline" size="sm">
+                <UserPlus /> Einladen
+              </Button>
+            }
+          >
+            <InviteRow
+              invite={{ ...INVITES[0], id: 99, note: "" }}
+              url="https://example.de/einladung/#mock-1"
+              onRemove={() => {}}
+            />
+            <InviteRow invite={INVITES[0]} onRemove={() => {}} />
+          </Board>
+        </Variant>
+
+        <Variant label="Anmeldung">
+          {/* inert: sonst springt die Seite beim Laden zum fokussierten Knopf */}
+          <div
+            inert
+            className="overflow-hidden rounded-xl border bg-background py-8 *:min-h-0!"
+          >
+            <Login />
           </div>
         </Variant>
       </Section>

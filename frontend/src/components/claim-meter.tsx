@@ -683,7 +683,7 @@ function ConfirmClaim({
               type="checkbox"
               checked={cc}
               onChange={(e) => setCc(e.target.checked)}
-              className="size-4"
+              className="size-4 accent-primary dark:scheme-dark"
             />
             Kopie an mich
           </label>

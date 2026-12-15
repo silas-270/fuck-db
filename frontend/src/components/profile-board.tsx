@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import useSWR from "swr";
 import { toast } from "sonner";
-import { Check, Copy, KeyRound, Lock, Pencil } from "lucide-react";
+import { Check, Copy, KeyRound, Pencil } from "lucide-react";
 
 import { passkeyError, PrfUnsupported } from "@/lib/passkey";
 import {
@@ -19,6 +19,7 @@ import {
   type ProfileState,
 } from "@/lib/profile";
 import { ibanValid, maskIban, type ProfileData } from "@/lib/vault";
+import { cn } from "@/lib/utils";
 import { FormError } from "@/components/banner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -38,7 +39,6 @@ import {
   BoardRow,
   BoardSkeleton,
   ErrorNotice,
-  Notice,
 } from "@/components/board";
 
 /** Fehler eines Passkey-Dialogs als Toast; Abbrechen ist kein Fehler */
@@ -58,22 +58,19 @@ export function ProfileBoard() {
   return (
     <>
       <Board
-        title={
-          <>
-            Profil
-            <span className="text-xs font-normal text-muted-foreground">
-              {state?.profile
-                ? "verschlüsselt, nur in deinem Browser lesbar"
-                : "für den Antrag"}
-            </span>
-          </>
-        }
+        title="Profil"
         aside={
           profile &&
           !editing &&
           profileComplete(profile) && (
-            <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
-              <Pencil /> Bearbeiten
+            <Button
+              variant="outline"
+              size="icon-sm"
+              onClick={() => setEditing(true)}
+              title="Bearbeiten"
+              aria-label="Profil bearbeiten"
+            >
+              <Pencil />
             </Button>
           )
         }
@@ -102,7 +99,7 @@ export function ProfileBoard() {
             />
           </li>
         ) : (
-          <Unlocked data={profile!} onNewCode={(c) => (setCode(c), mutate())} />
+          <ProfileRows data={profile!} onNewCode={(c) => (setCode(c), mutate())} />
         )}
       </Board>
       <RecoveryCodeDialog code={code} onClose={() => setCode(null)} />
@@ -110,32 +107,33 @@ export function ProfileBoard() {
   );
 }
 
-function CreateProfile() {
+export function CreateProfile() {
   return (
-    <Notice title="Noch kein Profil. Ohne Name, Adresse und IBAN kann kein Antrag rausgehen.">
-      <Button className="mt-3" asChild>
+    <li className="flex items-center justify-between gap-3 px-4 py-4 text-sm sm:px-5">
+      Noch kein Profil
+      <Button asChild>
         <Link href="/willkommen/">Profil anlegen</Link>
       </Button>
-    </Notice>
+    </li>
   );
 }
 
-function Unlock({ state }: { state: ProfileState }) {
+export function Unlock({ state }: { state: ProfileState }) {
   return (
-    <li className="flex flex-col gap-3 px-4 py-5 sm:px-5">
-      <p className="flex items-center gap-2 text-sm">
-        <Lock className="size-4 text-muted-foreground" /> Dein Profil ist
-        verschlüsselt. Einmal entsperren, danach bleibt es auf diesem Gerät
-        offen.
-      </p>
-      <UnlockControls state={state} />
-      <ResetProfile />
+    <li className="px-4 py-4 sm:px-5">
+      <UnlockControls state={state} lost={<ResetProfile />} />
     </li>
   );
 }
 
 /** Entsperren per Passkey oder Recovery-Code; auch im Antrag-Dialog */
-export function UnlockControls({ state }: { state: ProfileState }) {
+export function UnlockControls({
+  state,
+  lost,
+}: {
+  state: ProfileState;
+  lost?: React.ReactNode; // Ausweg unter dem Code-Feld, wenn auch der Code weg ist
+}) {
   const [busy, setBusy] = React.useState(false);
   const [withCode, setWithCode] = React.useState(!state.profile?.keys.length);
   const [code, setCode] = React.useState("");
@@ -153,19 +151,17 @@ export function UnlockControls({ state }: { state: ProfileState }) {
   }
 
   return !withCode ? (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-col gap-2 sm:flex-row">
       <Button onClick={() => run(unlockWithPasskey)} busy={busy}>
-        <KeyRound /> Mit Passkey
-        entsperren
+        <KeyRound /> Mit Passkey entsperren
       </Button>
       <Button variant="ghost" onClick={() => setWithCode(true)}>
-        Recovery-Code eingeben
+        Mit Recovery-Code
       </Button>
     </div>
   ) : (
     <form
       className="flex flex-wrap gap-2"
-      aria-describedby="code-hint"
       onSubmit={(e) => {
         e.preventDefault();
         run(() => unlockWithRecovery(code));
@@ -174,23 +170,22 @@ export function UnlockControls({ state }: { state: ProfileState }) {
       <Input
         value={code}
         onChange={(e) => setCode(e.target.value)}
-        placeholder="XXXX-XXXX-…"
+        placeholder="Recovery-Code"
         aria-label="Recovery-Code"
-        className="max-w-sm font-mono"
+        className="max-w-sm min-w-0 flex-1"
         autoComplete="off"
         spellCheck={false}
       />
       <Button type="submit" busy={busy} disabled={!code.trim()}>
         Entsperren
       </Button>
-      <p id="code-hint" className="w-full text-xs text-muted-foreground">
-        Den Recovery-Code hast du beim Anlegen deines Profils bekommen.
-      </p>
+      {lost && <div className="w-full">{lost}</div>}
     </form>
   );
 }
 
-function Unlocked({
+/** Profil zum Ansehen */
+export function ProfileRows({
   data,
   onNewCode,
 }: {
@@ -201,14 +196,14 @@ function Unlocked({
   const [busy, setBusy] = React.useState(false);
   const rows: [string, React.ReactNode][] = [
     ["Name", `${data.first_name} ${data.last_name}`],
-    ["Adresse", `${data.street}, ${data.zip} ${data.city}`],
+    ["Adresse", `${data.street}, ${data.zip}\u00a0${data.city}`],
     ["E-Mail", data.email],
-    ["Deutschlandticket", data.contract_number],
+    ["Ticket", data.contract_number],
     [
       "IBAN",
       <button
         key="iban"
-        className="font-mono hover:underline"
+        className="hover:underline"
         onClick={() => setShowIban((s) => !s)}
         title="Anzeigen/verbergen"
       >
@@ -223,15 +218,15 @@ function Unlocked({
     <>
       {rows.map(([k, v]) => (
         <BoardRow key={k} className="py-3">
-          <span className="w-36 shrink-0 text-sm text-muted-foreground">
-            {k}
-          </span>
+          <RowLabel>{k}</RowLabel>
           <span className="min-w-0 break-words">{v}</span>
         </BoardRow>
       ))}
-      <li className="flex flex-wrap gap-2 px-4 py-4 sm:px-5">
+      <BoardRow className="py-3">
+        <RowLabel>Recovery-Code</RowLabel>
         <Button
           variant="outline"
+          size="sm"
           busy={busy}
           onClick={async () => {
             setBusy(true);
@@ -244,47 +239,51 @@ function Unlocked({
             }
           }}
         >
-          Neuer Recovery-Code
+          Neu erstellen
         </Button>
-      </li>
+      </BoardRow>
     </>
   );
 }
 
+function RowLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="w-28 shrink-0 text-sm text-muted-foreground sm:w-36">
+      {children}
+    </span>
+  );
+}
+
+// Breite in Sechsteln: erst auf dem Handy, dann ab sm
 const FIELDS: {
   key: keyof ProfileData;
   label: string;
+  span: string;
   auto?: string;
   optional?: boolean;
-  wide?: boolean;
 }[] = [
-  { key: "first_name", label: "Vorname", auto: "given-name" },
-  { key: "last_name", label: "Nachname", auto: "family-name" },
+  { key: "first_name", label: "Vorname", span: "col-span-3", auto: "given-name" },
+  { key: "last_name", label: "Nachname", span: "col-span-3", auto: "family-name" },
   {
     key: "street",
     label: "Straße und Hausnummer",
+    span: "col-span-6",
     auto: "street-address",
-    wide: true,
   },
-  { key: "zip", label: "PLZ", auto: "postal-code" },
-  { key: "city", label: "Ort", auto: "address-level2" },
-  {
-    key: "email",
-    label: "E-Mail (Antworten der Bahn)",
-    auto: "email",
-    wide: true,
-  },
+  { key: "zip", label: "PLZ", span: "col-span-2", auto: "postal-code" },
+  { key: "city", label: "Ort", span: "col-span-4", auto: "address-level2" },
+  { key: "email", label: "E-Mail", span: "col-span-6 sm:col-span-3", auto: "email" },
   {
     key: "contract_number",
     label: "Vertragsnummer Deutschlandticket",
-    wide: true,
+    span: "col-span-6 sm:col-span-3",
   },
-  { key: "iban", label: "IBAN", wide: true },
+  { key: "iban", label: "IBAN", span: "col-span-6 sm:col-span-3" },
   {
     key: "account_holder",
     label: "Kontoinhaber, falls nicht du",
+    span: "col-span-6 sm:col-span-3",
     optional: true,
-    wide: true,
   },
 ];
 
@@ -306,7 +305,9 @@ export function ProfileForm({
   const [d, setD] = React.useState(initial);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [typing, setTyping] = React.useState<string | null>(null); // Feld mit Fokus
   const ibanBad = d.iban.trim() !== "" && !ibanValid(d.iban);
+  const showIbanBad = ibanBad && typing !== "iban"; // nicht schon beim ersten Zeichen
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -327,11 +328,11 @@ export function ProfileForm({
   }
 
   return (
-    <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
+    <form onSubmit={submit} className="grid grid-cols-6 gap-x-3 gap-y-4 sm:gap-x-4">
       {FIELDS.map((f) => (
         <div
           key={f.key}
-          className={f.wide ? "grid gap-2 sm:col-span-2" : "grid gap-2"}
+          className={cn("grid content-start gap-2", f.span)}
         >
           <Label htmlFor={f.key} className="text-sm font-medium">
             {f.label}
@@ -343,21 +344,20 @@ export function ProfileForm({
             autoComplete={f.auto ?? "off"}
             required={!f.optional}
             type={f.key === "email" ? "email" : "text"}
-            className={f.key === "iban" ? "font-mono" : undefined}
-            aria-invalid={(f.key === "iban" && ibanBad) || undefined}
+            onFocus={() => setTyping(f.key)}
+            onBlur={() => setTyping(null)}
+            aria-invalid={(f.key === "iban" && showIbanBad) || undefined}
           />
-          {f.key === "iban" && ibanBad && (
-            <p className="text-xs text-destructive">
-              Die Prüfziffer stimmt nicht. Bitte noch einmal abschreiben.
-            </p>
+          {f.key === "iban" && showIbanBad && (
+            <p className="text-xs text-destructive">IBAN stimmt nicht</p>
           )}
         </div>
       ))}
       {error && (
-        <FormError className="sm:col-span-2">{error}</FormError>
+        <FormError className="col-span-6">{error}</FormError>
       )}
-      {extra && <div className="sm:col-span-2">{extra}</div>}
-      <div className="flex gap-2 sm:col-span-2">
+      {extra && <div className="col-span-6">{extra}</div>}
+      <div className="col-span-6 flex gap-2">
         <Button type="submit" busy={busy} disabled={ibanBad}>
           {submitLabel}
         </Button>
@@ -397,9 +397,8 @@ function RecoveryCodeDialog({
         <DialogHeader>
           <DialogTitle>Dein Recovery-Code</DialogTitle>
           <DialogDescription>
-            Screenshot machen oder aufschreiben. Wenn dein Passkey weg ist,
-            kommst du nur damit wieder an dein Konto und dein Profil. Er wird
-            nicht noch einmal angezeigt.
+            Ist dein Passkey weg, kommst du nur hiermit wieder rein. Du siehst
+            den Code nur jetzt.
           </DialogDescription>
         </DialogHeader>
         <RecoveryCode code={code ?? ""} noted={noted} onNoted={setNoted} />
@@ -426,10 +425,11 @@ export function RecoveryCode({
   const [copied, setCopied] = React.useState(false);
   return (
     <div className="grid gap-3">
-      <p className="rounded-lg bg-accent px-4 py-3 text-center font-mono text-lg tracking-wider select-all">
-        {code.slice(0, 19)}
+      <p className="rounded-lg bg-accent px-4 py-3 text-center text-lg font-semibold tracking-wider select-all">
+        {/* auf dem Handy zwei Zeilen, Umbruch nur zwischen den Gruppen */}
+        <span className="whitespace-nowrap">{code.slice(0, 20)}</span>
         <wbr />
-        {code.slice(19)}
+        <span className="whitespace-nowrap">{code.slice(20)}</span>
       </p>
       <Button
         variant="outline"
@@ -449,9 +449,9 @@ export function RecoveryCode({
           type="checkbox"
           checked={noted}
           onChange={(e) => onNoted(e.target.checked)}
-          className="size-4"
+          className="size-4 accent-primary dark:scheme-dark"
         />
-        Ich habe den Code sicher aufbewahrt.
+        Sicher aufbewahrt
       </label>
     </div>
   );
@@ -464,16 +464,19 @@ function ResetProfile() {
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <button className="self-start text-xs text-muted-foreground hover:text-foreground hover:underline">
-          Beides weg? Profil neu eingeben
+        <button
+          type="button"
+          className="text-sm text-muted-foreground hover:text-foreground hover:underline"
+        >
+          Code auch weg?
         </button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>Profil neu eingeben?</DialogTitle>
           <DialogDescription>
-            Das verschlüsselte Profil wird gelöscht, danach legst du es neu an.
-            Strecken und Verlauf bleiben.
+            Dein gespeichertes Profil wird gelöscht. Strecken und Fahrten
+            bleiben.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>

@@ -54,9 +54,9 @@ export default function InvitePage() {
         ? "ready"
         : "invalid";
   const problem = !token
-    ? "Im Link fehlt die Einladung. Bitte den ganzen Link öffnen."
+    ? "Der Link ist unvollständig."
     : inviteError instanceof ApiError && inviteError.status === 404
-      ? "Diese Einladung gilt nicht mehr: abgelaufen oder schon benutzt. Bitte um einen neuen Link."
+      ? "Abgelaufen oder schon benutzt. Bitte um einen neuen Link."
       : inviteError?.message;
   const shownName = name ?? invite?.note ?? "";
 
@@ -79,26 +79,26 @@ export default function InvitePage() {
 
   return (
     <AuthFrame
-      title="Du bist eingeladen."
-      lead="Dein Konto ist ein Passkey: Fingerabdruck oder Gesicht statt Passwort. Er wird über iCloud bzw. Google auf deine anderen Geräte übertragen."
+      title={
+        state === "invalid" ? "Einladung ungültig" : "Du bist eingeladen."
+      }
+      lead={
+        state === "invalid"
+          ? problem
+          : "Anmelden geht per Fingerabdruck oder Gesicht, ohne Passwort."
+      }
     >
       {state === "checking" && (
         <p className="mt-6 flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" />{" "}
-          {done ? "Angemeldet, einen Moment …" : "Einladung wird geprüft …"}
+          <Loader2 className="size-4 animate-spin" /> Einen
+          Moment …
         </p>
-      )}
-      {state === "invalid" && (
-        <div className="mt-6">
-          <FormError>{problem}</FormError>
-        </div>
       )}
       {state === "ready" && (
         <form onSubmit={submit} className="mt-6 grid gap-4">
           {!supported && (
             <FormError>
-              Dieser Browser kann keine Passkeys. Bitte einen aktuellen Browser
-              nehmen.
+              Dieser Browser kann keine Passkeys.
             </FormError>
           )}
           <div className="grid gap-2">
@@ -114,9 +114,6 @@ export default function InvitePage() {
               required
               autoFocus
             />
-            <p className="text-xs text-muted-foreground">
-              So heißt der Passkey auf deinem Gerät.
-            </p>
           </div>
           {error && <FormError>{error}</FormError>}
           <Button

@@ -3,13 +3,11 @@
 import * as React from "react";
 import useSWR from "swr";
 import { toast } from "sonner";
-import { Check, Copy, LogOut, Trash2, UserPlus } from "lucide-react";
+import { LogOut, Trash2, UserPlus } from "lucide-react";
 
 import { api, setToken, signOut } from "@/lib/api";
-import { dateTime } from "@/lib/format";
 import type { Invite, Me, NewInvite } from "@/lib/types";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogClose,
@@ -23,12 +21,12 @@ import {
 import { PageHeader } from "@/components/app-shell";
 import {
   Board,
-  BoardRow,
   BoardSkeleton,
   Count,
   ErrorNotice,
   Notice,
 } from "@/components/board";
+import { InviteRow } from "@/components/invite-row";
 import { ProfileBoard } from "@/components/profile-board";
 
 export default function AccountPage() {
@@ -49,7 +47,7 @@ export default function AccountPage() {
           <LogOut /> Abmelden
         </Button>
       </PageHeader>
-      <div className="space-y-8">
+      <div className="space-y-6">
         <ProfileBoard />
         {me?.is_admin && <Invites />}
       </div>
@@ -87,9 +85,8 @@ function DeleteAccount() {
         <DialogHeader>
           <DialogTitle>Konto endgültig löschen?</DialogTitle>
           <DialogDescription>
-            Strecken, Fahrten, Verspätungen, Anträge und Rechnungen werden
-            gelöscht. Das lässt sich nicht rückgängig machen. Den Passkey auf
-            deinem Gerät kannst du danach in den Einstellungen entfernen.
+            Auch deine Strecken, Fahrten, Anträge und Rechnungen werden
+            gelöscht.
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
@@ -127,92 +124,42 @@ function Invites() {
     }
   }
 
-  return (
-    <div className="space-y-4">
-      <Button onClick={create} busy={busy}>
-        <UserPlus /> Freund
-        einladen
-      </Button>
-      {fresh && <FreshLink invite={fresh} />}
-      <Board
-        title={
-          <>
-            Offene Einladungen{" "}
-            {!!invites?.length && <Count n={invites.length} />}
-          </>
-        }
-      >
-        {error ? (
-          <ErrorNotice error={error} onRetry={() => mutate()} />
-        ) : !invites ? (
-          <BoardSkeleton rows={1} tile={false} />
-        ) : invites.length === 0 ? (
-          <Notice title="Keine offenen Einladungen.">
-            Eingelöste und abgelaufene Links verschwinden von selbst.
-          </Notice>
-        ) : (
-          invites.map((i) => (
-            <BoardRow key={i.id}>
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-medium">
-                  {i.note || "Einladungslink"}
-                </p>
-                <p className="text-sm text-muted-foreground">
-                  gültig bis {dateTime(i.expires_at)}
-                </p>
-              </div>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                title="Einladung zurückziehen"
-                onClick={async () => {
-                  try {
-                    await api(`/api/invites/${i.id}`, { method: "DELETE" });
-                    if (fresh?.id === i.id) setFresh(null);
-                    mutate();
-                  } catch (err) {
-                    toast.error((err as Error).message);
-                  }
-                }}
-              >
-                <Trash2 />
-                <span className="sr-only">Einladung zurückziehen</span>
-              </Button>
-            </BoardRow>
-          ))
-        )}
-      </Board>
-    </div>
-  );
-}
-
-/** Den Link gibt es nur jetzt: Der Server speichert nur seinen Hash. */
-function FreshLink({ invite }: { invite: NewInvite }) {
-  const [copied, setCopied] = React.useState(false);
-  async function copy() {
+  async function remove(id: number) {
     try {
-      await navigator.clipboard.writeText(invite.url);
-      setCopied(true);
-    } catch {
-      toast.error("Kopieren ging nicht, bitte den Link markieren.");
+      await api(`/api/invites/${id}`, { method: "DELETE" });
+      mutate();
+    } catch (err) {
+      toast.error((err as Error).message);
     }
   }
+
   return (
-    <div className="rounded-xl border bg-card p-4">
-      <p className="text-sm font-medium">
-        Link nur jetzt sichtbar. Gilt 7 Tage für ein Konto.
-      </p>
-      <div className="mt-3 flex gap-2">
-        <Input
-          readOnly
-          value={invite.url}
-          onFocus={(e) => e.target.select()}
-          className="font-mono text-xs"
-        />
-        <Button variant="outline" onClick={copy}>
-          {copied ? <Check /> : <Copy />} {copied ? "Kopiert" : "Kopieren"}
+    <Board
+      title={
+        <>Einladungen {!!invites?.length && <Count n={invites.length} />}</>
+      }
+      aside={
+        <Button variant="outline" size="sm" onClick={create} busy={busy}>
+          <UserPlus /> Einladen
         </Button>
-      </div>
-    </div>
+      }
+    >
+      {error ? (
+        <ErrorNotice error={error} onRetry={() => mutate()} />
+      ) : !invites ? (
+        <BoardSkeleton rows={1} tile={false} />
+      ) : invites.length === 0 ? (
+        <Notice title="Keine offenen Einladungen" />
+      ) : (
+        invites.map((i) => (
+          <InviteRow
+            key={i.id}
+            invite={i}
+            url={fresh?.id === i.id ? fresh.url : undefined}
+            onRemove={() => remove(i.id)}
+          />
+        ))
+      )}
+    </Board>
   );
 }

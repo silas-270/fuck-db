@@ -514,6 +514,23 @@ def reject_case(conn: sqlite3.Connection, user_id: int, case_id: int) -> bool:
     return mine is not None and conn.execute("DELETE FROM delay_cases WHERE id = ?", (case_id,)).rowcount > 0
 
 
+def accept_cases(conn: sqlite3.Connection, user_id: int, case_ids: list[int], now: datetime) -> list[str]:
+    """✓ für eine ganze Route: jeder offene Fall wird eine eigene Fahrt. Gibt den Monat je Fahrt zurück.
+
+    Von hinten nach vorn: Bleibt man im selben Zug sitzen, zählt er nur einmal, und zwar mit der Ankunft
+    am letzten Ausstieg (accept_case räumt den Abschnitt davor weg). Schon Erledigtes wird übergangen."""
+    months = []
+    for c in reversed(list_review(conn, user_id)):
+        if c["id"] not in case_ids:
+            continue
+        try:
+            if accept_case(conn, user_id, c["id"], now) is not None:
+                months.append(c["month"])
+        except DuplicateCase:
+            reject_case(conn, user_id, c["id"])  # Zug ist schon bestätigt: nichts mehr zu entscheiden
+    return months
+
+
 def list_confirmed(conn: sqlite3.Connection, user_id: int, month: str | None = None) -> list[dict]:
     sql, args = "SELECT * FROM confirmed_cases WHERE user_id = ?", (user_id,)
     if month:

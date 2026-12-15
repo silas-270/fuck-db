@@ -5,6 +5,7 @@
 // langsam, Demo), schaltet das Mock-Feld unten links um.
 
 import type {
+  Chain,
   Claim,
   Connections,
   DelayCase,
@@ -168,8 +169,60 @@ let review: DelayCase[] = [
   mkCase(dayOffset(-1), "06:42", S, T, "MEX12", 83, [
     "Personen im Gleis",
   ]),
+  // zusammen eine Route mit Umstieg in Stuttgart
+  mkCase(dayOffset(-3), "19:40", S, H, "RE8", 38),
   mkCase(dayOffset(-3), "18:05", T, S, "RB12", 21),
 ];
+
+/** Offene Fälle als Routen: Anschlüsse am selben Tag werden eine Kette */
+function chainsOf(open: DelayCase[]): Chain[] {
+  const chains: DelayCase[][] = [];
+  for (const c of [...open].sort((a, b) =>
+    a.planned_dep!.localeCompare(b.planned_dep!),
+  )) {
+    const before = chains.find((k) => {
+      const last = k[k.length - 1];
+      return (
+        last.to_eva === c.from_eva && last.service_date === c.service_date
+      );
+    });
+    if (before) before.push(c);
+    else chains.push([c]);
+  }
+  return chains.reverse().map((k) => {
+    const last = k[k.length - 1];
+    return {
+      id: k.map((c) => c.id).join("-"),
+      route: [k[0].from_name, ...k.map((c) => c.to_name)],
+      from_name: k[0].from_name,
+      to_name: last.to_name,
+      complete: true,
+      status: "done",
+      planned_dep: k[0].planned_dep!,
+      planned_arr: last.planned_arr!,
+      actual_arr: last.actual_arr,
+      delay_min: last.arr_delay_min,
+      case_ids: k.map((c) => c.id),
+      legs: k.map((c) => ({
+        run_id: c.id,
+        case_id: c.id,
+        line: c.line,
+        train_number: c.train_number,
+        from_name: c.from_name,
+        to_name: c.to_name,
+        planned_dep: c.planned_dep!,
+        actual_dep: c.actual_dep,
+        planned_arr: c.planned_arr!,
+        actual_arr: c.actual_arr,
+        arr_delay_min: c.arr_delay_min,
+        arrived: true,
+        cancelled: false,
+        through: false,
+        planned_instead: null,
+      })),
+    };
+  });
+}
 
 // Bestätigt: dieser Monat knapp unter der Auszahlungsgrenze (✓ in der Prüfliste schiebt ihn drüber),
 // Vormonat mit Anspruch, aber ohne Rechnung; der Monat davor bleibt unter 4 € (verfallen)
@@ -589,6 +642,22 @@ export async function mockApi<T>(
 
   if (route === "GET /api/status") return status(sc) as T;
   if (route === "GET /api/review") return (sc.leer ? [] : review) as T;
+
+  if (route === "GET /api/review/routes")
+    return (sc.leer ? [] : chainsOf(review)) as T;
+
+  if ((m = route.match(/^POST \/api\/review\/(accept|reject)$/))) {
+    const { case_ids } = JSON.parse(String(init.body)) as {
+      case_ids: number[];
+    };
+    const hit = review.filter((c) => case_ids.includes(c.id));
+    review = review.filter((c) => !case_ids.includes(c.id));
+    if (m[1] === "reject") return undefined as T;
+    if (!hit.length)
+      throw new ApiError(404, "Diese Fahrten sind schon erledigt");
+    confirmed.unshift(...hit);
+    return { months: hit.map((c) => c.service_date.slice(0, 7)) } as T;
+  }
 
   if ((m = route.match(/^POST \/api\/review\/(\d+)\/(accept|reject)$/))) {
     const id = Number(m[1]);

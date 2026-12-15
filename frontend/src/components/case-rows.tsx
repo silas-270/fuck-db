@@ -20,7 +20,48 @@ export function DepartureCell({ dep, day }: { dep: string | null; day: string })
   );
 }
 
-/** Verspätung zum Prüfen: war ich dabei? Beide Antworten sind gleich gut, darum ist keine gelb. */
+/** Rechte Spalte der Prüfliste: Verspätung, dazu ✗ und ✓. Beide Antworten sind gleich gut, darum ist keine gelb. */
+export function Decide({
+  children,
+  leaving,
+  onDecide,
+}: {
+  children: React.ReactNode;
+  leaving: boolean;
+  onDecide: (a: "accept" | "reject") => void;
+}) {
+  return (
+    <div className="flex shrink-0 flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-5">
+      {children}
+      <div className="flex gap-1.5 sm:gap-2">
+        <Button
+          variant="outline"
+          size="icon-row"
+          className="text-muted-foreground hover:text-destructive"
+          onClick={() => onDecide("reject")}
+          disabled={leaving}
+          title="Nicht mitgefahren"
+          aria-label="Nicht mitgefahren"
+        >
+          <X />
+        </Button>
+        <Button
+          variant="outline"
+          size="icon-row"
+          className="text-success"
+          onClick={() => onDecide("accept")}
+          disabled={leaving}
+          title="Mitgefahren"
+          aria-label="Mitgefahren"
+        >
+          <Check strokeWidth={3} />
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** Verspätung zum Prüfen: war ich dabei? */
 export function CaseRow({
   c,
   leaving = false,
@@ -41,33 +82,9 @@ export function CaseRow({
           <LineBadge name={c.line} />
         </div>
       </div>
-      <div className="flex shrink-0 flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-5">
+      <Decide leaving={leaving} onDecide={onDecide}>
         <DelayTile minutes={c.arr_delay_min ?? 0} />
-        <div className="flex gap-1.5 sm:gap-2">
-          <Button
-            variant="outline"
-            size="icon-row"
-            className="text-muted-foreground hover:text-destructive"
-            onClick={() => onDecide("reject")}
-            disabled={leaving}
-            title="Nicht mitgefahren"
-            aria-label="Nicht mitgefahren"
-          >
-            <X />
-          </Button>
-          <Button
-            variant="outline"
-            size="icon-row"
-            className="text-success"
-            onClick={() => onDecide("accept")}
-            disabled={leaving}
-            title="Mitgefahren"
-            aria-label="Mitgefahren"
-          >
-            <Check strokeWidth={3} />
-          </Button>
-        </div>
-      </div>
+      </Decide>
     </BoardRow>
   );
 }

@@ -5,7 +5,7 @@ import { hm } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { BoardRow } from "@/components/board";
 import { DelayTile, LineBadge, RouteArrow } from "@/components/bits";
-import { DepartureCell } from "@/components/case-rows";
+import { Decide, DepartureCell } from "@/components/case-rows";
 
 const STATUS: Record<Chain["status"], string> = {
   done: "",
@@ -14,10 +14,27 @@ const STATUS: Record<Chain["status"], string> = {
 };
 
 /** Smarter Modus: eine Zeile je Kette. Oben die Route, darunter die Züge der Reihe nach, rechts die Verspätung
-    am Ziel. Halte, die die Kette nicht abdeckt, sind blass. Noch ohne Entscheidung. */
-export function ChainRow({ c }: { c: Chain }) {
+    am Ziel. Halte, die die Kette nicht abdeckt, sind blass. ✓/✗ gilt für alle verspäteten Züge der Kette, aber erst,
+    wenn sie am Ziel ist: vorher könnte noch einer dazukommen. */
+export function ChainRow({
+  c,
+  leaving = false,
+  onDecide,
+}: {
+  c: Chain;
+  leaving?: boolean;
+  onDecide: (a: "accept" | "reject") => void;
+}) {
+  const result =
+    c.delay_min != null ? (
+      <DelayTile minutes={c.delay_min} />
+    ) : (
+      <span className="shrink-0 text-sm text-muted-foreground">
+        {STATUS[c.status]}
+      </span>
+    );
   return (
-    <BoardRow>
+    <BoardRow leaving={leaving}>
       <DepartureCell dep={c.planned_dep} day={c.planned_dep.slice(0, 10)} />
       <div className="min-w-0 flex-1 space-y-1.5">
         <p className="font-semibold text-pretty break-words">
@@ -47,12 +64,12 @@ export function ChainRow({ c }: { c: Chain }) {
           ))}
         </ol>
       </div>
-      {c.delay_min != null ? (
-        <DelayTile minutes={c.delay_min} />
+      {c.status === "open" ? (
+        result
       ) : (
-        <span className="shrink-0 text-sm text-muted-foreground">
-          {STATUS[c.status]}
-        </span>
+        <Decide leaving={leaving} onDecide={onDecide}>
+          {result}
+        </Decide>
       )}
     </BoardRow>
   );

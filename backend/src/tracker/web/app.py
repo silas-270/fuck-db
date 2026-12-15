@@ -44,6 +44,10 @@ class PriceIn(BaseModel):
     price_cents: int
 
 
+class CasesIn(BaseModel):
+    case_ids: list[int]
+
+
 class WatchIn(BaseModel):
     from_eva: str
     to_eva: str
@@ -273,6 +277,21 @@ def create_app(
         """Smarter Modus: offene Fälle als Ketten über ganze Routen (mit Umstiegen)."""
         with db.connect() as conn:
             return smart_review(conn, user.id)[::-1]
+
+    @app.post("/api/review/accept")
+    def api_accept_route(user: User, body: CasesIn) -> dict:
+        """✓ an einer Route: alle ihre verspäteten Züge auf einmal, jeder als eigene Fahrt."""
+        with db.connect() as conn:
+            months = repo.accept_cases(conn, user.id, body.case_ids, clock.now())
+        if not months:
+            raise HTTPException(404, "Diese Fahrten sind schon erledigt")
+        return {"months": months}
+
+    @app.post("/api/review/reject", status_code=204)
+    def api_reject_route(user: User, body: CasesIn) -> None:
+        with db.connect() as conn:
+            for case_id in body.case_ids:
+                repo.reject_case(conn, user.id, case_id)
 
     @app.post("/api/review/{case_id}/accept")
     def api_accept(user: User, case_id: int) -> dict:

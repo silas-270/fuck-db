@@ -2,6 +2,8 @@
 
 from conftest import at
 
+from tracker import repo
+
 
 def test_health_is_public(anon):
     r = anon.get("/health")
@@ -244,3 +246,63 @@ def test_bundled_station_list_loads(db):
 
         names = [r["name"] for r in repo.search_stations(conn, "osterburken")]
     assert "Osterburken" in names
+
+
+def _month(client):
+    cases = client.get("/api/delays", params={"month": "2026-12"}).json()["cases"]
+    return [(c["train_number"], c["to_name"], c["arr_delay_min"]) for c in cases]
+
+
+def _two_legs(h, world):
+    """Astadt → Bstadt → Cdorf mit Umstieg, beide Züge verspätet; dazu ein einzelner Fall am Nachmittag."""
+    a = world.line("RE 1", ["Astadt", "Mitte", "Bstadt"], [10, 10])
+    b = world.line("RE 2", ["Bstadt", "Halt", "Cdorf"], [10, 10])
+    world.train(a, "11", at(6, 0), delays=25)
+    world.train(b, "21", at(6, 55), delays=40)
+    world.train(b, "29", at(8, 55), delays=30)
+    h.watch(a)
+    h.watch(b)
+    h.run_until(at(11, 0))
+
+
+def test_accept_route_confirms_each_late_train(client, h, world):
+    _two_legs(h, world)
+    route = next(c for c in client.get("/api/review/routes").json() if len(c["case_ids"]) == 2)
+    r = client.post("/api/review/accept", json={"case_ids": route["case_ids"]})
+    assert r.status_code == 200 and r.json() == {"months": ["2026-12", "2026-12"]}
+    assert _month(client) == [("21", "Cdorf", 40), ("11", "Bstadt", 25)]
+    assert [c["train_number"] for c in client.get("/api/review").json()] == ["29"]  # nicht Teil der Route
+    assert client.post("/api/review/accept", json={"case_ids": route["case_ids"]}).status_code == 404
+
+
+def test_reject_route_drops_its_trains(client, h, world):
+    _two_legs(h, world)
+    route = next(c for c in client.get("/api/review/routes").json() if len(c["case_ids"]) == 2)
+    assert client.post("/api/review/reject", json={"case_ids": route["case_ids"]}).status_code == 204
+    assert _month(client) == []
+    assert [c["train_number"] for c in client.get("/api/review").json()] == ["29"]
+
+
+def test_accept_route_counts_a_through_train_once(client, h, line):
+    """Im selben Zug sitzen geblieben: eine Fahrt, mit der Ankunft am letzten Ausstieg."""
+    h.world.train(line, "101", at(6, 0), delays=25)
+    h.watch(line, "Adorf", "Dornstadt")
+    h.watch(line, "Dornstadt", "Grünau")
+    h.run_until(at(10, 0))
+    (route,) = client.get("/api/review/routes").json()
+    assert len(route["case_ids"]) == 2 and route["legs"][1]["through"]
+    r = client.post("/api/review/accept", json={"case_ids": route["case_ids"]})
+    assert r.json() == {"months": ["2026-12"]}
+    assert _month(client) == [("101", "Grünau", 25)]
+    assert client.get("/api/review").json() == []
+
+
+def test_routes_of_others_are_untouchable(client, h, line):
+    h.world.train(line, "101", at(6, 0), delays=25)
+    h.watch(line)
+    h.run_until(at(10, 0))
+    (case,) = client.get("/api/review").json()
+    with h.db.connect() as conn:
+        assert repo.accept_cases(conn, h.user_id + 1, [case["id"]], at(10)) == []
+        assert repo.reject_case(conn, h.user_id + 1, case["id"]) is False
+    assert len(client.get("/api/review").json()) == 1

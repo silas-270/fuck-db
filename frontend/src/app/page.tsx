@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { AlertTriangle } from "lucide-react";
 
 import { api } from "@/lib/api";
+import { hideRoute, ownCases, useRoutes } from "@/lib/use-routes";
 import { cn } from "@/lib/utils";
 import { dateTime, monthLabel } from "@/lib/format";
 import type { Chain, DelayCase } from "@/lib/types";
@@ -55,11 +56,10 @@ export default function BoardPage() {
   } = useSWR<DelayCase[]>("/api/review", { refreshInterval: 30_000 });
   const { data: status, mutate: mutateStatus } = useStatus();
   const [mode, setMode] = useReviewMode();
-  const routes = useSWR<Chain[]>(mode === "routes" ? "/api/review/routes" : null, {
-    refreshInterval: 30_000,
-  });
+  const { routes, ...chains } = useRoutes(mode === "routes");
   const { mutate: mutateKey } = useSWRConfig();
-  const [leaving, setLeaving] = React.useState<Set<number>>(new Set());
+  // gerade entschiedene Zeilen: Fall-id (Zahl) oder Routen-id (Text)
+  const [leaving, setLeaving] = React.useState<Set<number | string>>(new Set());
   const h = status && health(status);
 
   async function decide(c: DelayCase, action: "accept" | "reject") {
@@ -95,7 +95,54 @@ export default function BoardPage() {
     }
   }
 
+  /** Eine Route entscheiden: alle ihre verspäteten Züge auf einmal, jeder wird eine eigene Fahrt im Monat */
+  async function decideRoute(c: Chain, action: "accept" | "reject") {
+    const ids = action === "accept" ? c.case_ids : ownCases(c, routes ?? []);
+    setLeaving((s) => new Set(s).add(c.id));
+    await new Promise((r) => setTimeout(r, OUT_MS));
+    try {
+      const done =
+        ids.length > 0
+          ? await api<{ months: string[] } | undefined>(
+              `/api/review/${action}`,
+              {
+                method: "POST",
+                body: JSON.stringify({ case_ids: ids }),
+              },
+            )
+          : undefined;
+      if (ids.length < c.case_ids.length) hideRoute(c.id);
+      await Promise.all([
+        chains.mutate(),
+        mutate(),
+        mutateStatus(),
+        ...[...new Set(done?.months)].flatMap((m) => [
+          mutateKey(`/api/delays?month=${m}`),
+          mutateKey(`/api/claim?month=${m}`),
+        ]),
+      ]);
+      if (done) {
+        const k = done.months.length;
+        toast.success(
+          `${k} ${k === 1 ? "Fahrt" : "Fahrten"} vorgemerkt für ${monthLabel(done.months[0])}`,
+        );
+      } else {
+        toast("Verworfen");
+      }
+    } catch (e) {
+      toast.error("Hat nicht geklappt", { description: (e as Error).message });
+      chains.mutate();
+    } finally {
+      setLeaving((s) => {
+        const t = new Set(s);
+        t.delete(c.id);
+        return t;
+      });
+    }
+  }
+
   const n = cases?.length ?? 0;
+  const rows = mode === "routes" && routes ? routes.length : n; // zählt, was in der Liste steht
   // Nur zeigen, wenn es etwas zu prüfen gibt; solange die Liste lädt, sagt der Status, ob etwas kommt
   const showReview = !!error || (cases ? n > 0 : (status?.review ?? 0) > 0);
   return (
@@ -126,7 +173,7 @@ export default function BoardPage() {
       >
         {showReview && (
           <Board
-            title={<>Zu prüfen {n > 0 && <Count n={n} />}</>}
+            title={<>Zu prüfen {rows > 0 && <Count n={rows} />}</>}
             aside={
               <ToggleGroup
                 type="single"
@@ -144,13 +191,23 @@ export default function BoardPage() {
             }
           >
             {mode === "routes" ? (
-              routes.error ? (
-                <ErrorNotice error={routes.error} onRetry={() => routes.mutate()} />
-              ) : !routes.data ? (
+              chains.error ? (
+                <ErrorNotice
+                  error={chains.error}
+                  onRetry={() => chains.mutate()}
+                />
+              ) : !routes ? (
                 <BoardSkeleton rows={Math.min(status?.review ?? 2, 4)} />
               ) : (
-                <LongList key="routes" items={routes.data}>
-                  {(c) => <ChainRow key={c.id} c={c} />}
+                <LongList key="routes" items={routes}>
+                  {(c) => (
+                    <ChainRow
+                      key={c.id}
+                      c={c}
+                      leaving={leaving.has(c.id)}
+                      onDecide={(a) => decideRoute(c, a)}
+                    />
+                  )}
                 </LongList>
               )
             ) : error ? (

@@ -824,7 +824,7 @@ function DebugShowcase() {
         <Variant label="Smarter Modus · ChainRow (done & uncertain/cancelled)">
           <Board title="Routen">
             {CHAINS.map((c) => (
-              <ChainRow key={c.id} c={c} />
+              <ChainRow key={c.id} c={c} onDecide={() => {}} />
             ))}
           </Board>
         </Variant>

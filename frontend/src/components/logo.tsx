@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 
-/** Bildmarke: Bahnsteigschild mit „+20“ – ab 20 Minuten gibt es Geld zurück. */
+/** Bildmarke: ein Fallblatt mit „F*“. Gleiche Form in app/icon.svg. */
 export function LogoMark({ className }: { className?: string }) {
   return (
     <svg
@@ -8,35 +8,54 @@ export function LogoMark({ className }: { className?: string }) {
       aria-hidden
       className={cn("size-8 shrink-0", className)}
     >
-      <rect width="32" height="32" rx="7" className="fill-tafel" />
-      <g
-        className="fill-none stroke-gelb"
-        strokeWidth="2.6"
-        strokeLinecap="square"
-        strokeLinejoin="miter"
-      >
-        <path d="M4.5 14.5h5.6M7.3 11.7v5.6" />
-        <path d="M13 11q0-3 3-3t3 3q0 2.2-5.7 10h6" />
-        <rect x="21.8" y="8" width="5.6" height="13" rx="2.8" />
-      </g>
-      <rect x="4" y="25" width="24" height="1.6" className="fill-gelb" />
+      <rect width="32" height="32" rx="5" className="fill-tafel" />
+      <path
+        d="M5.5 6H17v4H10v4.2h6v4h-6V26H5.5z"
+        className="fill-tafel-foreground"
+      />
+      <path
+        d="M23 5v12M17.8 8l10.4 6M28.2 8l-10.4 6"
+        strokeWidth="2.8"
+        className="stroke-[oklch(0.72_0.16_80)] dark:stroke-gelb"
+      />
+      {/* Scharnier */}
+      <path d="M0 18.6h32v.8H0z" className="fill-black/45" />
     </svg>
   );
 }
 
-/** Wortmarke „F*ckDB“ – das Sternchen in Signalgelb, wie das +20 im Schild */
+/** Wortmarke „F*ckDB“ als Fallblattanzeige, ein Blatt je Zeichen. Steht ohne Bildmarke. */
 export function Wordmark({ className }: { className?: string }) {
   return (
     <span
-      className={cn("leading-none font-bold tracking-tight", className)}
+      role="img"
       aria-label="FuckDB"
+      className={cn(
+        "inline-flex gap-[0.08em] leading-none font-bold",
+        className,
+      )}
     >
-      F<span className="text-[oklch(0.72_0.16_80)] dark:text-gelb">*</span>ckDB
+      {[..."F*ckDB"].map((ch, i) => (
+        <span
+          key={i}
+          aria-hidden
+          className="relative flex h-[1.5em] w-[1em] items-center justify-center overflow-hidden rounded-[0.16em] bg-tafel text-tafel-foreground"
+        >
+          {ch === "*" ? (
+            <span className="translate-y-[0.2em] text-[1.6em] text-[oklch(0.72_0.16_80)] dark:text-gelb">
+              *
+            </span>
+          ) : (
+            ch
+          )}
+          <span className="absolute inset-x-0 top-1/2 h-px bg-black/45" />
+        </span>
+      ))}
     </span>
   );
 }
 
-/** Bildmarke + Wortmarke */
+/** Logo: die Anzeige selbst, ohne Bild daneben */
 export function Logo({
   className,
   size = "md",
@@ -45,9 +64,8 @@ export function Logo({
   size?: "md" | "lg";
 }) {
   return (
-    <span className={cn("inline-flex items-center gap-2", className)}>
-      <LogoMark className={size === "lg" ? "size-14" : undefined} />
-      <Wordmark className={size === "lg" ? "text-3xl" : "text-lg"} />
-    </span>
+    <Wordmark
+      className={cn(size === "lg" ? "text-4xl" : "text-lg", className)}
+    />
   );
 }

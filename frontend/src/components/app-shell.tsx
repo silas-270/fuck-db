@@ -61,8 +61,9 @@ export function TopBar({ children }: { children?: React.ReactNode }) {
           className="flex items-center gap-2 rounded-lg pr-1 outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
           title="F*ckDB"
         >
-          <LogoMark />
-          <Wordmark className="hidden text-lg sm:inline" />
+          {/* so hoch wie die Navigationsfelder (h-9): 1.5em × 24px = 36px */}
+          <LogoMark className="size-9 sm:hidden" />
+          <Wordmark className="hidden text-2xl sm:inline-flex" />
         </Link>
         {children}
       </div>

@@ -214,13 +214,14 @@ def test_trigger_survives_quiet_days(h):
 
 
 def test_status_lists_pending_claims(client, h):
-    """Wartet ein Antrag aus dem Vormonat auf den Nutzer, nennt ihn der Status (Karte „Ausstehender Antrag“)."""
+    """Wartet ein Antrag aus dem Vormonat auf den Nutzer, nennt ihn der Status („Ausstehender Antrag“)."""
     confirm(h, 3)
     update(h, h.clock.now())
     assert client.get("/api/status").json()["pending_claims"] == []  # Monat läuft noch
     h.clock.set(at(12, day=2, month=1).replace(year=2027))
     update(h, h.clock.now())
-    assert client.get("/api/status").json()["pending_claims"] == [{"month": "2026-12", "phase": "beleg_fehlt"}]
+    pending = client.get("/api/status").json()["pending_claims"]
+    assert pending == [{"month": "2026-12", "phase": "beleg_fehlt"}]
     with h.db.connect() as conn:
         conn.execute("UPDATE claims SET sent_at = 'x'")
     assert client.get("/api/status").json()["pending_claims"] == []

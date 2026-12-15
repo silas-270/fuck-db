@@ -253,7 +253,7 @@ def create_app(
         }
 
     def pending_claims(conn, uid: int) -> list[dict]:
-        """Vergangene Monate, deren Antrag auf den Nutzer wartet (Rechnung fehlt oder bereit), älteste zuerst."""
+        """Vergangene Monate, deren Antrag auf den Nutzer wartet (Rechnung fehlt/bereit), älteste zuerst."""
         today = to_berlin(clock.now()).date()
         rows = conn.execute(
             "SELECT month FROM claims WHERE user_id = ? AND sent_at IS NULL AND month < ? ORDER BY month",

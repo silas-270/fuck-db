@@ -45,6 +45,25 @@ export function ownCases(c: Chain, visible: Chain[]): number[] {
   return c.case_ids.filter((id) => !others.has(id));
 }
 
+/** Anschluss-Varianten zusammen: gleicher erster Zug, gleiches Ziel. Reihenfolge wie geliefert. */
+export function groupRoutes(routes: Chain[]): Chain[][] {
+  const groups = new Map<string, Chain[]>();
+  for (const c of routes) {
+    const l = c.legs[0];
+    const key = [
+      l.planned_dep,
+      l.line,
+      l.train_number,
+      c.from_name,
+      c.to_name,
+    ].join("|");
+    const g = groups.get(key);
+    if (g) g.push(c);
+    else groups.set(key, [c]);
+  }
+  return [...groups.values()];
+}
+
 export function useRoutes(active: boolean) {
   const raw = React.useSyncExternalStore(
     (cb) => {

@@ -22,6 +22,7 @@ import {
 
 import type {
   Chain,
+  ChainLeg,
   Claim,
   DelayCase,
   Invite,
@@ -386,8 +387,8 @@ const CHAINS: Chain[] = [
         arr_delay_min: 52,
         arrived: true,
         cancelled: false,
-        through: true,
-        planned_instead: "RE8 07:42",
+        through: false,
+        planned_instead: "RE8 19102",
       },
     ],
   },
@@ -423,6 +424,69 @@ const CHAINS: Chain[] = [
       },
     ],
   },
+];
+
+// Zwei Anschlüsse ab demselben Zug, der zweite noch unterwegs
+const leg = (
+  run_id: number,
+  line: string,
+  from_name: string,
+  to_name: string,
+  dep: string,
+  arr: string,
+  late?: number,
+): ChainLeg => ({
+  run_id,
+  case_id: late ? run_id : null,
+  line,
+  train_number: String(run_id),
+  from_name,
+  to_name,
+  planned_dep: `2026-12-15T${dep}:00+01:00`,
+  actual_dep: null,
+  planned_arr: `2026-12-15T${arr}:00+01:00`,
+  actual_arr: null,
+  arr_delay_min: late ?? 0,
+  arrived: true,
+  cancelled: false,
+  through: false,
+  planned_instead: null,
+});
+const variant = (
+  delay_min: number,
+  status: Chain["status"],
+  legs: ChainLeg[],
+): Chain => ({
+  id: legs.map((l) => l.run_id).join("-"),
+  route: [legs[0].from_name, ...legs.map((l) => l.to_name)],
+  from_name: legs[0].from_name,
+  to_name: legs[legs.length - 1].to_name,
+  complete: true,
+  status,
+  planned_dep: legs[0].planned_dep,
+  planned_arr: legs[legs.length - 1].planned_arr,
+  actual_arr: null,
+  delay_min,
+  case_ids: legs.flatMap((l) => l.case_id ?? []),
+  legs,
+});
+const RT = "Reutlingen Hbf";
+const WE = "Wendlingen (Neckar)";
+const UL = "Ulm Hbf";
+const MM = "Memmingen";
+const MUC = "München Hbf";
+const VARIANTS: Chain[] = [
+  variant(9, "done", [
+    leg(21, "MEX12", RT, WE, "05:16", "05:39", 28),
+    leg(22, "RE200", WE, UL, "06:24", "07:13"),
+    leg(23, "RE9", UL, MUC, "07:19", "09:23"),
+  ]),
+  variant(7, "open", [
+    leg(21, "MEX12", RT, WE, "05:16", "05:39", 28),
+    leg(22, "RE200", WE, UL, "06:24", "07:13"),
+    leg(24, "RE75", UL, MM, "08:17", "08:55"),
+    leg(25, "RE96", MM, MUC, "09:00", "10:08"),
+  ]),
 ];
 
 const WATCHES: Watch[] = [
@@ -830,10 +894,11 @@ function DebugShowcase() {
           </Board>
         </Variant>
 
-        <Variant label="Smarter Modus · ChainRow (done & uncertain/cancelled)">
+        <Variant label="Routen · Varianten, Ausfall, unterwegs">
           <Board title="Routen">
-            {CHAINS.map((c) => (
-              <ChainRow key={c.id} c={c} onDecide={() => {}} />
+            <ChainRow chains={VARIANTS} onDecide={() => {}} />
+            {[...CHAINS, VARIANTS[1]].map((c) => (
+              <ChainRow key={c.id} chains={[c]} onDecide={() => {}} />
             ))}
           </Board>
         </Variant>

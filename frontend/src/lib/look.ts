@@ -1,11 +1,27 @@
 // Farbe mit Bedeutung: Schwere einer Verspätung, feste Farbe je Linie (wie auf einem Netzplan)
 
-export function severity(min: number): { cls: string; label: string } {
+export function severity(min: number): {
+  cls: string;
+  text: string;
+  label: string;
+} {
   if (min >= 60)
-    return { cls: "bg-sev-3 text-white", label: "über eine Stunde" };
+    return {
+      cls: "bg-sev-3 text-white",
+      text: "text-sev-3",
+      label: "über eine Stunde",
+    };
   if (min >= 40)
-    return { cls: "bg-sev-2/12 text-sev-2", label: "über 40 Minuten" };
-  return { cls: "bg-sev-1/12 text-sev-1", label: "über 20 Minuten" };
+    return {
+      cls: "bg-sev-2/12 text-sev-2",
+      text: "text-sev-2",
+      label: "über 40 Minuten",
+    };
+  return {
+    cls: "bg-sev-1/12 text-sev-1",
+    text: "text-sev-1",
+    label: "über 20 Minuten",
+  };
 }
 
 // Gut unterscheidbare Töne; dieselbe Linie hat immer dieselbe Farbe

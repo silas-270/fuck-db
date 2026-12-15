@@ -2,12 +2,19 @@ import { Check, X } from "lucide-react";
 
 import { hm, serviceDate } from "@/lib/format";
 import type { DelayCase } from "@/lib/types";
+import { cn } from "@/lib/utils";
 import { BoardRow } from "@/components/board";
 import { DelayTile, LineBadge, Route } from "@/components/bits";
 import { Button } from "@/components/ui/button";
 
 /** Linke Spalte: Abfahrt groß, Tag darunter */
-export function DepartureCell({ dep, day }: { dep: string | null; day: string }) {
+export function DepartureCell({
+  dep,
+  day,
+}: {
+  dep: string | null;
+  day: string;
+}) {
   return (
     <div className="w-14 shrink-0 sm:w-20">
       <p className="text-lg leading-tight font-semibold tabular-nums">
@@ -25,38 +32,54 @@ export function Decide({
   children,
   leaving,
   onDecide,
+  pending,
+  className,
 }: {
   children: React.ReactNode;
   leaving: boolean;
+  /** noch nichts zu entscheiden: steht statt der Knöpfe in deren Spalte */
+  pending?: string;
+  className?: string;
   onDecide: (a: "accept" | "reject") => void;
 }) {
   return (
-    <div className="flex shrink-0 flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-5">
+    <div
+      className={cn(
+        "flex shrink-0 flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-5",
+        className,
+      )}
+    >
       {children}
-      <div className="flex gap-1.5 sm:gap-2">
-        <Button
-          variant="outline"
-          size="icon-row"
-          className="text-muted-foreground hover:text-destructive"
-          onClick={() => onDecide("reject")}
-          disabled={leaving}
-          title="Nicht mitgefahren"
-          aria-label="Nicht mitgefahren"
-        >
-          <X />
-        </Button>
-        <Button
-          variant="outline"
-          size="icon-row"
-          className="text-success"
-          onClick={() => onDecide("accept")}
-          disabled={leaving}
-          title="Mitgefahren"
-          aria-label="Mitgefahren"
-        >
-          <Check strokeWidth={3} />
-        </Button>
-      </div>
+      {pending ? (
+        <span className="w-19.5 text-center text-sm text-muted-foreground sm:w-22">
+          {pending}
+        </span>
+      ) : (
+        <div className="flex gap-1.5 sm:gap-2">
+          <Button
+            variant="outline"
+            size="icon-row"
+            className="text-muted-foreground hover:text-destructive"
+            onClick={() => onDecide("reject")}
+            disabled={leaving}
+            title="Nicht mitgefahren"
+            aria-label="Nicht mitgefahren"
+          >
+            <X />
+          </Button>
+          <Button
+            variant="outline"
+            size="icon-row"
+            className="text-success"
+            onClick={() => onDecide("accept")}
+            disabled={leaving}
+            title="Mitgefahren"
+            aria-label="Mitgefahren"
+          >
+            <Check strokeWidth={3} />
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

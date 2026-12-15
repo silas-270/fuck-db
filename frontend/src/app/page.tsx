@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { AlertTriangle } from "lucide-react";
 
 import { api } from "@/lib/api";
-import { hideRoute, ownCases, useRoutes } from "@/lib/use-routes";
+import { groupRoutes, hideRoute, ownCases, useRoutes } from "@/lib/use-routes";
 import { cn } from "@/lib/utils";
 import { dateTime, monthLabel } from "@/lib/format";
 import type { Chain, DelayCase } from "@/lib/types";
@@ -142,7 +142,6 @@ export default function BoardPage() {
   }
 
   const n = cases?.length ?? 0;
-  const rows = mode === "routes" && routes ? routes.length : n; // zählt, was in der Liste steht
   // Nur zeigen, wenn es etwas zu prüfen gibt; solange die Liste lädt, sagt der Status, ob etwas kommt
   const showReview = !!error || (cases ? n > 0 : (status?.review ?? 0) > 0);
   return (
@@ -173,7 +172,7 @@ export default function BoardPage() {
       >
         {showReview && (
           <Board
-            title={<>Zu prüfen {rows > 0 && <Count n={rows} />}</>}
+            title={<>Zu prüfen {n > 0 && <Count n={n} />}</>}
             aside={
               <ToggleGroup
                 type="single"
@@ -199,13 +198,13 @@ export default function BoardPage() {
               ) : !routes ? (
                 <BoardSkeleton rows={Math.min(status?.review ?? 2, 4)} />
               ) : (
-                <LongList key="routes" items={routes}>
-                  {(c) => (
+                <LongList key="routes" items={groupRoutes(routes)}>
+                  {(g) => (
                     <ChainRow
-                      key={c.id}
-                      c={c}
-                      leaving={leaving.has(c.id)}
-                      onDecide={(a) => decideRoute(c, a)}
+                      key={g[0].id}
+                      chains={g}
+                      leaving={leaving}
+                      onDecide={decideRoute}
                     />
                   )}
                 </LongList>

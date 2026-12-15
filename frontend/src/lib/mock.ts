@@ -189,7 +189,7 @@ function chainsOf(open: DelayCase[]): Chain[] {
     if (before) before.push(c);
     else chains.push([c]);
   }
-  return chains.reverse().map((k) => {
+  const built = chains.reverse().map((k): Chain => {
     const last = k[k.length - 1];
     return {
       id: k.map((c) => c.id).join("-"),
@@ -221,6 +221,22 @@ function chainsOf(open: DelayCase[]): Chain[] {
         planned_instead: null,
       })),
     };
+  });
+  // dazu ein pünktlicher Anschluss ab demselben Zug: zwei Varianten, von denen man eine gefahren ist
+  return built.flatMap((c) => {
+    if (c.legs.length < 2) return c;
+    const [a, b] = c.legs;
+    const other = { ...b, run_id: 900 + b.run_id, case_id: null, line: "RB18" };
+    return [
+      c,
+      {
+        ...c,
+        id: `${a.run_id}-${other.run_id}`,
+        delay_min: 24,
+        case_ids: [a.case_id!],
+        legs: [a, other],
+      },
+    ];
   });
 }
 

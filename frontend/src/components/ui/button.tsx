@@ -25,9 +25,6 @@ const buttonVariants = cva(
         default:
           "h-10 px-4 has-[>svg:first-child]:pr-3 has-[>svg:first-child]:pl-2.5",
         sm: "h-8 px-3 has-[>svg:first-child]:pr-2.5 has-[>svg:first-child]:pl-2",
-        // wie sm, bricht auf schmalen Schirmen um
-        "sm-wrap":
-          "h-auto min-h-8 max-w-full px-3 py-2 text-left whitespace-normal has-[>svg:first-child]:pr-2.5 has-[>svg:first-child]:pl-2 sm:h-8 sm:py-0 sm:whitespace-nowrap",
         lg: "h-11 px-6 has-[>svg:first-child]:pr-4 has-[>svg:first-child]:pl-3.5",
         icon: "size-10",
         // in Listenzeilen: auf dem Handy etwas kleiner

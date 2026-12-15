@@ -322,7 +322,7 @@ function ReceiptDialog({ claim: c }: { claim: Claim }) {
         {r ? (
           <Button
             variant="outline"
-            size="sm-wrap"
+            size="sm"
             className={ghost}
           >
             <Receipt /> 25 % von {euro(c.price.cents)}
@@ -330,10 +330,10 @@ function ReceiptDialog({ claim: c }: { claim: Claim }) {
         ) : (
           <Button
             variant="signal"
-            size="sm-wrap"
+            size="sm"
             title={forecast ?? undefined}
           >
-            <Upload /> {euro(c.price.cents)} · Prognose, Rechnung fehlt
+            <Upload /> Rechnung hochladen
           </Button>
         )}
       </DialogTrigger>
@@ -468,7 +468,7 @@ function ClaimDialog({ claim: c }: { claim: Claim }) {
       <DialogTrigger asChild>
         <Button
           variant="signal"
-          size="sm-wrap"
+          size="sm"
         >
           <Mail /> {c.phase === "bereit" ? "Antrag senden" : "Antrag ansehen"}
         </Button>

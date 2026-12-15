@@ -15,6 +15,7 @@ import {
   BoardSkeleton,
   Count,
   ErrorNotice,
+  LongList,
 } from "@/components/board";
 import { Banner } from "@/components/banner";
 import { CaseRow } from "@/components/case-rows";
@@ -148,21 +149,25 @@ export default function BoardPage() {
               ) : !routes.data ? (
                 <BoardSkeleton rows={Math.min(status?.review ?? 2, 4)} />
               ) : (
-                routes.data.map((c) => <ChainRow key={c.id} c={c} />)
+                <LongList key="routes" items={routes.data}>
+                  {(c) => <ChainRow key={c.id} c={c} />}
+                </LongList>
               )
             ) : error ? (
               <ErrorNotice error={error} onRetry={() => mutate()} />
             ) : !cases ? (
               <BoardSkeleton rows={Math.min(status?.review ?? 2, 4)} />
             ) : (
-              cases.map((c) => (
-                <CaseRow
-                  key={c.id}
-                  c={c}
-                  leaving={leaving.has(c.id)}
-                  onDecide={(a) => decide(c, a)}
-                />
-              ))
+              <LongList key="cases" items={cases}>
+                {(c) => (
+                  <CaseRow
+                    key={c.id}
+                    c={c}
+                    leaving={leaving.has(c.id)}
+                    onDecide={(a) => decide(c, a)}
+                  />
+                )}
+              </LongList>
             )}
           </Board>
         )}

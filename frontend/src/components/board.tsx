@@ -66,6 +66,37 @@ export function BoardRow({
   );
 }
 
+const FIRST = 6; // etwa eine Handyhöhe
+const MORE = 20;
+
+/** Lange Liste: erst wenige Zeilen, darunter „Mehr ansehen“. Verschwindet eine Zeile, rückt die nächste nach.
+    Für eine andere Liste (Monat) einen neuen key geben, dann ist sie wieder eingeklappt. */
+export function LongList<T>({
+  items,
+  children,
+}: {
+  items: T[];
+  children: (item: T) => React.ReactNode;
+}) {
+  const [shown, setShown] = React.useState(FIRST);
+  return (
+    <>
+      {items.slice(0, shown).map(children)}
+      {items.length > shown && (
+        <li>
+          <Button
+            variant="ghost"
+            className="h-12 w-full rounded-none text-muted-foreground"
+            onClick={() => setShown(shown + MORE)}
+          >
+            Mehr ansehen
+          </Button>
+        </li>
+      )}
+    </>
+  );
+}
+
 /** Zeilen-Skeleton in der Form echter Zeilen (Zeit · Strecke+Linie · Feld), damit beim Laden nichts springt */
 export function BoardSkeleton({
   rows = 3,

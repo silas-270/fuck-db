@@ -16,6 +16,7 @@ import {
   ErrorNotice,
   Flip,
   Notice,
+  LongList,
 } from "@/components/board";
 import { Button } from "@/components/ui/button";
 import { MonthRow } from "@/components/case-rows";
@@ -87,14 +88,16 @@ export function MonthBoard() {
         ) : n === 0 ? (
           <Notice title="Noch keine Fahrten" />
         ) : (
-          cases.map((c) => (
-            <MonthRow
-              key={c.id}
-              c={c}
-              skipped={skipped.has(c.id)}
-              stamp={mixed && !!c.claimed}
-            />
-          ))
+          <LongList key={data?.month} items={cases}>
+            {(c) => (
+              <MonthRow
+                key={c.id}
+                c={c}
+                skipped={skipped.has(c.id)}
+                stamp={mixed && !!c.claimed}
+              />
+            )}
+          </LongList>
         )}
       </Board>
       <ProfileHint />

@@ -43,6 +43,7 @@ import {
   Count,
   ErrorNotice,
   Notice,
+  LongList,
 } from "@/components/board";
 import { DelayTile, LineBadge, Route, Stamp } from "@/components/bits";
 import {
@@ -311,6 +312,25 @@ const CASES: DelayCase[] = [
     stops: [],
   },
 ];
+
+function LongCases() {
+  const [cases, setCases] = React.useState(() =>
+    Array.from({ length: 120 }, (_, i) => ({ ...CASES[i % 3], id: 1000 + i })),
+  );
+  return (
+    <Board title={<>Zu prüfen <Count n={cases.length} /></>}>
+      <LongList items={cases}>
+        {(c) => (
+          <CaseRow
+            key={c.id}
+            c={c}
+            onDecide={() => setCases((l) => l.filter((x) => x.id !== c.id))}
+          />
+        )}
+      </LongList>
+    </Board>
+  );
+}
 
 const CHAINS: Chain[] = [
   {
@@ -789,6 +809,10 @@ function DebugShowcase() {
               <CaseRow key={c.id} c={c} onDecide={() => {}} />
             ))}
           </Board>
+        </Variant>
+
+        <Variant label="Lange Liste · LongList (120 Fälle, ✓/✗ lässt nachrücken)">
+          <LongCases />
         </Variant>
 
         <Variant label="Monatstafel · Zeilen (normal, beantragt bei gemischtem Monat, zählt nicht)">

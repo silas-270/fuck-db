@@ -56,7 +56,7 @@ export function BoardRow({
   return (
     <li
       className={cn(
-        "flex animate-in items-center gap-2 px-4 py-4 duration-200 fade-in-0 slide-in-from-left-1 sm:gap-5 sm:px-5",
+        "flex animate-in items-center gap-3 px-4 py-4 duration-200 fade-in-0 slide-in-from-left-1 sm:gap-5 sm:px-5",
         leaving && "animate-row-out",
         className,
       )}
@@ -79,7 +79,7 @@ export function BoardSkeleton({
       {Array.from({ length: rows }, (_, i) => (
         <li
           key={i}
-          className="flex items-center gap-2 px-4 py-4 sm:gap-5 sm:px-5"
+          className="flex items-center gap-3 px-4 py-4 sm:gap-5 sm:px-5"
           aria-hidden
         >
           {tile && (

@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 
 import { hm, serviceDate } from "@/lib/format";
 import type { DelayCase } from "@/lib/types";
@@ -38,19 +38,13 @@ export function CaseRow({
         <p className="text-pretty break-words">
           <Route from={c.from_name} to={c.to_name} />
         </p>
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <div className="flex">
           <LineBadge name={c.line} />
-          {c.exclusion_hints.length > 0 && (
-            <span className="inline-flex items-center gap-0.5 text-xs text-sev-2 sm:gap-1">
-              <AlertTriangle className="size-3 shrink-0 sm:size-3.5" />
-              Fremdverschuldet
-            </span>
-          )}
         </div>
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-5">
         <DelayTile minutes={c.arr_delay_min ?? 0} />
-        <div className="flex gap-1 sm:gap-2">
+        <div className="flex gap-1.5 sm:gap-2">
           <Button
             variant="outline"
             size="icon-row"

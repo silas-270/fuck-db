@@ -783,7 +783,7 @@ function DebugShowcase() {
           </div>
         </Variant>
 
-        <Variant label="Prüfliste · CaseRow (normal, Ausschlussgrund)">
+        <Variant label="Prüfliste · CaseRow">
           <Board title={<>Zu prüfen <Count n={3} /></>}>
             {CASES.map((c) => (
               <CaseRow key={c.id} c={c} onDecide={() => {}} />

@@ -617,10 +617,11 @@ function DebugShowcase() {
             <TopBar>
               <nav className="flex items-center gap-0.5 sm:gap-1">
                 <span className="flex h-9 items-center gap-1.5 rounded-lg bg-accent px-2 text-sm font-medium text-foreground sm:gap-2 sm:px-3">
-                  Tafel <Count n={4} />
+                  <span className="trim-caps">Tafel</span>
+                  <Count n={4} />
                 </span>
                 <span className="flex h-9 items-center rounded-lg px-2 text-sm font-medium text-muted-foreground sm:px-3">
-                  Strecken
+                  <span className="trim-caps">Strecken</span>
                 </span>
               </nav>
               <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
@@ -638,10 +639,10 @@ function DebugShowcase() {
             <TopBar>
               <nav className="flex items-center gap-0.5 sm:gap-1">
                 <span className="flex h-9 items-center rounded-lg px-2 text-sm font-medium text-muted-foreground sm:px-3">
-                  Tafel
+                  <span className="trim-caps">Tafel</span>
                 </span>
                 <span className="flex h-9 items-center rounded-lg px-2 text-sm font-medium text-muted-foreground sm:px-3">
-                  Strecken
+                  <span className="trim-caps">Strecken</span>
                 </span>
               </nav>
               <div className="ml-auto flex items-center gap-1.5 sm:gap-2">

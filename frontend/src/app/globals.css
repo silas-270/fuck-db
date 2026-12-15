@@ -123,6 +123,12 @@
   }
 }
 
+/* Text nach Versalhöhe statt Zeilenhöhe zentrieren: ohne das rundet der Browser Rubik je nach
+   Skalierung bis zu 1 px neben die Mitte (Wort neben Zähler oder Punkt). Nur für Blöcke/Flex-Kinder. */
+@utility trim-caps {
+  text-box: trim-both cap alphabetic;
+}
+
 /* Fallblatt: Zahl klappt beim Wechsel kurz von oben herein */
 @keyframes flap {
   from {

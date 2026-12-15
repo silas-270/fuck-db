@@ -176,7 +176,7 @@ export function Count({ n, className }: { n: number; className?: string }) {
         className,
       )}
     >
-      <Flip value={n} />
+      <Flip value={n} className="trim-caps" />
     </span>
   );
 }

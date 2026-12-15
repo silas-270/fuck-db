@@ -94,11 +94,11 @@ export function StatusLight({ status }: { status: Status | undefined }) {
           />
           {h.ok ? (
             <>
-              <span className="hidden min-[380px]:inline">Läuft</span>{" "}
-              <span className="hidden sm:inline">· {hm(h.since)}</span>
+              <span className="trim-caps hidden min-[380px]:inline">Läuft</span>{" "}
+              <span className="trim-caps hidden sm:inline">· {hm(h.since)}</span>
             </>
           ) : (
-            <span className="hidden font-medium text-destructive min-[380px]:inline">
+            <span className="trim-caps hidden font-medium text-destructive min-[380px]:inline">
               Störung
             </span>
           )}
@@ -131,7 +131,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
                 )}
               >
-                {n.label}
+                <span className="trim-caps">{n.label}</span>
                 {n.href === "/" && !!status?.review && (
                   <Count n={status.review} />
                 )}

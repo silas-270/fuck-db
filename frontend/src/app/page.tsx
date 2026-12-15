@@ -3,23 +3,21 @@
 import * as React from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { toast } from "sonner";
-import { AlertTriangle, Check, X } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import { dateTime, hm, monthLabel, serviceDate } from "@/lib/format";
+import { dateTime, monthLabel } from "@/lib/format";
 import type { Chain, DelayCase } from "@/lib/types";
-import { Button } from "@/components/ui/button";
 import { health, useStatus } from "@/components/app-shell";
 import {
   Board,
-  BoardRow,
   BoardSkeleton,
   Count,
   ErrorNotice,
 } from "@/components/board";
 import { Banner } from "@/components/banner";
-import { DelayTile, LineBadge, Route } from "@/components/bits";
+import { CaseRow } from "@/components/case-rows";
 import { MonthBoard } from "@/components/month-board";
 import { ClaimSection } from "@/components/claim-meter";
 import { ChainRow } from "@/components/route-chains";
@@ -180,72 +178,5 @@ export default function BoardPage() {
         </React.Suspense>
       </div>
     </div>
-  );
-}
-
-function CaseRow({
-  c,
-  leaving,
-  onDecide,
-}: {
-  c: DelayCase;
-  leaving: boolean;
-  onDecide: (a: "accept" | "reject") => void;
-}) {
-  return (
-    <BoardRow leaving={leaving}>
-      <div className="w-14 shrink-0 sm:w-20">
-        <p className="text-lg leading-tight font-semibold tabular-nums">
-          {hm(c.planned_dep)}
-        </p>
-        <p className="text-xs text-muted-foreground">
-          {serviceDate(c.service_date)}
-        </p>
-      </div>
-      <div className="min-w-0 flex-1 space-y-1">
-        <p className="text-pretty break-words">
-          <Route from={c.from_name} to={c.to_name} />
-        </p>
-        <LineBadge name={c.line} />
-        {c.exclusion_hints.length > 0 && (
-          <p className="flex items-start gap-1.5 text-xs text-sev-2">
-            <AlertTriangle className="mt-px size-3.5 shrink-0" />
-            <span>
-              Gemeldet: {c.exclusion_hints.join(", ")}. Dafür zahlt die Bahn
-              meist nicht.
-            </span>
-          </p>
-        )}
-      </div>
-      <DelayTile
-        minutes={c.arr_delay_min ?? 0}
-        className="hidden sm:inline-flex"
-      />
-      <div className="flex shrink-0 flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-2">
-        <DelayTile minutes={c.arr_delay_min ?? 0} className="sm:hidden" />
-        <div className="flex gap-1.5 sm:gap-2">
-          <Button
-            variant="outline"
-            size="icon-row"
-            className="hover:border-destructive/40 hover:bg-destructive/8 hover:text-destructive"
-            onClick={() => onDecide("reject")}
-            disabled={leaving}
-            title="Verwerfen"
-            aria-label="Verwerfen"
-          >
-            <X />
-          </Button>
-          <Button
-            size="icon-row"
-            onClick={() => onDecide("accept")}
-            disabled={leaving}
-            title="Mitgefahren: in den Antrag"
-            aria-label="Mitgefahren: in den Antrag"
-          >
-            <Check strokeWidth={2.5} />
-          </Button>
-        </div>
-      </div>
-    </BoardRow>
   );
 }

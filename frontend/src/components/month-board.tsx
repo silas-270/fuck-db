@@ -5,23 +5,20 @@ import Link from "next/link";
 import useSWR from "swr";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
-import { monthLabel, serviceDate, shiftMonth } from "@/lib/format";
+import { monthLabel, shiftMonth } from "@/lib/format";
 import type { Claim, MonthDelays } from "@/lib/types";
-import { maskIban } from "@/lib/vault";
 import { useProfileSummary } from "@/components/profile-board";
 import { profileComplete } from "@/lib/profile";
 import { useMonth } from "@/lib/use-month";
-import { cn } from "@/lib/utils";
 import {
   Board,
-  BoardRow,
   BoardSkeleton,
   ErrorNotice,
   Flip,
   Notice,
 } from "@/components/board";
 import { Button } from "@/components/ui/button";
-import { DelayTile, LineBadge, Route, Stamp } from "@/components/bits";
+import { MonthRow } from "@/components/case-rows";
 
 /** Bestätigte Fahrten eines Monats, blätterbar über ?month= */
 export function MonthBoard() {
@@ -35,12 +32,15 @@ export function MonthBoard() {
     keepPreviousData: true,
   });
   // Fälle, die im Antrag nicht zählen (Ankunft unter 20 min nach alter Regel, derselbe Zug doppelt)
-  const skipped = new Map(
-    (claim?.month === month ? claim.skipped : []).map((s) => [s.id, s.reason]),
+  const skipped = new Set(
+    (claim?.month === month ? claim.skipped : []).map((s) => s.id),
   );
   const stale = !!data && data.month !== month; // beim Blättern: alte Liste gedimmt, statt Skeleton-Flackern
   const cases = data?.cases;
   const n = cases?.length ?? 0;
+  // „beantragt“ steht schon oben am Betrag; je Fahrt nur, wenn im selben Monat welche fehlen
+  const mixed =
+    !!cases?.some((c) => c.claimed) && !!cases?.some((c) => !c.claimed);
 
   return (
     <div className="space-y-3">
@@ -85,83 +85,39 @@ export function MonthBoard() {
         ) : !cases ? (
           <BoardSkeleton rows={2} />
         ) : n === 0 ? (
-          <Notice title="Noch keine Fahrten in diesem Monat.">
-            Bestätigte Verspätungen landen hier.
-          </Notice>
+          <Notice title="Noch keine Fahrten" />
         ) : (
           cases.map((c) => (
-            <BoardRow key={c.id}>
-              <div className="w-14 shrink-0 text-sm font-medium text-muted-foreground tabular-nums sm:w-20">
-                {serviceDate(c.service_date)}
-              </div>
-              <div className="min-w-0 flex-1 space-y-1">
-                <p className="text-pretty break-words">
-                  <Route from={c.from_name} to={c.to_name} />
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <LineBadge name={c.line} />
-                  {c.claimed && <Stamp>beantragt</Stamp>}
-                  {skipped.has(c.id) && (
-                    <span className="text-xs text-muted-foreground">
-                      zählt nicht: {skipped.get(c.id)}
-                    </span>
-                  )}
-                </div>
-              </div>
-              <DelayTile
-                minutes={c.arr_delay_min ?? 0}
-                className={cn(skipped.has(c.id) && "opacity-40")}
-              />
-            </BoardRow>
+            <MonthRow
+              key={c.id}
+              c={c}
+              skipped={skipped.has(c.id)}
+              stamp={mixed && !!c.claimed}
+            />
           ))
         )}
       </Board>
-      <Applicant />
+      <ProfileHint />
     </div>
   );
 }
 
-/** Für wen der Antrag rausgeht, in einer Zeile */
-function Applicant() {
+/** Fehlt fürs Beantragen noch etwas im Profil? Sonst nichts: Konto und Adresse zeigt die Bestätigung. */
+function ProfileHint() {
   const { profile: p, hasProfile } = useProfileSummary();
+  const missing =
+    hasProfile === false
+      ? "Profil anlegen"
+      : p && !profileComplete(p)
+        ? "Profil ergänzen"
+        : null;
+  if (!missing) return null;
   return (
-    <p className="min-h-4 px-1 text-xs break-words text-muted-foreground">
-      {p && !profileComplete(p) ? (
-        <>
-          Im Profil fehlen noch Angaben für den Antrag.{" "}
-          <Link
-            href="/konto/"
-            className="font-medium text-primary hover:underline"
-          >
-            Ergänzen
-          </Link>
-        </>
-      ) : p ? (
-        <>
-          Antrag auf {p.first_name} {p.last_name} · Deutschlandticket{" "}
-          {p.contract_number} · Auszahlung auf {maskIban(p.iban)}
-        </>
-      ) : hasProfile === false ? (
-        <>
-          Noch kein Profil für den Antrag.{" "}
-          <Link
-            href="/konto/"
-            className="font-medium text-primary hover:underline"
-          >
-            Profil anlegen
-          </Link>
-        </>
-      ) : hasProfile ? (
-        <>
-          Profil verschlüsselt.{" "}
-          <Link
-            href="/konto/"
-            className="font-medium text-primary hover:underline"
-          >
-            Entsperren
-          </Link>
-        </>
-      ) : null}
+    <p className="px-1 text-xs text-muted-foreground">
+      Für den Antrag fehlt noch etwas:{" "}
+      <Link href="/konto/" className="font-medium text-primary hover:underline">
+        {missing}
+      </Link>
     </p>
   );
 }

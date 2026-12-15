@@ -30,9 +30,9 @@ export const hm = (s?: string | null) => (s ? hmFmt.format(new Date(s)) : "–")
 export const dateTime = (s?: string | null) =>
   s ? dtFmt.format(new Date(s)) : "–";
 
-/** "2026-12-07" -> "Mo., 07.12." */
+/** "2026-12-07" -> "Mo 07.12." */
 export const serviceDate = (d: string) =>
-  dateFmt.format(new Date(`${d}T12:00:00Z`));
+  dateFmt.format(new Date(`${d}T12:00:00Z`)).replace("., ", " ");
 
 /** "2026-12" -> "Dezember 2026" */
 export const monthLabel = (m: string) =>

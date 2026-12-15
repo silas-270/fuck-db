@@ -24,7 +24,7 @@ export function LineBadge({
   );
 }
 
-/** Verspätung als Feld: +59 min – Farbe nach Schwere, ab 60 min kräftig */
+/** Verspätung in Minuten als Feld: +59 – Farbe nach Schwere, ab 60 min kräftig */
 export function DelayTile({
   minutes,
   className,
@@ -36,14 +36,13 @@ export function DelayTile({
   return (
     <span
       className={cn(
-        "inline-flex h-8 min-w-[4.5rem] shrink-0 items-center justify-center gap-1 rounded-lg px-2 tabular-nums",
+        "inline-flex h-8 min-w-14 shrink-0 items-center justify-center rounded-lg px-2 font-bold tabular-nums",
         s.cls,
         className,
       )}
       title={`${minutes} Minuten verspätet`}
     >
-      <span className="text-base font-bold">+{minutes}</span>
-      <span className="text-xs font-medium opacity-80">min</span>
+      <span className="trim-caps">+{minutes}</span>
     </span>
   );
 }

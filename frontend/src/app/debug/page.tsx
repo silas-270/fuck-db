@@ -30,7 +30,7 @@ import type {
 } from "@/lib/types";
 import type { ProfileData } from "@/lib/vault";
 import { cn } from "@/lib/utils";
-import { dateTime, hm, serviceDate } from "@/lib/format";
+import { dateTime } from "@/lib/format";
 import {
   PageHeader,
   TopBar,
@@ -51,6 +51,7 @@ import {
   PendingClaimBanner,
 } from "@/components/claim-meter";
 import { Logo } from "@/components/logo";
+import { CaseRow, MonthRow } from "@/components/case-rows";
 import { ChainRow } from "@/components/route-chains";
 import {
   ProfileForm,
@@ -748,9 +749,7 @@ function DebugShowcase() {
         <Variant label="Notice (Leerzustand) & ErrorNotice">
           <div className="grid gap-4 lg:grid-cols-2">
             <Board title="Leer">
-              <Notice title="Noch keine Fahrten in diesem Monat.">
-                Bestätigte Verspätungen landen hier.
-              </Notice>
+              <Notice title="Noch keine Fahrten" />
             </Board>
             <Board title="Fehler">
               <ErrorNotice
@@ -784,112 +783,20 @@ function DebugShowcase() {
           </div>
         </Variant>
 
-        <Variant label="Prüfliste · CaseRow (normal, Ausschlussgrund, leaving)">
+        <Variant label="Prüfliste · CaseRow (normal, Ausschlussgrund)">
           <Board title={<>Zu prüfen <Count n={3} /></>}>
-            {CASES.map((c, idx) => (
-              <BoardRow key={c.id} leaving={idx === 2 && false}>
-                <div className="w-14 shrink-0 sm:w-20">
-                  <p className="text-lg leading-tight font-semibold tabular-nums">
-                    {hm(c.planned_dep)}
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    {serviceDate(c.service_date)}
-                  </p>
-                </div>
-                <div className="min-w-0 flex-1 space-y-1">
-                  <p className="text-pretty break-words">
-                    <Route from={c.from_name} to={c.to_name} />
-                  </p>
-                  <LineBadge name={c.line} />
-                  {c.exclusion_hints.length > 0 && (
-                    <p className="flex items-start gap-1.5 text-xs text-sev-2">
-                      <AlertTriangle className="mt-px size-3.5 shrink-0" />
-                      <span>
-                        Gemeldet: {c.exclusion_hints.join(", ")}. Dafür zahlt
-                        die Bahn meist nicht.
-                      </span>
-                    </p>
-                  )}
-                </div>
-                <DelayTile
-                  minutes={c.arr_delay_min ?? 0}
-                  className="hidden sm:inline-flex"
-                />
-                <div className="flex shrink-0 flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-2">
-                  <DelayTile
-                    minutes={c.arr_delay_min ?? 0}
-                    className="sm:hidden"
-                  />
-                  <div className="flex gap-1.5 sm:gap-2">
-                    <Button
-                      variant="outline"
-                      size="icon-row"
-                      className="hover:border-destructive/40 hover:bg-destructive/8 hover:text-destructive"
-                      aria-label="Verwerfen"
-                    >
-                      <X />
-                    </Button>
-                    <Button
-                      size="icon-row"
-                      aria-label="Mitgefahren"
-                    >
-                      <Check strokeWidth={2.5} />
-                    </Button>
-                  </div>
-                </div>
-              </BoardRow>
+            {CASES.map((c) => (
+              <CaseRow key={c.id} c={c} onDecide={() => {}} />
             ))}
           </Board>
         </Variant>
 
-        <Variant label="Monatstafel · Zeilen (normal, beantragt, zählt nicht)">
-          <Board title="Dezember 2026 · 3 Fahrten">
-            <BoardRow>
-              <div className="w-14 shrink-0 text-sm font-medium text-muted-foreground tabular-nums sm:w-20">
-                Mo., 02.12.
-              </div>
-              <div className="min-w-0 flex-1 space-y-1">
-                <p className="text-pretty break-words">
-                  <Route from="Stuttgart Hbf" to="Osterburken" />
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <LineBadge name="MEX18" />
-                </div>
-              </div>
-              <DelayTile minutes={31} />
-            </BoardRow>
-            <BoardRow>
-              <div className="w-14 shrink-0 text-sm font-medium text-muted-foreground tabular-nums sm:w-20">
-                Di., 03.12.
-              </div>
-              <div className="min-w-0 flex-1 space-y-1">
-                <p className="text-pretty break-words">
-                  <Route from="Osterburken" to="Stuttgart Hbf" />
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <LineBadge name="RE8" />
-                  <Stamp>beantragt</Stamp>
-                </div>
-              </div>
-              <DelayTile minutes={62} />
-            </BoardRow>
-            <BoardRow>
-              <div className="w-14 shrink-0 text-sm font-medium text-muted-foreground tabular-nums sm:w-20">
-                Fr., 21.11.
-              </div>
-              <div className="min-w-0 flex-1 space-y-1">
-                <p className="text-pretty break-words">
-                  <Route from="Stuttgart Hbf" to="Osterburken" />
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <LineBadge name="MEX18" />
-                  <span className="text-xs text-muted-foreground">
-                    zählt nicht: Ankunft in Osterburken unter 20 min zu spät
-                  </span>
-                </div>
-              </div>
-              <DelayTile minutes={12} className="opacity-40" />
-            </BoardRow>
+        <Variant label="Monatstafel · Zeilen (normal, beantragt bei gemischtem Monat, zählt nicht)">
+          <Board title="Dezember 2026 · 4 Fahrten">
+            <MonthRow c={CASES[0]} />
+            <MonthRow c={CASES[1]} stamp />
+            <MonthRow c={{ ...CASES[0], arr_delay_min: 12 }} skipped />
+            <MonthRow c={CASES[2]} skipped />
           </Board>
         </Variant>
 

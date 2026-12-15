@@ -95,7 +95,7 @@ export function BoardSkeleton({
             />
             <Skeleton className="h-5 w-12" />
           </div>
-          {tile && <Skeleton className="h-8 w-[4.5rem] rounded-lg" />}
+          {tile && <Skeleton className="h-8 w-14 rounded-lg" />}
         </li>
       ))}
       <li className="sr-only">Lädt …</li>
@@ -132,17 +132,17 @@ export function ErrorNotice({
   onRetry?: () => void;
 }) {
   return (
-    <li className="flex flex-wrap items-start gap-3 px-4 py-6 sm:px-5">
+    <li className="flex items-start gap-3 px-4 py-6 sm:px-5">
       <Megaphone className="mt-0.5 size-4 shrink-0 text-destructive" />
       <div className="min-w-0 flex-1 space-y-0.5 text-sm">
         <p className="font-medium text-pretty">
-          Wegen einer Störung im Betriebsablauf konnte nichts geladen werden.
+          Laden hat nicht geklappt
         </p>
         <p className="text-muted-foreground break-words">{error.message}</p>
       </div>
       {onRetry && (
         <Button variant="outline" size="sm" onClick={onRetry}>
-          <RotateCw /> Erneut versuchen
+          <RotateCw /> Neu laden
         </Button>
       )}
     </li>

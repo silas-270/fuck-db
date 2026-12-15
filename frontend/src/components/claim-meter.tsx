@@ -5,6 +5,7 @@ import Link from "next/link";
 import useSWR, { useSWRConfig } from "swr";
 import { toast } from "sonner";
 import {
+  ChevronRight,
   FileText,
   KeyRound,
   Mail,
@@ -16,6 +17,7 @@ import { api, openFile, uploadReceipt } from "@/lib/api";
 import { buildClaim, sendClaim, type BuiltClaim } from "@/lib/claim-package";
 import { dateTime, dayMonth, euro, monthLabel } from "@/lib/format";
 import { passkeyError } from "@/lib/passkey";
+import { maskIban } from "@/lib/vault";
 import {
   profileComplete,
   useUnlockedProfile,
@@ -38,39 +40,101 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Flip } from "@/components/board";
 import { useStatus } from "@/components/app-shell";
 
 /** Nur was Betrag, Leiste und Knöpfe nicht schon zeigen */
-const STATE: Partial<Record<Claim["phase"], string>> = {
-  gesendet: "beantragt",
-  verfallen: "unter 4 €",
-  verjaehrt: "verjährt",
-};
+function stateText(c: Claim): string | null {
+  switch (c.phase) {
+    case "obergrenze":
+      return `ab ${dayMonth(c.sendable_from)}`;
+    case "gesendet":
+      return "beantragt";
+    case "verfallen":
+      return "unter 4 €";
+    case "verjaehrt":
+      return "verjährt";
+    default:
+      return null;
+  }
+}
 
-/** Entschädigung des Monats: Betrag groß, darunter die Leiste in 1,50-€-Feldern mit Auszahlungsgrenze */
-export function ClaimMeter() {
-  const { month } = useMonth();
+/** Leiste des Monats und darunter der älteste wartende Antrag. Ein Klick auf den öffnet gleich den nächsten Schritt. */
+export function ClaimSection() {
+  const { month, setMonth } = useMonth();
+  const { data: status } = useStatus();
   const { data: c, error } = useSWR<Claim>(`/api/claim?month=${month}`, {
     keepPreviousData: true,
     refreshInterval: 60_000,
   });
-  if (error && !c) return null; // die Monatstafel darunter zeigt die Störung schon
-  if (!c) return <MeterSkeleton />;
-  return <ClaimMeterCard claim={c} stale={c.month !== month} />;
+  const [jump, setJump] = React.useState<string | null>(null); // Monat, dessen Schritt sich öffnen soll
+  const pending = status?.pending_claims ?? [];
+  const first = pending[0];
+  return (
+    <>
+      {c ? (
+        <ClaimMeterCard
+          claim={c}
+          stale={c.month !== month}
+          autoOpen={jump === c.month}
+          onClose={() => setJump(null)}
+        />
+      ) : error ? null : ( // die Monatstafel darunter zeigt die Störung schon
+        <MeterSkeleton />
+      )}
+      {first && first.month !== month && (
+        <PendingClaimBanner
+          month={first.month}
+          phase={first.phase}
+          more={pending.length - 1}
+          onClick={() => {
+            setJump(first.month);
+            setMonth(first.month);
+          }}
+        />
+      )}
+    </>
+  );
 }
 
+type Step = "receipt" | "claim";
+
+/** Was als Nächstes zu tun ist, wenn der Monat vorbei ist */
+function nextStep(c: Claim | undefined): Step | null {
+  if (c?.phase === "beleg_fehlt") return "receipt";
+  if (c?.phase === "bereit") return "claim";
+  return null;
+}
+
+/** Entschädigung des Monats: Betrag groß, darunter die Leiste in 1,50-€-Feldern mit Auszahlungsgrenze.
+    Gelb ist höchstens ein Knopf: das, was gerade zu tun ist. */
 export function ClaimMeterCard({
   claim: c,
   stale = false,
+  autoOpen = false,
+  onClose,
 }: {
   claim: Claim;
   stale?: boolean;
+  /** den nächsten Schritt ohne Klick öffnen */
+  autoOpen?: boolean;
+  onClose?: () => void;
 }) {
-  const onlyReceipt = !!c.receipt && !c.prepared;
+  const [chosen, setChosen] = React.useState<Step | null>(null);
+  const step = chosen ?? (autoOpen ? nextStep(c) : null);
+  const close = () => {
+    setChosen(null);
+    onClose?.();
+  };
+
+  const canUpload =
+    !c.receipt && ["sammeln", "obergrenze", "beleg_fehlt"].includes(c.phase);
+  const canClaim = c.phase === "bereit" || c.phase === "gesendet";
+  const onlyReceipt = !!c.receipt && !canClaim;
+  const state = stateText(c);
+
   return (
     <section
       className={cn(
@@ -92,42 +156,76 @@ export function ClaimMeterCard({
           />
           <span className="text-base text-tafel-foreground/60 sm:text-lg">
             / {euro(c.cap_cents)}
-            {STATE[c.phase] && ` · ${STATE[c.phase]}`}
+            {state && ` · ${state}`}
           </span>
         </p>
         <div
           className={cn(
-            "flex flex-wrap gap-2 empty:hidden *:flex-1 sm:w-auto sm:*:flex-none",
+            "flex gap-2 empty:hidden *:flex-1 sm:w-auto sm:*:flex-none",
             // auf dem Handy volle Breite, außer es ist nur das Rechnungs-Feld: das passt neben den Betrag
             !onlyReceipt && "w-full",
           )}
         >
-          {/* Rechnung da: ihr Feld steht ganz rechts. Fehlt sie: Hochladen zuerst, außer es ist verjährt */}
-          {!c.receipt && c.phase !== "verjaehrt" && <ReceiptDialog claim={c} />}
-          {c.prepared && <ClaimDialog claim={c} />}
-          {c.receipt && <ReceiptDialog claim={c} />}
+          {canUpload && (
+            <Button
+              variant="signal"
+              size="sm"
+              onClick={() => setChosen("receipt")}
+            >
+              <Upload /> Rechnung hochladen
+            </Button>
+          )}
+          {c.phase === "bereit" && (
+            <Button
+              variant="signal"
+              size="sm"
+              onClick={() => setChosen("claim")}
+            >
+              <Mail /> {euro(c.payable_cents)} beantragen
+            </Button>
+          )}
+          {c.phase === "gesendet" && (
+            <Button
+              variant="outline"
+              size="sm"
+              className={ghost}
+              onClick={() => setChosen("claim")}
+            >
+              <Mail /> Antrag ansehen
+            </Button>
+          )}
+          {c.receipt && (
+            <Button
+              variant="outline"
+              size="icon-sm"
+              className={cn(ghost, "flex-none!")}
+              title="Rechnung bearbeiten"
+              aria-label="Rechnung bearbeiten"
+              onClick={() => setChosen("receipt")}
+            >
+              <FileText />
+            </Button>
+          )}
         </div>
       </div>
 
       <Bar c={c} />
-    </section>
-  );
-}
 
-/** Karte unter der Statistik: ein vergangener Monat wartet auf Rechnung oder Versand. Klick springt zum ältesten. */
-export function PendingClaim() {
-  const { month, setMonth } = useMonth();
-  const { data: status } = useStatus();
-  const pending = status?.pending_claims ?? [];
-  const first = pending[0];
-  if (!first || first.month === month) return null;
-  return (
-    <PendingClaimBanner
-      month={first.month}
-      phase={first.phase}
-      more={pending.length - 1}
-      onClick={() => setMonth(first.month)}
-    />
+      <ReceiptDialog
+        claim={c}
+        open={step === "receipt"}
+        onClose={close}
+        onSaved={(saved) => {
+          // Monat vorbei und alles da: gleich weiter zum Senden
+          if (nextStep(saved) === "claim") setChosen("claim");
+          else {
+            toast.success(`Rechnung für ${monthLabel(c.month)} gespeichert`);
+            close();
+          }
+        }}
+      />
+      <ClaimDialog claim={c} open={step === "claim"} onClose={close} />
+    </section>
   );
 }
 
@@ -239,8 +337,17 @@ const RECEIPT_TYPES = [
 const RECEIPT_MAX = 5 * 1024 * 1024;
 
 /** Rechnung des Monats: hochladen, Preis eintragen. Ohne Rechnung rechnet die Leiste mit einer Prognose. */
-function ReceiptDialog({ claim: c }: { claim: Claim }) {
-  const [open, setOpen] = React.useState(false);
+function ReceiptDialog({
+  claim: c,
+  open,
+  onClose,
+  onSaved,
+}: {
+  claim: Claim;
+  open: boolean;
+  onClose: () => void;
+  onSaved: (claim: Claim | undefined) => void;
+}) {
   const [file, setFile] = React.useState<File | null>(null);
   const [fileError, setFileError] = React.useState<string | null>(null);
   const [replacing, setReplacing] = React.useState(false);
@@ -288,10 +395,10 @@ function ReceiptDialog({ claim: c }: { claim: Claim }) {
           method: "POST",
           body: JSON.stringify({ price_cents: cents }),
         });
-      await mutate(`/api/claim?month=${c.month}`);
+      const saved = await mutate<Claim>(`/api/claim?month=${c.month}`);
+      mutate("/api/status"); // wartender Antrag: Rechnung ist jetzt da
       mutate((k) => typeof k === "string" && k.startsWith("/api/claim"));
-      toast.success(`Rechnung für ${monthLabel(c.month)} gespeichert`);
-      setOpen(false);
+      onSaved(saved);
     } catch (e) {
       toast.error("Hat nicht geklappt", { description: (e as Error).message });
     } finally {
@@ -307,36 +414,8 @@ function ReceiptDialog({ claim: c }: { claim: Claim }) {
     }
   }
 
-  const forecast =
-    c.price.source === "vormonat" && c.price.from_month
-      ? `Prognose mit dem Preis aus ${monthLabel(c.price.from_month)}`
-      : c.price.source === "regulaer"
-        ? "Prognose mit dem regulären Preis"
-        : null;
-
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        {r ? (
-          <Button
-            variant="outline"
-            size="icon-sm"
-            className={cn(ghost, "flex-none!")}
-            title="Rechnung bearbeiten"
-            aria-label="Rechnung bearbeiten"
-          >
-            <FileText />
-          </Button>
-        ) : (
-          <Button
-            variant="signal"
-            size="sm"
-            title={forecast ?? undefined}
-          >
-            <Upload /> Rechnung hochladen
-          </Button>
-        )}
-      </DialogTrigger>
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-sm" aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>Rechnung {monthLabel(c.month)}</DialogTitle>
@@ -444,28 +523,113 @@ function FileRow({
   );
 }
 
-/** Antrag ansehen und senden. Alles mit Profil entsteht hier im Browser (Profil muss entsperrt sein);
- *  „Bestätigen und senden“ lässt den Passkey genau diese Sendung signieren. */
-function ClaimDialog({ claim: c }: { claim: Claim }) {
-  const [open, setOpen] = React.useState(false);
+/** Antrag bestätigen oder, wenn verschickt, ansehen. Alles mit Profil entsteht hier im Browser (Profil muss
+ *  entsperrt sein); „Mit Passkey senden“ lässt den Passkey genau diese Sendung signieren. */
+function ClaimDialog({
+  claim: c,
+  open,
+  onClose,
+}: {
+  claim: Claim;
+  open: boolean;
+  onClose: () => void;
+}) {
   const profile = useUnlockedProfile();
   const unlocking = useUnlocking();
-  const { mutate } = useSWRConfig();
-  const [cc, setCc] = React.useState(true);
-  const [busy, setBusy] = React.useState(false);
   const { data: state } = useSWR<ProfileState>(open ? "/api/profile" : null, {
     revalidateOnFocus: false,
   });
   const { data: b, error } = useSWR<BuiltClaim, Error>(
     open && profile && profileComplete(profile)
-      ? ["claim-built", c.month, JSON.stringify(profile)]
+      ? [
+          "claim-built",
+          c.month,
+          c.payable_cents,
+          c.receipt?.uploaded_at,
+          JSON.stringify(profile),
+        ]
       : null,
     () => buildClaim(c.month, profile!),
     { revalidateOnFocus: false },
   );
 
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>
+            {c.sent_at
+              ? `Antrag ${monthLabel(c.month)}`
+              : `${euro(c.payable_cents)} beantragen`}
+          </DialogTitle>
+          <DialogDescription>
+            {c.sent_at
+              ? `Verschickt am ${dateTime(c.sent_at)}`
+              : `${monthLabel(c.month)} · ${c.cases} ${c.cases === 1 ? "Fahrt" : "Fahrten"}`}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="min-w-0 space-y-4 text-sm">
+          {!profile ? (
+            !state || unlocking ? (
+              <Skeleton className="h-20 w-full" />
+            ) : !state.profile ? (
+              <>
+                <p>Dafür braucht die Bahn Name, Adresse und IBAN.</p>
+                <Button asChild>
+                  <Link href="/konto/">Profil anlegen</Link>
+                </Button>
+              </>
+            ) : (
+              <>
+                <p>Dein Profil ist verschlüsselt. Bitte einmal entsperren.</p>
+                <UnlockControls state={state} />
+              </>
+            )
+          ) : !profileComplete(profile) ? (
+            <>
+              <p>Im Profil fehlen noch Angaben.</p>
+              <Button asChild>
+                <Link href="/konto/">Profil ergänzen</Link>
+              </Button>
+            </>
+          ) : error ? (
+            <FormError>{error.message}</FormError>
+          ) : !b ? (
+            <Skeleton className="h-40 w-full" />
+          ) : c.phase === "bereit" ? (
+            <ConfirmClaim
+              claim={c}
+              built={b}
+              iban={profile.iban}
+              onSent={onClose}
+            />
+          ) : (
+            <ClaimDetails month={c.month} built={b} />
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Das Wichtigste vor dem Senden; Brief, Anhänge und Kopie liegen hinter einer Zeile */
+function ConfirmClaim({
+  claim: c,
+  built: b,
+  iban,
+  onSent,
+}: {
+  claim: Claim;
+  built: BuiltClaim;
+  iban: string;
+  onSent: () => void;
+}) {
+  const { mutate } = useSWRConfig();
+  const [cc, setCc] = React.useState(true);
+  const [details, setDetails] = React.useState(false);
+  const [busy, setBusy] = React.useState(false);
+
   async function send() {
-    if (!b) return;
     setBusy(true);
     try {
       await sendClaim(b, cc);
@@ -474,9 +638,9 @@ function ClaimDialog({ claim: c }: { claim: Claim }) {
           ? `Eine Kopie geht an ${b.replyTo}.`
           : `Antworten der Bahn kommen an ${b.replyTo}.`,
       });
-      setOpen(false);
+      onSent();
       mutate(`/api/claim?month=${c.month}`);
-      mutate("/api/status"); // Karte „Ausstehender Antrag“ aktualisieren
+      mutate("/api/status"); // Banner „Ausstehender Antrag“ aktualisieren
     } catch (e) {
       const msg = passkeyError(e);
       if (msg) toast.error("Nicht verschickt", { description: msg });
@@ -485,136 +649,96 @@ function ClaimDialog({ claim: c }: { claim: Claim }) {
     }
   }
 
+  return (
+    <>
+      <dl className="divide-y divide-rule rounded-lg border bg-card px-3">
+        {[
+          ["Auszahlung auf", maskIban(iban)],
+          ["Antwort an", b.replyTo],
+        ].map(([label, value]) => (
+          <div key={label} className="flex justify-between gap-4 py-2.5">
+            <dt className="shrink-0 text-muted-foreground">{label}</dt>
+            <dd className="min-w-0 truncate font-medium" title={value}>
+              {value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <button
+        type="button"
+        aria-expanded={details}
+        onClick={() => setDetails(!details)}
+        className="flex items-center gap-1 rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring"
+      >
+        Antrag und Anhänge ansehen
+        <ChevronRight
+          className={cn("size-4 transition-transform", details && "rotate-90")}
+        />
+      </button>
+      {details && (
+        <>
+          <ClaimDetails month={c.month} built={b} />
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={cc}
+              onChange={(e) => setCc(e.target.checked)}
+              className="size-4"
+            />
+            Kopie an mich
+          </label>
+        </>
+      )}
+      <Button onClick={send} busy={busy} className="w-full">
+        <KeyRound /> Mit Passkey senden
+      </Button>
+    </>
+  );
+}
+
+/** Was die Bahn bekommt: Anhänge und Brief */
+function ClaimDetails({
+  month,
+  built: b,
+}: {
+  month: string;
+  built: BuiltClaim;
+}) {
   const openBlob = (data: BlobPart, type: string) => {
     const url = URL.createObjectURL(new Blob([data], { type }));
     window.open(url, "_blank");
   };
-
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        {/* ohne Rechnung ist Hochladen der nächste Schritt, der Antrag tritt zurück */}
-        <Button
-          variant={c.receipt ? "signal" : "outline"}
-          size="sm"
-          className={c.receipt ? undefined : ghost}
-        >
-          <Mail /> {c.phase === "bereit" ? "Antrag senden" : "Antrag ansehen"}
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>Antrag {monthLabel(c.month)}</DialogTitle>
-          <DialogDescription>
-            {c.sent_at
-              ? `Verschickt am ${dateTime(c.sent_at)}`
-              : b
-                ? `An ${b.pkg.to}${c.phase === "obergrenze" ? ` · sendbar ab ${dayMonth(c.sendable_from)}` : ""}`
-                : " "}
-          </DialogDescription>
-        </DialogHeader>
-        {!profile ? (
-          !state || unlocking ? (
-            <Skeleton className="h-20 w-full" />
-          ) : !state.profile ? (
-            <div className="space-y-3 text-sm">
-              <p>
-                Für den Antrag braucht die Bahn Name, Adresse und IBAN. Die
-                stehen in deinem Profil, das es noch nicht gibt.
-              </p>
-              <Button asChild>
-                <Link href="/konto/">Profil anlegen</Link>
-              </Button>
-            </div>
-          ) : (
-            <div className="space-y-3 text-sm">
-              <p>
-                Der Antrag enthält dein Profil (Name, Adresse, IBAN). Es ist
-                verschlüsselt; zum Ansehen bitte entsperren.
-              </p>
-              <UnlockControls state={state} />
-            </div>
-          )
-        ) : !profileComplete(profile) ? (
-          <div className="space-y-3 text-sm">
-            <p>
-              Im Profil fehlen noch Angaben für den Antrag (Name, Adresse, IBAN
-              …).
-            </p>
-            <Button asChild>
-              <Link href="/konto/">Profil ergänzen</Link>
-            </Button>
-          </div>
-        ) : error ? (
-          <p className="text-sm text-destructive">{error.message}</p>
-        ) : !b ? (
-          <Skeleton className="h-72 w-full" />
-        ) : (
-          <div className="space-y-3 text-sm">
-            <p className="break-words">
-              <span className="text-muted-foreground">Betreff:</span>{" "}
-              <span className="font-medium">{b.subject}</span>
-            </p>
-            <div className="grid gap-1.5 sm:grid-cols-3">
-              <FileButton
-                label="EU-Formular"
-                onClick={() => openBlob(b.pdf, "application/pdf")}
-              />
-              <FileButton
-                label="Aufstellung"
-                onClick={() => openBlob(b.appendix, "text/plain;charset=utf-8")}
-              />
-              {b.pkg.receipt ? (
-                <FileButton
-                  label="Rechnung"
-                  onClick={() =>
-                    openFile(`/api/receipts/${c.month}/file`).catch((e) =>
-                      toast.error((e as Error).message),
-                    )
-                  }
-                />
-              ) : (
-                <div className="flex items-center gap-2 rounded-lg border border-sev-2/40 px-3 py-2 text-sev-2">
-                  <FileText className="size-4 shrink-0" />
-                  <span className="font-medium">Rechnung fehlt noch</span>
-                </div>
-              )}
-            </div>
-            <pre className="max-h-[45vh] overflow-auto rounded-lg border bg-muted/50 p-4 font-sans text-sm leading-relaxed break-words whitespace-pre-wrap">
-              {b.body}
-            </pre>
-            {c.phase === "bereit" && (
-              <div className="space-y-3 border-t pt-3">
-                <p className="text-muted-foreground">
-                  Antworten der Bahn gehen an{" "}
-                  <span className="font-medium text-foreground">
-                    {b.replyTo}
-                  </span>
-                  .
-                </p>
-                <label className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={cc}
-                    onChange={(e) => setCc(e.target.checked)}
-                    className="size-4"
-                  />
-                  Kopie an mich (zeigt der Bahn, dass du selbst beteiligt bist,
-                  und ist dein Nachweis)
-                </label>
-                <Button
-                  onClick={send}
-                  busy={busy}
-                  className="w-full sm:w-auto"
-                >
-                  <KeyRound /> Bestätigen und senden
-                </Button>
-              </div>
-            )}
-          </div>
+    <div className="space-y-3">
+      <div className="grid gap-1.5 sm:grid-cols-3">
+        <FileButton
+          label="Formular"
+          onClick={() => openBlob(b.pdf, "application/pdf")}
+        />
+        <FileButton
+          label="Fahrten"
+          onClick={() => openBlob(b.appendix, "text/plain;charset=utf-8")}
+        />
+        {b.pkg.receipt && (
+          <FileButton
+            label="Rechnung"
+            onClick={() =>
+              openFile(`/api/receipts/${month}/file`).catch((e) =>
+                toast.error((e as Error).message),
+              )
+            }
+          />
         )}
-      </DialogContent>
-    </Dialog>
+      </div>
+      <div className="max-h-[35vh] space-y-3 overflow-auto rounded-lg border bg-card p-3 leading-relaxed">
+        <p className="text-muted-foreground break-words">
+          An {b.pkg.to}
+          <br />
+          {b.subject}
+        </p>
+        <p className="break-words whitespace-pre-wrap">{b.body}</p>
+      </div>
+    </div>
   );
 }
 

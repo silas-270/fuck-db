@@ -41,14 +41,14 @@ export function AuthGate({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-/** Rahmen für Login und Einladung: Logo, Überschrift, schmale Spalte */
+/** Rahmen für Login (nur Logo) und Einladung (mit Überschrift), schmale Spalte */
 export function AuthFrame({
   title,
   lead,
   children,
 }: {
-  title: string;
-  lead: React.ReactNode;
+  title?: string;
+  lead?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
@@ -56,12 +56,18 @@ export function AuthFrame({
       <main className="flex flex-1 items-center justify-center p-4">
         <div className="w-full max-w-sm">
           <Logo size="lg" />
-          <h1 className="mt-10 text-2xl font-semibold tracking-tight">
-            {title}
-          </h1>
-          <div className="mt-1 text-sm text-pretty text-muted-foreground">
-            {lead}
-          </div>
+          {title ? (
+            <h1 className="mt-10 text-2xl font-semibold tracking-tight">
+              {title}
+            </h1>
+          ) : (
+            <h1 className="sr-only">Anmelden</h1>
+          )}
+          {lead && (
+            <div className="mt-1 text-sm text-pretty text-muted-foreground">
+              {lead}
+            </div>
+          )}
           {children}
         </div>
       </main>
@@ -87,11 +93,8 @@ export function Login() {
   }
 
   return (
-    <AuthFrame
-      title="Bitte einsteigen."
-      lead="Verspätungen erkennen, prüfen, Geld zurückholen."
-    >
-      <div className="mt-6 grid gap-4">
+    <AuthFrame>
+      <div className="mt-10 grid gap-4">
         {!supported && (
           <FormError>
             Dieser Browser kann keine Passkeys.

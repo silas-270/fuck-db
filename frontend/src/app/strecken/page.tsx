@@ -44,9 +44,7 @@ export default function WatchesPage() {
         ) : !watches ? (
           <BoardSkeleton rows={2} tile={false} />
         ) : watches.length === 0 ? (
-          <Notice title="Noch keine Strecke. Der Tracker wartet auf Fahrgäste.">
-            Leg deine Pendelstrecke an, dann wird jeder Nahverkehrszug darauf beobachtet.
-          </Notice>
+          <Notice title="Noch keine Strecke" />
         ) : (
           watches.map((w) => (
             <BoardRow key={w.id}>

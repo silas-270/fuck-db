@@ -14,7 +14,7 @@ import {
 
 import { api, openFile, uploadReceipt } from "@/lib/api";
 import { buildClaim, sendClaim, type BuiltClaim } from "@/lib/claim-package";
-import { dateTime, dayMonth, duration, euro, monthLabel } from "@/lib/format";
+import { dateTime, dayMonth, euro, monthLabel } from "@/lib/format";
 import { passkeyError } from "@/lib/passkey";
 import {
   profileComplete,
@@ -43,28 +43,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Flip } from "@/components/board";
 import { useStatus } from "@/components/app-shell";
 
-/** Was gerade Sache ist, in einem Satz */
-function headline(c: Claim): string {
-  const send = dayMonth(c.sendable_from);
-  switch (c.phase) {
-    case "sammeln":
-      if (!c.due && c.min_for_due !== null)
-        return `Noch ${duration(c.min_for_due - c.total_min)} Verspätung, dann zahlt die Bahn`;
-      return `Noch ${duration(Math.max(0, c.min_for_cap - c.total_min))} bis zur Obergrenze · Antrag geht am ${send} raus`;
-    case "obergrenze":
-      return `Obergrenze erreicht · der Antrag steht und geht am ${send} raus`;
-    case "beleg_fehlt":
-      return "Der Antrag steht, es fehlt nur noch die Rechnung";
-    case "bereit":
-      return "Antrag fertig zum Senden";
-    case "verfallen":
-      return "Unter 4 €: für diesen Monat zahlt die Bahn nichts";
-    case "verjaehrt":
-      return "Verjährt: ein Jahr nach Monatsende ist Schluss";
-    case "gesendet":
-      return "Beantragt";
-  }
-}
+/** Nur was Betrag, Leiste und Knöpfe nicht schon zeigen */
+const STATE: Partial<Record<Claim["phase"], string>> = {
+  gesendet: "beantragt",
+  verfallen: "unter 4 €",
+  verjaehrt: "verjährt",
+};
 
 /** Entschädigung des Monats: Betrag groß, darunter die Leiste in 1,50-€-Feldern mit Auszahlungsgrenze */
 export function ClaimMeter() {
@@ -93,36 +77,25 @@ export function ClaimMeterCard({
       )}
       aria-label={`Entschädigung ${monthLabel(c.month)}`}
     >
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div>
-          <p className="text-sm text-tafel-foreground/70">
-            Entschädigung {monthLabel(c.month)}
-          </p>
-          <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <Flip
-              value={euro(c.payable_cents)}
-              className="text-4xl font-bold tracking-tight text-gelb sm:text-5xl"
-            />
-            <span className="text-lg text-tafel-foreground/60">
-              von {euro(c.cap_cents)}
-            </span>
-          </p>
-        </div>
-        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-          <ReceiptDialog claim={c} />
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <p className="flex flex-wrap items-baseline gap-x-2">
+          <Flip
+            value={euro(c.payable_cents)}
+            className="text-4xl font-bold tracking-tight text-gelb sm:text-5xl"
+          />
+          <span className="text-base text-tafel-foreground/60 sm:text-lg">
+            / {euro(c.cap_cents)}
+            {STATE[c.phase] && ` · ${STATE[c.phase]}`}
+          </span>
+        </p>
+        <div className="flex w-full flex-wrap gap-2 empty:hidden *:flex-1 sm:w-auto sm:*:flex-none">
+          {/* verjährt: eine Rechnung ändert nichts mehr */}
+          {(c.receipt || c.phase !== "verjaehrt") && <ReceiptDialog claim={c} />}
           {c.prepared && <ClaimDialog claim={c} />}
         </div>
       </div>
 
       <Bar c={c} />
-
-      <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 text-sm">
-        <p className="font-medium">{headline(c)}</p>
-        <p className="text-tafel-foreground/70">
-          {c.cases} {c.cases === 1 ? "Fahrt" : "Fahrten"} ·{" "}
-          {duration(c.total_min)} · je volle Stunde {euro(c.rate_cents)}
-        </p>
-      </div>
     </section>
   );
 }
@@ -181,8 +154,14 @@ function Bar({ c }: { c: Claim }) {
   const mark = (c.bagatelle_cents / c.cap_cents) * 100;
 
   return (
-    <div className="space-y-1.5">
-      <div className="relative">
+    <div
+      className="relative"
+      title={
+        c.min_for_due !== null
+          ? `Strich: über ${euro(c.bagatelle_cents)} wird ausgezahlt`
+          : undefined
+      }
+    >
         <div
           className="flex gap-1"
           role="img"
@@ -217,18 +196,6 @@ function Bar({ c }: { c: Claim }) {
             style={{ left: `${mark}%` }}
           />
         )}
-      </div>
-      <div className="relative min-h-4 text-xs text-tafel-foreground/70 sm:h-4">
-        {c.min_for_due !== null && (
-          <span
-            className="block sm:absolute sm:-translate-x-1/2 sm:whitespace-nowrap"
-            style={{ left: `${mark}%` }}
-          >
-            über {euro(c.bagatelle_cents)} wird ausgezahlt
-          </span>
-        )}
-        <span className="absolute right-0 hidden sm:inline">Obergrenze</span>
-      </div>
     </div>
   );
 }
@@ -239,12 +206,8 @@ export function MeterSkeleton() {
       className="space-y-5 rounded-xl bg-tafel px-5 py-5 sm:px-6"
       aria-hidden
     >
-      <div className="space-y-2">
-        <Skeleton className="h-4 w-48 bg-tafel-foreground/10" />
-        <Skeleton className="h-12 w-56 bg-tafel-foreground/10" />
-      </div>
+      <Skeleton className="h-10 w-56 bg-tafel-foreground/10 sm:h-12" />
       <Skeleton className="h-7 w-full bg-tafel-foreground/10" />
-      <Skeleton className="h-4 w-2/3 bg-tafel-foreground/10" />
     </div>
   );
 }
@@ -466,9 +429,11 @@ function ClaimDialog({ claim: c }: { claim: Claim }) {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
+        {/* ohne Rechnung ist Hochladen der nächste Schritt, der Antrag tritt zurück */}
         <Button
-          variant="signal"
+          variant={c.receipt ? "signal" : "outline"}
           size="sm"
+          className={c.receipt ? undefined : ghost}
         >
           <Mail /> {c.phase === "bereit" ? "Antrag senden" : "Antrag ansehen"}
         </Button>
@@ -480,7 +445,7 @@ function ClaimDialog({ claim: c }: { claim: Claim }) {
             {c.sent_at
               ? `Verschickt am ${dateTime(c.sent_at)}`
               : b
-                ? `An ${b.pkg.to}`
+                ? `An ${b.pkg.to}${c.phase === "obergrenze" ? ` · sendbar ab ${dayMonth(c.sendable_from)}` : ""}`
                 : " "}
           </DialogDescription>
         </DialogHeader>

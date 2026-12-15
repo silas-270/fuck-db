@@ -36,7 +36,7 @@ export function health(st: Status): {
   if (age === null || age > 5)
     return {
       ok: false,
-      problem: "Der Tracker fragt gerade keine Züge ab.",
+      problem: "Tracker steht",
       since: tick,
     };
   if (
@@ -45,7 +45,7 @@ export function health(st: Status): {
   )
     return {
       ok: false,
-      problem: "Die Bahn-Schnittstelle antwortet nicht.",
+      problem: "Bahn antwortet nicht",
       since: src.last_ok_at,
     };
   return { ok: true, problem: null, since: tick };

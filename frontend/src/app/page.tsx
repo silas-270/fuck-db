@@ -109,8 +109,9 @@ export default function BoardPage() {
           icon={AlertTriangle}
           title={`Betriebsstörung: ${h.problem}`}
         >
-          Neue Verspätungen werden erst wieder erkannt, wenn das behoben ist
-          {h.since && ` (zuletzt ok: ${dateTime(h.since)})`}.
+          {h.since
+            ? `Verspätungen fehlen seit ${dateTime(h.since)}`
+            : "Neue Verspätungen fehlen"}
         </Banner>
       )}
 

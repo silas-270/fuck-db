@@ -200,8 +200,7 @@ function FreshLink({ invite }: { invite: NewInvite }) {
   return (
     <div className="rounded-xl border bg-card p-4">
       <p className="text-sm font-medium">
-        Neuer Link: jetzt kopieren und schicken, er wird nicht noch einmal
-        angezeigt. Gilt 7 Tage für ein Konto.
+        Link nur jetzt sichtbar. Gilt 7 Tage für ein Konto.
       </p>
       <div className="mt-3 flex gap-2">
         <Input

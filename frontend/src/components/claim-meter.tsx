@@ -163,8 +163,8 @@ export function PendingClaimBanner({
       onClick={onClick}
     >
       {monthLabel(month)} ·{" "}
-      {phase === "bereit" ? "fertig zum Senden" : "es fehlt noch die Rechnung"}
-      {more > 0 && ` · und ${more} weitere${more === 1 ? "r" : ""}`}
+      {phase === "bereit" ? "bereit zum Senden" : "Rechnung fehlt"}
+      {more > 0 && ` · ${more} weitere${more === 1 ? "r" : ""}`}
     </Banner>
   );
 }

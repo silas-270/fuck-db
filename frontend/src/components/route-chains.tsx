@@ -4,7 +4,7 @@ import type { Chain, ChainLeg } from "@/lib/types";
 import { hm } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { BoardRow } from "@/components/board";
-import { DelayTile, LineBadge } from "@/components/bits";
+import { DelayTile, LineBadge, RouteArrow } from "@/components/bits";
 import { DepartureCell } from "@/components/case-rows";
 
 const STATUS: Record<Chain["status"], string> = {
@@ -24,7 +24,10 @@ export function ChainRow({ c }: { c: Chain }) {
           {c.route.map((s, i) => (
             <span key={i}>
               {i > 0 && (
-                <span className="font-normal text-muted-foreground"> → </span>
+                <>
+                  {" "}
+                  <RouteArrow />{" "}
+                </>
               )}
               <span
                 className={cn(

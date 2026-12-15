@@ -1,4 +1,4 @@
-import { Check } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, Check } from "lucide-react";
 
 import { lineColor, severity } from "@/lib/look";
 import { cn } from "@/lib/utils";
@@ -47,6 +47,18 @@ export function DelayTile({
   );
 }
 
+/** Pfeil zwischen zwei Halten, so groß wie die Schrift und mittig zur Höhe der Großbuchstaben (Rubik: 0,7 em) */
+export function RouteArrow({ both = false }: { both?: boolean }) {
+  const Icon = both ? ArrowLeftRight : ArrowRight;
+  return (
+    <Icon
+      role="img"
+      aria-label={both ? "hin und zurück" : "nach"}
+      className="inline size-[1em] align-[-0.15em] text-muted-foreground"
+    />
+  );
+}
+
 export function Route({
   from,
   to,
@@ -58,11 +70,7 @@ export function Route({
 }) {
   return (
     <span className="font-semibold">
-      {from}{" "}
-      <span className="font-normal text-muted-foreground">
-        {both ? "⇄" : "→"}
-      </span>{" "}
-      {to}
+      {from} <RouteArrow both={both} /> {to}
     </span>
   );
 }

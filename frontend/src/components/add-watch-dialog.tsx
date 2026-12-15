@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { StationPicker } from "@/components/station-picker";
-import { LineBadge } from "@/components/bits";
+import { LineBadge, RouteArrow } from "@/components/bits";
 import { useStatus } from "@/components/app-shell";
 
 export function AddWatchDialog({ onAdded }: { onAdded: () => void }) {
@@ -155,10 +155,8 @@ function AddWatchForm({ onDone }: { onDone: () => void }) {
               )}
               {missing.map((k) => (
                 <p key={k} className="text-destructive">
-                  {k === "fwd"
-                    ? `${from.name} → ${to.name}`
-                    : `${to.name} → ${from.name}`}
-                  : kein direkter Nahverkehrszug.
+                  {k === "fwd" ? from.name : to.name} <RouteArrow />{" "}
+                  {k === "fwd" ? to.name : from.name}: kein direkter Nahverkehrszug.
                 </p>
               ))}
               {missing.length > 0 && status?.demo && (

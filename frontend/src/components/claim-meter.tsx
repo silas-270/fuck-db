@@ -8,8 +8,8 @@ import {
   FileText,
   KeyRound,
   Mail,
-  Receipt,
   Upload,
+  X,
 } from "lucide-react";
 
 import { api, openFile, uploadReceipt } from "@/lib/api";
@@ -26,8 +26,9 @@ import { UnlockControls } from "@/components/profile-board";
 import type { Claim } from "@/lib/types";
 import { useMonth } from "@/lib/use-month";
 import { cn } from "@/lib/utils";
-import { Banner } from "@/components/banner";
+import { Banner, FormError } from "@/components/banner";
 import { Button } from "@/components/ui/button";
+import { FileDrop } from "@/components/ui/file-drop";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -69,6 +70,7 @@ export function ClaimMeterCard({
   claim: Claim;
   stale?: boolean;
 }) {
+  const onlyReceipt = !!c.receipt && !c.prepared;
   return (
     <section
       className={cn(
@@ -77,7 +79,12 @@ export function ClaimMeterCard({
       )}
       aria-label={`Entschädigung ${monthLabel(c.month)}`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+      <div
+        className={cn(
+          "flex items-center justify-between gap-x-2 gap-y-3 sm:flex-nowrap",
+          !onlyReceipt && "flex-wrap",
+        )}
+      >
         <p className="flex flex-wrap items-baseline gap-x-2">
           <Flip
             value={euro(c.payable_cents)}
@@ -88,10 +95,17 @@ export function ClaimMeterCard({
             {STATE[c.phase] && ` · ${STATE[c.phase]}`}
           </span>
         </p>
-        <div className="flex w-full flex-wrap gap-2 empty:hidden *:flex-1 sm:w-auto sm:*:flex-none">
-          {/* verjährt: eine Rechnung ändert nichts mehr */}
-          {(c.receipt || c.phase !== "verjaehrt") && <ReceiptDialog claim={c} />}
+        <div
+          className={cn(
+            "flex flex-wrap gap-2 empty:hidden *:flex-1 sm:w-auto sm:*:flex-none",
+            // auf dem Handy volle Breite, außer es ist nur das Rechnungs-Feld: das passt neben den Betrag
+            !onlyReceipt && "w-full",
+          )}
+        >
+          {/* Rechnung da: ihr Feld steht ganz rechts. Fehlt sie: Hochladen zuerst, außer es ist verjährt */}
+          {!c.receipt && c.phase !== "verjaehrt" && <ReceiptDialog claim={c} />}
           {c.prepared && <ClaimDialog claim={c} />}
+          {c.receipt && <ReceiptDialog claim={c} />}
         </div>
       </div>
 
@@ -215,33 +229,54 @@ export function MeterSkeleton() {
 const ghost =
   "border-tafel-foreground/25 bg-transparent text-tafel-foreground hover:bg-tafel-foreground/10 hover:text-tafel-foreground";
 
+const RECEIPT_TYPES = [
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/gif",
+  "image/tiff",
+];
+const RECEIPT_MAX = 5 * 1024 * 1024;
+
 /** Rechnung des Monats: hochladen, Preis eintragen. Ohne Rechnung rechnet die Leiste mit einer Prognose. */
 function ReceiptDialog({ claim: c }: { claim: Claim }) {
   const [open, setOpen] = React.useState(false);
   const [file, setFile] = React.useState<File | null>(null);
+  const [fileError, setFileError] = React.useState<string | null>(null);
+  const [replacing, setReplacing] = React.useState(false);
   const [price, setPrice] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const { mutate } = useSWRConfig();
   const r = c.receipt;
+  const known = c.price.cents;
 
   React.useEffect(() => {
     if (open) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setFile(null);
-      // mit Rechnung: deren Preis zum Ändern; ohne: leer, dann gilt der bisherige Preis
-      setPrice(r ? (r.price_cents / 100).toFixed(2).replace(".", ",") : "");
+      setFileError(null);
+      setReplacing(false);
+      // Preis der Rechnung, sonst der bisherige als Vorschlag
+      setPrice(
+        ((r?.price_cents ?? known) / 100).toFixed(2).replace(".", ","),
+      );
     }
-  }, [open, r]);
+  }, [open, r, known]);
 
-  const empty = price.trim() === "";
-  const cents = empty
-    ? null
-    : Math.round(Number(price.replace(/\s|€/g, "").replace(",", ".")) * 100);
-  const priceOk =
-    cents === null
-      ? !r
-      : Number.isFinite(cents) && cents >= 100 && cents <= 20_000;
-  const effective = cents ?? c.price.cents; // was am Ende gilt
+  function pick(f: File) {
+    const problem = !RECEIPT_TYPES.includes(f.type)
+      ? "Nur PDF oder Bild"
+      : f.size > RECEIPT_MAX
+        ? "Datei ist größer als 5 MB"
+        : null;
+    setFileError(problem);
+    if (!problem) setFile(f);
+  }
+
+  const cents = Math.round(
+    Number(price.replace(/\s|€/g, "").replace(",", ".")) * 100,
+  );
+  const priceOk = Number.isFinite(cents) && cents >= 100 && cents <= 20_000;
   const changed = file !== null || (r !== null && cents !== r.price_cents);
 
   async function save() {
@@ -251,7 +286,7 @@ function ReceiptDialog({ claim: c }: { claim: Claim }) {
       else
         await api(`/api/receipts/${c.month}/price`, {
           method: "POST",
-          body: JSON.stringify({ price_cents: effective }),
+          body: JSON.stringify({ price_cents: cents }),
         });
       await mutate(`/api/claim?month=${c.month}`);
       mutate((k) => typeof k === "string" && k.startsWith("/api/claim"));
@@ -285,10 +320,12 @@ function ReceiptDialog({ claim: c }: { claim: Claim }) {
         {r ? (
           <Button
             variant="outline"
-            size="sm"
-            className={ghost}
+            size="icon-sm"
+            className={cn(ghost, "flex-none!")}
+            title="Rechnung bearbeiten"
+            aria-label="Rechnung bearbeiten"
           >
-            <Receipt /> 25 % von {euro(c.price.cents)}
+            <FileText />
           </Button>
         ) : (
           <Button
@@ -300,42 +337,43 @@ function ReceiptDialog({ claim: c }: { claim: Claim }) {
           </Button>
         )}
       </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-sm" aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>Rechnung {monthLabel(c.month)}</DialogTitle>
-          <DialogDescription>
-            Das Deutschland-Ticket hat keinen Preisaufdruck, deshalb geht die
-            Rechnung mit dem Antrag raus. Der gezahlte Preis bestimmt die
-            Obergrenze (25 %).
-            {forecast && ` Bis dahin: ${forecast} (${euro(c.price.cents)}).`}
-          </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4">
-          {r && (
-            <button
-              type="button"
-              onClick={view}
-              className="flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-left text-sm hover:bg-accent"
-            >
-              <FileText className="size-4 shrink-0 text-muted-foreground" />
-              <span className="min-w-0 flex-1 truncate font-medium">
-                {r.filename}
-              </span>
-              <span className="text-muted-foreground">ansehen</span>
-            </button>
-          )}
-          <div className="space-y-1.5">
-            <Label htmlFor="receipt-file">{r ? "Andere Datei" : "Datei"}</Label>
-            <Input
-              id="receipt-file"
-              type="file"
-              accept="application/pdf,image/jpeg,image/png,image/gif,image/tiff"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            />
-            <p className="text-xs text-muted-foreground">
-              PDF oder Bild, höchstens 5 MB
-            </p>
+        <div className="min-w-0 space-y-4">
+          <div className="space-y-2">
+            {file ? (
+              <FileRow name={file.name}>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Datei entfernen"
+                  onClick={() => setFile(null)}
+                >
+                  <X />
+                </Button>
+              </FileRow>
+            ) : r && !replacing ? (
+              <FileRow name={r.filename} onOpen={view}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setReplacing(true)}
+                >
+                  Ersetzen
+                </Button>
+              </FileRow>
+            ) : (
+              <FileDrop
+                accept={RECEIPT_TYPES.join(",")}
+                label="Datei auswählen"
+                hint="PDF oder Bild, bis 5 MB"
+                onFile={pick}
+              />
+            )}
+            {fileError && <FormError>{fileError}</FormError>}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="receipt-price">Gezahlter Preis</Label>
@@ -344,7 +382,6 @@ function ReceiptDialog({ claim: c }: { claim: Claim }) {
                 id="receipt-price"
                 inputMode="decimal"
                 value={price}
-                placeholder={(c.price.cents / 100).toFixed(2).replace(".", ",")}
                 onChange={(e) => setPrice(e.target.value)}
                 aria-invalid={!priceOk}
                 className="pr-8"
@@ -353,16 +390,6 @@ function ReceiptDialog({ claim: c }: { claim: Claim }) {
                 €
               </span>
             </div>
-            <p className="text-xs text-muted-foreground">
-              {r === null && empty
-                ? `Leer lassen: es gilt der bisherige Preis von ${euro(c.price.cents)}${
-                    c.price.from_month
-                      ? ` (aus ${monthLabel(c.price.from_month)})`
-                      : " (regulärer Preis)"
-                  }. `
-                : ""}
-              {priceOk && `Obergrenze: ${euro(Math.floor(effective / 4))}`}
-            </p>
           </div>
         </div>
 
@@ -377,6 +404,43 @@ function ReceiptDialog({ claim: c }: { claim: Claim }) {
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Gewählte oder gespeicherte Datei; mit onOpen lässt sie sich ansehen */
+function FileRow({
+  name,
+  onOpen,
+  children,
+}: {
+  name: string;
+  onOpen?: () => void;
+  children: React.ReactNode;
+}) {
+  const label = (
+    <>
+      <FileText className="size-4 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 truncate">{name}</span>
+    </>
+  );
+  const cls =
+    "flex min-w-0 flex-1 items-center gap-2.5 text-left text-sm font-medium";
+  return (
+    <div className="flex items-center gap-2 rounded-lg border bg-card py-2 pr-2 pl-3">
+      {onOpen ? (
+        <button
+          type="button"
+          onClick={onOpen}
+          title="Ansehen"
+          className={cn(cls, "underline-offset-4 hover:underline")}
+        >
+          {label}
+        </button>
+      ) : (
+        <span className={cls}>{label}</span>
+      )}
+      {children}
+    </div>
   );
 }
 

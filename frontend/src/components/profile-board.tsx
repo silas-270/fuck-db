@@ -62,7 +62,7 @@ export function ProfileBoard() {
         aside={
           profile &&
           !editing &&
-          profileComplete(profile) && (
+          (profileComplete(profile) ? (
             <Button
               variant="outline"
               size="icon-sm"
@@ -72,7 +72,11 @@ export function ProfileBoard() {
             >
               <Pencil />
             </Button>
-          )
+          ) : (
+            <Button size="sm" onClick={() => setEditing(true)}>
+              Ergänzen
+            </Button>
+          ))
         }
       >
         {error ? (
@@ -85,12 +89,12 @@ export function ProfileBoard() {
           <BoardSkeleton rows={1} tile={false} />
         ) : locked ? (
           <Unlock state={state} />
-        ) : editing || !profileComplete(profile!) ? (
+        ) : editing ? (
           <li className="px-4 py-4 sm:px-5">
             <ProfileForm
               initial={profile!}
               submitLabel="Speichern"
-              onCancel={editing ? () => setEditing(false) : undefined}
+              onCancel={() => setEditing(false)}
               onSubmit={async (d) => {
                 await saveProfile(d);
                 setEditing(false);
@@ -99,7 +103,10 @@ export function ProfileBoard() {
             />
           </li>
         ) : (
-          <ProfileRows data={profile!} onNewCode={(c) => (setCode(c), mutate())} />
+          <ProfileRows
+            data={profile!}
+            onNewCode={(c) => (setCode(c), mutate())}
+          />
         )}
       </Board>
       <RecoveryCodeDialog code={code} onClose={() => setCode(null)} />
@@ -184,7 +191,7 @@ export function UnlockControls({
   );
 }
 
-/** Profil zum Ansehen */
+/** Profil zum Ansehen; was im Onboarding übersprungen wurde, steht als „fehlt“ da */
 export function ProfileRows({
   data,
   onNewCode,
@@ -195,20 +202,27 @@ export function ProfileRows({
   const [showIban, setShowIban] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
   const rows: [string, React.ReactNode][] = [
-    ["Name", `${data.first_name} ${data.last_name}`],
-    ["Adresse", `${data.street}, ${data.zip}\u00a0${data.city}`],
+    ["Name", `${data.first_name} ${data.last_name}`.trim()],
+    [
+      "Adresse",
+      [data.street, `${data.zip}\u00a0${data.city}`.trim()]
+        .filter(Boolean)
+        .join(", "),
+    ],
     ["E-Mail", data.email],
     ["Ticket", data.contract_number],
     [
       "IBAN",
-      <button
-        key="iban"
-        className="hover:underline"
-        onClick={() => setShowIban((s) => !s)}
-        title="Anzeigen/verbergen"
-      >
-        {showIban ? data.iban : maskIban(data.iban)}
-      </button>,
+      data.iban && (
+        <button
+          key="iban"
+          className="hover:underline"
+          onClick={() => setShowIban((s) => !s)}
+          title="Anzeigen/verbergen"
+        >
+          {showIban ? data.iban : maskIban(data.iban)}
+        </button>
+      ),
     ],
     ...(data.account_holder
       ? ([["Kontoinhaber", data.account_holder]] as [string, string][])
@@ -219,7 +233,11 @@ export function ProfileRows({
       {rows.map(([k, v]) => (
         <BoardRow key={k} className="py-3">
           <RowLabel>{k}</RowLabel>
-          <span className="min-w-0 break-words">{v}</span>
+          {v ? (
+            <span className="min-w-0 break-words">{v}</span>
+          ) : (
+            <span className="text-muted-foreground">fehlt</span>
+          )}
         </BoardRow>
       ))}
       <BoardRow className="py-3">
@@ -262,8 +280,18 @@ const FIELDS: {
   auto?: string;
   optional?: boolean;
 }[] = [
-  { key: "first_name", label: "Vorname", span: "col-span-3", auto: "given-name" },
-  { key: "last_name", label: "Nachname", span: "col-span-3", auto: "family-name" },
+  {
+    key: "first_name",
+    label: "Vorname",
+    span: "col-span-3",
+    auto: "given-name",
+  },
+  {
+    key: "last_name",
+    label: "Nachname",
+    span: "col-span-3",
+    auto: "family-name",
+  },
   {
     key: "street",
     label: "Straße und Hausnummer",
@@ -272,7 +300,12 @@ const FIELDS: {
   },
   { key: "zip", label: "PLZ", span: "col-span-2", auto: "postal-code" },
   { key: "city", label: "Ort", span: "col-span-4", auto: "address-level2" },
-  { key: "email", label: "E-Mail", span: "col-span-6 sm:col-span-3", auto: "email" },
+  {
+    key: "email",
+    label: "E-Mail",
+    span: "col-span-6 sm:col-span-3",
+    auto: "email",
+  },
   {
     key: "contract_number",
     label: "Vertragsnummer Deutschlandticket",
@@ -287,7 +320,10 @@ const FIELDS: {
   },
 ];
 
+/** Ohne `keys` alle Felder, und gespeichert wird, was da ist. Mit `keys` ein Schritt des Onboardings: nur diese
+    Felder, die dann auch ausgefüllt sein müssen (sonst überspringt man ihn). */
 export function ProfileForm({
+  keys,
   initial,
   submitLabel,
   onSubmit,
@@ -295,6 +331,7 @@ export function ProfileForm({
   cancelLabel = "Abbrechen",
   extra,
 }: {
+  keys?: (keyof ProfileData)[];
   initial: ProfileData;
   submitLabel: string;
   onSubmit: (d: ProfileData) => Promise<void>;
@@ -328,11 +365,18 @@ export function ProfileForm({
   }
 
   return (
-    <form onSubmit={submit} className="grid grid-cols-6 gap-x-3 gap-y-4 sm:gap-x-4">
-      {FIELDS.map((f) => (
+    <form
+      onSubmit={submit}
+      className="grid grid-cols-6 gap-x-3 gap-y-4 sm:gap-x-4"
+    >
+      {FIELDS.filter((f) => !keys || keys.includes(f.key)).map((f) => (
         <div
           key={f.key}
-          className={cn("grid content-start gap-2", f.span)}
+          className={cn(
+            "grid content-start gap-2",
+            f.span,
+            keys && f.span.includes("sm:") && "sm:col-span-6", // im Schritt: ganze Breite
+          )}
         >
           <Label htmlFor={f.key} className="text-sm font-medium">
             {f.label}
@@ -342,7 +386,8 @@ export function ProfileForm({
             value={d[f.key]}
             onChange={(e) => setD({ ...d, [f.key]: e.target.value })}
             autoComplete={f.auto ?? "off"}
-            required={!f.optional}
+            required={!!keys && !f.optional}
+            autoFocus={f.key === keys?.[0]}
             type={f.key === "email" ? "email" : "text"}
             onFocus={() => setTyping(f.key)}
             onBlur={() => setTyping(null)}
@@ -353,9 +398,7 @@ export function ProfileForm({
           )}
         </div>
       ))}
-      {error && (
-        <FormError className="col-span-6">{error}</FormError>
-      )}
+      {error && <FormError className="col-span-6">{error}</FormError>}
       {extra && <div className="col-span-6">{extra}</div>}
       <div className="col-span-6 flex gap-2">
         <Button type="submit" busy={busy} disabled={ibanBad}>

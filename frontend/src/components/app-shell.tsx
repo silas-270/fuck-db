@@ -52,7 +52,7 @@ export function health(st: Status): {
 }
 
 /** Kopfleiste: Logo, Navigation, Status */
-function TopBar({ children }: { children?: React.ReactNode }) {
+export function TopBar({ children }: { children?: React.ReactNode }) {
   return (
     <header className="sticky top-0 z-40 border-b bg-card dark:bg-background">
       <div className={cn(WIDTH, "flex h-16 items-center gap-1.5 sm:gap-6")}>
@@ -70,7 +70,7 @@ function TopBar({ children }: { children?: React.ReactNode }) {
   );
 }
 
-function StatusLight({ status }: { status: Status | undefined }) {
+export function StatusLight({ status }: { status: Status | undefined }) {
   const h = status && health(status);
   return (
     <span

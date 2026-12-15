@@ -25,7 +25,7 @@ function useToken(): string | null | undefined {
 }
 
 /** Seiten, die ohne Anmeldung erreichbar sind (ohne Kopfleiste) */
-export const PUBLIC_PATHS = ["/einladung"];
+export const PUBLIC_PATHS = ["/einladung", "/debug"];
 
 export function isPublicPath(pathname: string): boolean {
   const p = pathname.replace(/\/$/, "");

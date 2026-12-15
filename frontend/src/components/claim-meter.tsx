@@ -76,8 +76,16 @@ export function ClaimMeter() {
   });
   if (error && !c) return null; // die Monatstafel darunter zeigt die Störung schon
   if (!c) return <MeterSkeleton />;
-  const stale = c.month !== month;
+  return <ClaimMeterCard claim={c} stale={c.month !== month} />;
+}
 
+export function ClaimMeterCard({
+  claim: c,
+  stale = false,
+}: {
+  claim: Claim;
+  stale?: boolean;
+}) {
   return (
     <section
       className={cn(
@@ -127,20 +135,39 @@ export function PendingClaim() {
   const pending = status?.pending_claims ?? [];
   const first = pending[0];
   if (!first || first.month === month) return null;
-  const more = pending.length - 1;
+  return (
+    <PendingClaimBanner
+      month={first.month}
+      phase={first.phase}
+      more={pending.length - 1}
+      onClick={() => setMonth(first.month)}
+    />
+  );
+}
 
+export function PendingClaimBanner({
+  month,
+  phase,
+  more = 0,
+  onClick,
+}: {
+  month: string;
+  phase: "beleg_fehlt" | "bereit";
+  more?: number;
+  onClick?: () => void;
+}) {
   return (
     <button
       type="button"
-      onClick={() => setMonth(first.month)}
+      onClick={onClick}
       className="flex w-full animate-in items-center gap-3 rounded-xl border border-gelb bg-gelb/15 px-5 py-3.5 text-left duration-300 fade-in-0 slide-in-from-top-1 outline-none hover:bg-gelb/25 focus-visible:ring-[3px] focus-visible:ring-ring sm:px-6"
     >
       <Mail className="size-5 shrink-0" />
       <span className="min-w-0 flex-1">
         <span className="block font-semibold">Ausstehender Antrag</span>
         <span className="block text-sm text-muted-foreground">
-          {monthLabel(first.month)} ·{" "}
-          {first.phase === "bereit"
+          {monthLabel(month)} ·{" "}
+          {phase === "bereit"
             ? "fertig zum Senden"
             : "es fehlt noch die Rechnung"}
           {more > 0 && ` · und ${more} weitere${more === 1 ? "r" : ""}`}
@@ -215,7 +242,7 @@ function Bar({ c }: { c: Claim }) {
   );
 }
 
-function MeterSkeleton() {
+export function MeterSkeleton() {
   return (
     <div
       className="space-y-5 rounded-xl bg-tafel px-5 py-5 sm:px-6"

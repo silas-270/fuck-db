@@ -19,18 +19,16 @@ function useDebounced<T>(value: T, ms: number): T {
   return v;
 }
 
-/** Bahnhofssuche. Die Trefferliste liegt in einem Portal und wird so nicht vom Dialog abgeschnitten. */
+/** Bahnhofssuche; die Beschriftung steht als Platzhalter im Feld. Die Trefferliste liegt in einem Portal und wird so nicht vom Dialog abgeschnitten. */
 export function StationPicker({
   id,
   label,
-  placeholder,
   value,
   onChange,
   autoFocus,
 }: {
   id: string;
   label: string;
-  placeholder: string;
   value: Station | null;
   onChange: (s: Station | null) => void;
   autoFocus?: boolean;
@@ -67,8 +65,8 @@ export function StationPicker({
   }
 
   return (
-    <div className="grid gap-2">
-      <Label htmlFor={id} className="text-sm font-medium">
+    <div>
+      <Label htmlFor={id} className="sr-only">
         {label}
       </Label>
       <PopoverPrimitive.Root open={open}>
@@ -77,7 +75,7 @@ export function StationPicker({
             <Input
               id={id}
               value={value ? value.name : q} // gewählter Bahnhof gewinnt, z. B. nach dem Tauschen
-              placeholder={placeholder}
+              placeholder={label}
               autoComplete="off"
               autoFocus={autoFocus}
               className={cn(value && "pr-9 font-semibold")}

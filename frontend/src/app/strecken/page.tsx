@@ -37,7 +37,7 @@ export default function WatchesPage() {
       <PageHeader title="Strecken">
         <AddWatchDialog onAdded={refresh} />
       </PageHeader>
-      {!!watches?.length && <RouteMap watches={watches} />}
+      {!!watches?.length && <div className="mb-6 empty:hidden"><RouteMap watches={watches} /></div>}
       <Board title={<>Überwacht {!!watches?.length && <Count n={watches.length} />}</>}>
         {error ? (
           <ErrorNotice error={error} onRetry={() => mutate()} />

@@ -59,7 +59,8 @@ import {
   RecoveryCode,
   UnlockControls,
 } from "@/components/profile-board";
-import { StationPicker } from "@/components/station-picker";
+import { RouteMap } from "@/components/route-map";
+import { RoutePicker } from "@/components/route-picker";
 import { AuthFrame } from "@/components/auth";
 import { Banner, FormError } from "@/components/banner";
 import { Badge } from "@/components/ui/badge";
@@ -574,7 +575,7 @@ export default function DebugPage() {
 
 function DebugShowcase() {
   const [toggleVal, setToggleVal] = React.useState("cases");
-  const [direction, setDirection] = React.useState("both");
+  const [both, setBoth] = React.useState(true);
   const [pickedStation, setPickedStation] = React.useState<Station | null>({
     eva: "8000096",
     name: "Stuttgart Hbf",
@@ -859,33 +860,21 @@ function DebugShowcase() {
           </Board>
         </Variant>
 
-        <Variant label="StationPicker (leer & gewählt) + Richtung-Toggle">
-          <div className="grid gap-4 rounded-xl border bg-card p-4 sm:grid-cols-2">
-            <StationPicker
-              id="dbg-from"
-              label="Von (gewählt)"
-              placeholder="Bahnhof suchen"
-              value={pickedStation}
-              onChange={setPickedStation}
+        <Variant label="Karte · RouteMap">
+          <RouteMap watches={WATCHES} />
+        </Variant>
+
+        <Variant label="Neue Strecke · RoutePicker">
+          <div className="max-w-xl rounded-xl border bg-card p-4">
+            <RoutePicker
+              id="dbg"
+              from={pickedStation}
+              to={emptyStation}
+              both={both}
+              onFrom={setPickedStation}
+              onTo={setEmptyStation}
+              onBoth={setBoth}
             />
-            <StationPicker
-              id="dbg-to"
-              label="Nach (leer)"
-              placeholder="Bahnhof suchen"
-              value={emptyStation}
-              onChange={setEmptyStation}
-            />
-            <div className="sm:col-span-2">
-              <ToggleGroup
-                type="single"
-                value={direction}
-                onValueChange={(v) => v && setDirection(v)}
-              >
-                <ToggleGroupItem value="both">Hin und zurück</ToggleGroupItem>
-                <ToggleGroupItem value="fwd">Nur hin</ToggleGroupItem>
-                <ToggleGroupItem value="back">Nur zurück</ToggleGroupItem>
-              </ToggleGroup>
-            </div>
           </div>
         </Variant>
       </Section>

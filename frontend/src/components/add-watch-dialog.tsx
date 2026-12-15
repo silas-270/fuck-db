@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Loader2, Plus } from "lucide-react";
 
 import { api } from "@/lib/api";
-import type { Connections, Direction, Station } from "@/lib/types";
+import type { Connections, Station } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,8 +17,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { StationPicker } from "@/components/station-picker";
+import { RoutePicker } from "@/components/route-picker";
 import { LineBadge, RouteArrow } from "@/components/bits";
 import { useStatus } from "@/components/app-shell";
 
@@ -39,7 +38,7 @@ export function AddWatchDialog({ onAdded }: { onAdded: () => void }) {
           <Plus strokeWidth={3} /> Strecke
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-xl">
         <AddWatchForm
           key={key}
           onDone={() => {
@@ -55,7 +54,7 @@ export function AddWatchDialog({ onAdded }: { onAdded: () => void }) {
 function AddWatchForm({ onDone }: { onDone: () => void }) {
   const [from, setFrom] = React.useState<Station | null>(null);
   const [to, setTo] = React.useState<Station | null>(null);
-  const [direction, setDirection] = React.useState<Direction>("both");
+  const [both, setBoth] = React.useState(true);
   const [saving, setSaving] = React.useState(false);
   const { data: status } = useStatus();
 
@@ -68,7 +67,7 @@ function AddWatchForm({ onDone }: { onDone: () => void }) {
     { revalidateOnFocus: false },
   );
   const wanted = (["fwd", "back"] as const).filter(
-    (k) => direction === "both" || direction === k,
+    (k) => both || k === "fwd",
   );
   const missing = data ? wanted.filter((k) => !data[k]?.lines.length) : [];
   const lines = data
@@ -86,7 +85,11 @@ function AddWatchForm({ onDone }: { onDone: () => void }) {
     try {
       await api("/api/watches", {
         method: "POST",
-        body: JSON.stringify({ from_eva: from.eva, to_eva: to.eva, direction }),
+        body: JSON.stringify({
+          from_eva: from.eva,
+          to_eva: to.eva,
+          direction: both ? "both" : "fwd",
+        }),
       });
       toast.success("Strecke wird jetzt überwacht");
       onDone();
@@ -101,42 +104,23 @@ function AddWatchForm({ onDone }: { onDone: () => void }) {
     <>
       <DialogHeader>
         <DialogTitle>Neue Strecke</DialogTitle>
-        <DialogDescription>
-          Wo steigst du ein, wo aus? Überwacht wird jeder Nahverkehrszug
-          dazwischen.
+        <DialogDescription className="sr-only">
+          Wo steigst du ein, wo aus?
         </DialogDescription>
       </DialogHeader>
 
-      <div className="grid gap-3">
-        <StationPicker
-          id="from"
-          label="Von"
-          placeholder="Bahnhof suchen"
-          value={from}
-          onChange={setFrom}
-          autoFocus
-        />
-        <StationPicker
-          id="to"
-          label="Nach"
-          placeholder="Bahnhof suchen"
-          value={to}
-          onChange={setTo}
-        />
-      </div>
-
-      <ToggleGroup
-        type="single"
-        value={direction}
-        onValueChange={(v) => v && setDirection(v as Direction)}
-      >
-        <ToggleGroupItem value="both">Hin und zurück</ToggleGroupItem>
-        <ToggleGroupItem value="fwd">Nur hin</ToggleGroupItem>
-        <ToggleGroupItem value="back">Nur zurück</ToggleGroupItem>
-      </ToggleGroup>
+      <RoutePicker
+        from={from}
+        to={to}
+        both={both}
+        onFrom={setFrom}
+        onTo={setTo}
+        onBoth={setBoth}
+        autoFocus
+      />
 
       {ready && (
-        <div className="min-h-12 rounded-lg bg-muted px-3 py-2.5 text-sm dark:bg-field">
+        <div className="grid min-h-12 content-center rounded-lg bg-muted px-3 py-2.5 text-sm dark:bg-field">
           {error ? (
             <p className="text-destructive">{error.message}</p>
           ) : isLoading || !data ? (

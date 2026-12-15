@@ -9,7 +9,7 @@ type XY = [x: number, y: number];
 type Line = { from: string; to: string; points: LatLon[] };
 
 /** Linienplan der überwachten Strecken: echter Verlauf in den Farben der Tafel, dazu nur die Endbahnhöfe.
-    Keine Grundkarte, nichts zu verschieben. Ohne Verlauf kein Plan; die Liste darunter nennt dieselben Strecken. */
+    Darunter eine stille Grundkarte (TopPlusOpen, ohne Schlüssel), nichts zu verschieben. Ohne Verlauf kein Plan; die Liste darunter nennt dieselben Strecken. */
 export function RouteMap({ watches }: { watches: Watch[] }) {
   const box = React.useRef<HTMLDivElement>(null);
   const [size, setSize] = React.useState<XY>([0, 0]);
@@ -55,6 +55,19 @@ export function RouteMap({ watches }: { watches: Watch[] }) {
       ref={box}
       className="relative h-56 overflow-hidden rounded-xl border bg-card sm:h-72"
     >
+      {/* Weiß der Kachel wird zur Fläche, nachts umgekehrt: so trägt die Karte die Farben der Tafel.
+          Lädt eine Kachel nicht, bleibt dort einfach die Fläche. */}
+      {plan?.tiles.map((t) => (
+        // eslint-disable-next-line @next/next/no-img-element -- Kartenkachel, nichts zu optimieren
+        <img
+          key={t.path}
+          src={`${TILES}/${t.path}.png`}
+          alt=""
+          draggable={false}
+          className="absolute max-w-none opacity-60 mix-blend-multiply grayscale select-none dark:opacity-40 dark:mix-blend-screen dark:invert"
+          style={t.style}
+        />
+      ))}
       {plan && (
         <svg
           role="img"
@@ -96,17 +109,36 @@ export function RouteMap({ watches }: { watches: Watch[] }) {
           ))}
         </svg>
       )}
-      <a
-        href="https://transitous.org/sources/"
-        target="_blank"
-        rel="noreferrer"
-        className="absolute right-3 bottom-2 text-[10px] text-muted-foreground"
-      >
-        © Transitous, OpenStreetMap
-      </a>
+      {plan && (
+        <p className="absolute right-0 bottom-0 rounded-tl-md bg-card/80 px-2 py-1 text-[10px] leading-none text-muted-foreground">
+          ©{" "}
+          {SOURCES.map(([name, href], i) => (
+            <React.Fragment key={name}>
+              {i > 0 && ", "}
+              <a href={href} target="_blank" rel="noreferrer">
+                {name}
+              </a>
+            </React.Fragment>
+          ))}
+        </p>
+      )}
     </div>
   );
 }
+
+// Bundesamt für Kartographie und Geodäsie, Kacheln als {z}/{y}/{x}
+const TILES =
+  "https://sgx.geodatenzentrum.de/wmts_topplus_open/tile/1.0.0/web_light_grau/default/WEBMERCATOR";
+const SOURCES = [
+  // Quellenvermerk wie vom BKG verlangt: Jahr des Abrufs, Lizenz, Datenquellen
+  [
+    `BKG ${new Date().getFullYear()}`,
+    "https://sgx.geodatenzentrum.de/web_public/gdz/datenquellen/datenquellen_topplusopen.html",
+  ],
+  ["dl-de/by-2-0", "https://www.govdata.de/dl-de/by-2-0"],
+  ["OpenStreetMap", "https://www.openstreetmap.org/copyright"],
+  ["Transitous", "https://transitous.org/sources/"],
+];
 
 const PAD = 36;
 const CAP = 9; // Versalhöhe bei 13 px
@@ -141,7 +173,7 @@ function layout(lines: Line[], [w, h]: XY) {
     a[1] < b[1] + b[3] &&
     b[1] < a[1] + a[3];
   const taken = [...stations.values()].map(([x, y]): Box => [x - 7, y - 7, 14, 14]);
-  taken.push([w - 170, h - 24, 170, 24]); // Quellenangabe
+  taken.push([w - 270, h - 20, 270, 20]); // Quellenangabe
 
   // Verlauf als dichte Punkte (höchstens 4 px Abstand), damit Namen nicht auf der Linie landen
   const track = world.flatMap((line) => {
@@ -198,7 +230,31 @@ function layout(lines: Line[], [w, h]: XY) {
         .map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`)
         .join("L"),
   );
-  return { paths, stops };
+  return { paths, stops, tiles: tiles(fit, k, [w, h]) };
+}
+
+/** Kacheln, die die Fläche füllen, in der Zoomstufe, die dem Maßstab am nächsten kommt */
+function tiles(fit: (p: XY) => XY, k: number, [w, h]: XY) {
+  const world = 2 * Math.PI * k; // Breite der ganzen Welt in px
+  const z = Math.max(0, Math.min(18, Math.round(Math.log2(world / 256))));
+  const n = 2 ** z;
+  const side = world / n;
+  const [ox, oy] = fit([-Math.PI, -Math.PI]);
+  // auf ganze Pixel gerundete Kanten: sonst blitzen Fugen zwischen den Kacheln auf
+  const edge = (o: number, i: number) => Math.round(o + i * side);
+  const out = [];
+  for (let x = Math.floor(-ox / side); x * side + ox < w; x++)
+    for (let y = Math.max(0, Math.floor(-oy / side)); y < n && y * side + oy < h; y++)
+      out.push({
+        path: `${z}/${y}/${((x % n) + n) % n}`,
+        style: {
+          left: edge(ox, x),
+          top: edge(oy, y),
+          width: edge(ox, x + 1) - edge(ox, x),
+          height: edge(oy, y + 1) - edge(oy, y),
+        },
+      });
+  return out;
 }
 
 // nicht Math.min(...werte): ein Verlauf hat leicht zu viele Punkte für Argumente

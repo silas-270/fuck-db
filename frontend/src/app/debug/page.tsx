@@ -27,7 +27,6 @@ import type {
   DelayCase,
   Invite,
   Station,
-  Status,
   Watch,
 } from "@/lib/types";
 import type { ProfileData } from "@/lib/vault";
@@ -35,7 +34,6 @@ import { cn } from "@/lib/utils";
 import { dateTime, hm, serviceDate } from "@/lib/format";
 import {
   PageHeader,
-  StatusLight,
   TopBar,
   WIDTH,
 } from "@/components/app-shell";
@@ -84,44 +82,6 @@ type ViewportMode = "desktop" | "mobile";
 // ---------- Beispieldaten für alle Zustände ----------
 
 const NOW = "2026-12-14T14:32:00+01:00";
-
-const STATUS_OK: Status = {
-  now: NOW,
-  demo: false,
-  watches: 3,
-  open_runs: 2,
-  review: 4,
-  confirmed: 8,
-  pending_claims: [{ month: "2026-11", phase: "beleg_fehlt" }],
-  heartbeat: {
-    tick: {
-      job: "tick",
-      last_ok_at: "2026-12-14T14:31:00+01:00",
-      last_error: null,
-      last_error_at: null,
-    },
-    source: {
-      job: "source",
-      last_ok_at: "2026-12-14T14:31:00+01:00",
-      last_error: null,
-      last_error_at: null,
-    },
-  },
-};
-
-const STATUS_TRACKER_ERR: Status = {
-  ...STATUS_OK,
-  demo: true,
-  heartbeat: {
-    tick: {
-      job: "tick",
-      last_ok_at: "2026-12-14T13:45:00+01:00",
-      last_error: null,
-      last_error_at: null,
-    },
-    source: STATUS_OK.heartbeat.source,
-  },
-};
 
 const BASE_CLAIM: Claim = {
   month: "2026-12",
@@ -612,7 +572,7 @@ function DebugShowcase() {
           </div>
         </Variant>
 
-        <Variant label="TopBar · Normal (Tafel aktiv, Läuft, Zähler)">
+        <Variant label="TopBar · Normal (Tafel aktiv, Zähler)">
           <div className="overflow-hidden rounded-xl border">
             <TopBar>
               <nav className="flex items-center gap-0.5 sm:gap-1">
@@ -625,7 +585,6 @@ function DebugShowcase() {
                 </span>
               </nav>
               <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
-                <StatusLight status={STATUS_OK} />
                 <span className="-mr-2 flex size-9 items-center justify-center rounded-lg text-muted-foreground">
                   <CircleUserRound className="size-4" />
                 </span>
@@ -634,7 +593,7 @@ function DebugShowcase() {
           </div>
         </Variant>
 
-        <Variant label="TopBar · Demo-Schild + Störung + Konto aktiv">
+        <Variant label="TopBar · Demo-Schild + Konto aktiv">
           <div className="overflow-hidden rounded-xl border">
             <TopBar>
               <nav className="flex items-center gap-0.5 sm:gap-1">
@@ -649,7 +608,6 @@ function DebugShowcase() {
                 <span className="rounded-md bg-gelb px-1.5 py-0.5 text-xs font-semibold text-gelb-foreground sm:px-2">
                   Demo
                 </span>
-                <StatusLight status={STATUS_TRACKER_ERR} />
                 <span className="-mr-2 flex size-9 items-center justify-center rounded-lg bg-accent text-foreground">
                   <CircleUserRound className="size-4" />
                 </span>

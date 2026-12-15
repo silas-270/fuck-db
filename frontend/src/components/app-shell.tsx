@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import useSWR from "swr";
 import { CircleUserRound } from "lucide-react";
 
-import { hm, dateTime, minutesSince } from "@/lib/format";
+import { minutesSince } from "@/lib/format";
 import type { Status } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Board, BoardSkeleton, Count } from "@/components/board";
@@ -51,7 +51,7 @@ export function health(st: Status): {
   return { ok: true, problem: null, since: tick };
 }
 
-/** Kopfleiste: Logo, Navigation, Status */
+/** Kopfleiste: Logo, Navigation, Konto */
 export function TopBar({ children }: { children?: React.ReactNode }) {
   return (
     <header className="sticky top-0 z-40 border-b bg-card dark:bg-background">
@@ -68,43 +68,6 @@ export function TopBar({ children }: { children?: React.ReactNode }) {
         {children}
       </div>
     </header>
-  );
-}
-
-export function StatusLight({ status }: { status: Status | undefined }) {
-  const h = status && health(status);
-  return (
-    <span
-      className="flex min-w-0 items-center justify-end gap-1.5 text-sm text-muted-foreground sm:min-w-20 sm:gap-2"
-      title={
-        h
-          ? h.ok
-            ? `Letzter Abruf ${dateTime(h.since)}`
-            : h.problem!
-          : undefined
-      }
-    >
-      {h && (
-        <>
-          <span
-            className={cn(
-              "size-2 shrink-0 rounded-full",
-              h.ok ? "bg-success" : "bg-sev-3",
-            )}
-          />
-          {h.ok ? (
-            <>
-              <span className="trim-caps hidden min-[380px]:inline">Läuft</span>{" "}
-              <span className="trim-caps hidden sm:inline">· {hm(h.since)}</span>
-            </>
-          ) : (
-            <span className="trim-caps hidden font-medium text-destructive min-[380px]:inline">
-              Störung
-            </span>
-          )}
-        </>
-      )}
-    </span>
   );
 }
 
@@ -148,7 +111,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               Demo
             </span>
           )}
-          <StatusLight status={status} />
           <Link
             href="/konto/"
             title="Konto"

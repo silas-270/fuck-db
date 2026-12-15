@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { passkeyError, passkeysSupported } from "@/lib/passkey";
 import { Button } from "@/components/ui/button";
 import { ShellSkeleton } from "@/components/app-shell";
+import { FormError } from "@/components/banner";
 import { Logo } from "@/components/logo";
 import { isMock } from "@/lib/mock";
 
@@ -74,17 +75,6 @@ export function AuthFrame({
   );
 }
 
-export function AuthError({ children }: { children: React.ReactNode }) {
-  return (
-    <p
-      role="alert"
-      className="rounded-lg bg-destructive/8 px-3 py-2 text-sm text-destructive"
-    >
-      {children}
-    </p>
-  );
-}
-
 function Login() {
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -109,12 +99,12 @@ function Login() {
     >
       <div className="mt-6 grid gap-4">
         {!supported && (
-          <AuthError>
+          <FormError>
             Dieser Browser kann keine Passkeys. Bitte einen aktuellen Browser
             nehmen.
-          </AuthError>
+          </FormError>
         )}
-        {error && <AuthError>{error}</AuthError>}
+        {error && <FormError>{error}</FormError>}
         <Button
           size="lg"
           onClick={submit}
@@ -182,7 +172,7 @@ function Recover() {
         spellCheck={false}
         autoFocus
       />
-      {error && <AuthError>{error}</AuthError>}
+      {error && <FormError>{error}</FormError>}
       <Button type="submit" variant="outline" busy={busy} disabled={!code.trim()}>
         <KeyRound /> Neuen
         Passkey anlegen

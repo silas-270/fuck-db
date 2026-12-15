@@ -58,7 +58,8 @@ import {
   UnlockControls,
 } from "@/components/profile-board";
 import { StationPicker } from "@/components/station-picker";
-import { AuthError, AuthFrame } from "@/components/auth";
+import { AuthFrame } from "@/components/auth";
+import { Banner, FormError } from "@/components/banner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -629,21 +630,14 @@ function DebugShowcase() {
       {/* 2. Hinweise & Banner */}
       <Section id="banners" title="2. Hinweise & Banner">
         <Variant label="Betriebsstörung (Tracker oder Schnittstelle)">
-          <div
-            role="alert"
-            className="flex gap-3 rounded-xl border border-sev-2/30 bg-sev-2/8 px-5 py-4 text-sm"
+          <Banner
+            tone="stoerung"
+            icon={AlertTriangle}
+            title="Betriebsstörung: Der Tracker fragt gerade keine Züge ab."
           >
-            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-sev-2" />
-            <div>
-              <p className="font-semibold">
-                Betriebsstörung: Der Tracker fragt gerade keine Züge ab.
-              </p>
-              <p className="text-muted-foreground">
-                Neue Verspätungen werden erst wieder erkannt, wenn das behoben
-                ist (zuletzt ok: {dateTime("2026-12-14T13:45:00+01:00")}).
-              </p>
-            </div>
-          </div>
+            Neue Verspätungen werden erst wieder erkannt, wenn das behoben ist
+            (zuletzt ok: {dateTime("2026-12-14T13:45:00+01:00")}).
+          </Banner>
         </Variant>
 
         <Variant label="PendingClaim · beleg_fehlt (+ weitere)">
@@ -1064,13 +1058,21 @@ function DebugShowcase() {
                   <UserPlus /> Freund einladen
                 </Button>
               </div>
-              <div className="flex items-center gap-2 rounded-xl border border-gelb bg-gelb/15 px-4 py-3 text-sm">
-                <code className="min-w-0 flex-1 truncate font-mono text-xs">
-                  https://example.de/einladung/#mock-1
-                </code>
-                <Button variant="outline" size="sm">
-                  <Copy /> Kopieren
-                </Button>
+              <div className="rounded-xl border bg-card p-4">
+                <p className="text-sm font-medium">
+                  Neuer Link: jetzt kopieren und schicken, er wird nicht noch
+                  einmal angezeigt. Gilt 7 Tage für ein Konto.
+                </p>
+                <div className="mt-3 flex gap-2">
+                  <Input
+                    readOnly
+                    value="https://example.de/einladung/#mock-1"
+                    className="font-mono text-xs"
+                  />
+                  <Button variant="outline">
+                    <Copy /> Kopieren
+                  </Button>
+                </div>
               </div>
               <Board title={<>Offene Einladungen <Count n={1} /></>}>
                 {INVITES.map((i) => (
@@ -1095,17 +1097,17 @@ function DebugShowcase() {
           </div>
         </Variant>
 
-        <Variant label="AuthFrame + AuthError + Login-Schaltflächen">
+        <Variant label="AuthFrame + FormError + Login-Schaltflächen">
           <div className="overflow-hidden rounded-xl border bg-background">
             <AuthFrame
               title="Bitte einsteigen."
               lead="Verspätungen erkennen, prüfen, Geld zurückholen."
             >
               <div className="mt-6 grid gap-4">
-                <AuthError>
+                <FormError>
                   Dieser Browser kann keine Passkeys. Bitte einen aktuellen
                   Browser nehmen.
-                </AuthError>
+                </FormError>
                 <Button size="lg">
                   <KeyRound /> Mit Passkey anmelden
                 </Button>

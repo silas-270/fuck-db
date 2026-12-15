@@ -19,6 +19,7 @@ import {
   type ProfileState,
 } from "@/lib/profile";
 import { ibanValid, maskIban, type ProfileData } from "@/lib/vault";
+import { FormError } from "@/components/banner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -353,12 +354,7 @@ export function ProfileForm({
         </div>
       ))}
       {error && (
-        <p
-          role="alert"
-          className="rounded-lg bg-destructive/8 px-3 py-2 text-sm text-destructive sm:col-span-2"
-        >
-          {error}
-        </p>
+        <FormError className="sm:col-span-2">{error}</FormError>
       )}
       {extra && <div className="sm:col-span-2">{extra}</div>}
       <div className="flex gap-2 sm:col-span-2">

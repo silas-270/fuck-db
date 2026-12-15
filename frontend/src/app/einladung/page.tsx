@@ -11,7 +11,8 @@ import { isMock } from "@/lib/mock";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { AuthError, AuthFrame } from "@/components/auth";
+import { AuthFrame } from "@/components/auth";
+import { FormError } from "@/components/banner";
 import { signedIn } from "@/lib/profile";
 
 type InviteInfo = { note: string; expires_at: string };
@@ -89,16 +90,16 @@ export default function InvitePage() {
       )}
       {state === "invalid" && (
         <div className="mt-6">
-          <AuthError>{problem}</AuthError>
+          <FormError>{problem}</FormError>
         </div>
       )}
       {state === "ready" && (
         <form onSubmit={submit} className="mt-6 grid gap-4">
           {!supported && (
-            <AuthError>
+            <FormError>
               Dieser Browser kann keine Passkeys. Bitte einen aktuellen Browser
               nehmen.
-            </AuthError>
+            </FormError>
           )}
           <div className="grid gap-2">
             <Label htmlFor="name" className="text-sm font-medium">
@@ -117,7 +118,7 @@ export default function InvitePage() {
               So heißt der Passkey auf deinem Gerät.
             </p>
           </div>
-          {error && <AuthError>{error}</AuthError>}
+          {error && <FormError>{error}</FormError>}
           <Button
             type="submit"
             size="lg"

@@ -18,6 +18,7 @@ import {
   Count,
   ErrorNotice,
 } from "@/components/board";
+import { Banner } from "@/components/banner";
 import { DelayTile, LineBadge, Route } from "@/components/bits";
 import { MonthBoard } from "@/components/month-board";
 import { ClaimMeter, PendingClaim } from "@/components/claim-meter";
@@ -103,19 +104,14 @@ export default function BoardPage() {
       <h1 className="sr-only">Tafel</h1>
 
       {h && !h.ok && (
-        <div
-          role="alert"
-          className="flex gap-3 rounded-xl border border-sev-2/30 bg-sev-2/8 px-5 py-4 text-sm"
+        <Banner
+          tone="stoerung"
+          icon={AlertTriangle}
+          title={`Betriebsstörung: ${h.problem}`}
         >
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-sev-2" />
-          <div>
-            <p className="font-semibold">Betriebsstörung: {h.problem}</p>
-            <p className="text-muted-foreground">
-              Neue Verspätungen werden erst wieder erkannt, wenn das behoben ist
-              {h.since && ` (zuletzt ok: ${dateTime(h.since)})`}.
-            </p>
-          </div>
-        </div>
+          Neue Verspätungen werden erst wieder erkannt, wenn das behoben ist
+          {h.since && ` (zuletzt ok: ${dateTime(h.since)})`}.
+        </Banner>
       )}
 
       <React.Suspense fallback={null}>

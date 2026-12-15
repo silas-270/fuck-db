@@ -5,7 +5,6 @@ import Link from "next/link";
 import useSWR, { useSWRConfig } from "swr";
 import { toast } from "sonner";
 import {
-  ChevronRight,
   FileText,
   KeyRound,
   Mail,
@@ -27,6 +26,7 @@ import { UnlockControls } from "@/components/profile-board";
 import type { Claim } from "@/lib/types";
 import { useMonth } from "@/lib/use-month";
 import { cn } from "@/lib/utils";
+import { Banner } from "@/components/banner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -153,27 +153,19 @@ export function PendingClaimBanner({
   month: string;
   phase: "beleg_fehlt" | "bereit";
   more?: number;
-  onClick?: () => void;
+  onClick: () => void;
 }) {
   return (
-    <button
-      type="button"
+    <Banner
+      tone="signal"
+      icon={Mail}
+      title="Ausstehender Antrag"
       onClick={onClick}
-      className="flex w-full animate-in items-center gap-3 rounded-xl border border-gelb bg-gelb/15 px-5 py-3.5 text-left duration-300 fade-in-0 slide-in-from-top-1 outline-none hover:bg-gelb/25 focus-visible:ring-[3px] focus-visible:ring-ring sm:px-6"
     >
-      <Mail className="size-5 shrink-0" />
-      <span className="min-w-0 flex-1">
-        <span className="block font-semibold">Ausstehender Antrag</span>
-        <span className="block text-sm text-muted-foreground">
-          {monthLabel(month)} ·{" "}
-          {phase === "bereit"
-            ? "fertig zum Senden"
-            : "es fehlt noch die Rechnung"}
-          {more > 0 && ` · und ${more} weitere${more === 1 ? "r" : ""}`}
-        </span>
-      </span>
-      <ChevronRight className="size-5 shrink-0 text-muted-foreground" />
-    </button>
+      {monthLabel(month)} ·{" "}
+      {phase === "bereit" ? "fertig zum Senden" : "es fehlt noch die Rechnung"}
+      {more > 0 && ` · und ${more} weitere${more === 1 ? "r" : ""}`}
+    </Banner>
   );
 }
 

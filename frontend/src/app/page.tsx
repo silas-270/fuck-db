@@ -17,6 +17,7 @@ import {
   Count,
   ErrorNotice,
   LongList,
+  Notice,
 } from "@/components/board";
 import { Banner } from "@/components/banner";
 import { CaseRow } from "@/components/case-rows";
@@ -197,6 +198,10 @@ export default function BoardPage() {
                 />
               ) : !routes ? (
                 <BoardSkeleton rows={Math.min(status?.review ?? 2, 4)} />
+              ) : routes.length === 0 ? (
+                <Notice title="Keine vollständige Route">
+                  Die Verspätungen stehen unter Einzeln.
+                </Notice>
               ) : (
                 <LongList key="routes" items={groupRoutes(routes)}>
                   {(g) => (

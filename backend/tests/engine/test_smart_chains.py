@@ -57,7 +57,7 @@ def test_missed_connection_counts_at_the_destination(h, net):
     (c,) = chains(h)
     assert c["route"] == ["Reutlingen", "Wendlingen", "Ulm", "München"]
     assert trains(c) == ["120", "202", "902"]
-    assert c["complete"] and c["status"] == "done"
+    assert c["status"] == "done"
     assert c["delay_min"] == 60
     assert c["case_ids"] == [h.case("120")["id"]]
     assert [leg["planned_instead"] for leg in c["legs"]] == [None, "RE 200 200", "RE 9 900"]
@@ -89,7 +89,7 @@ def test_feeder_is_found_backwards(h, net):
 
     (c,) = chains(h)
     assert trains(c) == ["120", "200", "900"]
-    assert c["delay_min"] == 30 and c["complete"]
+    assert c["delay_min"] == 30
 
 
 def test_feeder_that_really_came_too_late_is_skipped(h, net):
@@ -165,7 +165,7 @@ def test_lonely_watch_gives_a_one_leg_chain(h, net):
 
     (c,) = chains(h)
     assert c["route"] == ["Ulm", "München"] and trains(c) == ["900"]
-    assert c["complete"] and c["delay_min"] == 30
+    assert c["delay_min"] == 30
 
 
 def test_no_cases_no_chains(h, net):
@@ -190,3 +190,91 @@ def test_trains_serving_only_part_of_a_watch_do_not_skew_travel_times(h, net, wo
     with h.db.connect() as conn:
         (edge,) = edges_from(conn, h.user_id, load_runs(conn, h.user_id, at(0, 0)))
     assert edge.minutes == 27
+
+
+def test_incomplete_routes_are_left_out(h, net):
+    """Kein RE 9 mehr nach Ulm: Reutlingen → Ulm ist nicht die Route, der Fall bleibt in der Einzelliste."""
+    w = h.world
+    w.train(net["mex"], "120", at(6, 0), delays=[0, 10, 25])
+    w.train(net["re200"], "202", at(7, 0))
+    w.train(net["re9"], "900", at(5, 0))
+    watch(h, net, "mex", "re200", "re9")
+    h.run_until(at(10, 0))
+
+    assert chains(h) == []
+    assert h.case("120")
+
+
+def test_two_hourly_connection_is_reached(h, net):
+    """Ankunft Ulm 7:27, nächster RE 9 erst 9:20 (113 min)."""
+    w = h.world
+    w.train(net["mex"], "120", at(6, 0), delays=[0, 10, 25])
+    w.train(net["re200"], "202", at(7, 0))
+    w.train(net["re9"], "904", at(9, 20))
+    watch(h, net, "mex", "re200", "re9")
+    h.run_until(at(12, 0))
+
+    (c,) = chains(h)
+    assert trains(c) == ["120", "202", "904"]
+
+
+def test_unknown_planned_connection_keeps_the_destination(h, net):
+    """Soll-Anschluss in Wendlingen läge 127 min später, echt (25 min zu spät) passt er: Ziel bleibt
+    München, nur die Verspätung dort ist unbekannt."""
+    w = h.world
+    w.train(net["mex"], "120", at(6, 0), delays=[0, 10, 25])
+    w.train(net["re200"], "204", at(8, 30))
+    w.train(net["re9"], "904", at(9, 20))
+    watch(h, net, "mex", "re200", "re9")
+    h.run_until(at(12, 0))
+
+    (c,) = chains(h)
+    assert trains(c) == ["120", "204", "904"]
+    assert c["to_name"] == "München"
+    assert c["planned_arr"] is None and c["delay_min"] is None
+
+
+@pytest.fixture
+def mex18(world):
+    return world.line("MEX 18", ["Reutlingen", "Metzingen", "Wendlingen"], [8, 10])
+
+
+def test_each_first_line_that_makes_the_connection_is_a_variant(h, net, mex18):
+    """RE 9 zu spät: MEX 12 (an 6:23) und MEX 18 (an 6:09) erreichen beide RE 200 um 6:30."""
+    w = h.world
+    w.train(net["mex"], "120", at(6, 0))
+    w.train(mex18, "180", at(5, 50))
+    w.train(mex18, "178", at(5, 20))  # gleiche Linie, früher: keine eigene Variante
+    w.train(net["re200"], "200", at(6, 30))
+    w.train(net["re9"], "900", at(7, 5), delays=[0, 10, 30])
+    watch(h, net, "mex", "re200", "re9")
+    h.run_until(at(10, 0))
+
+    assert [trains(c) for c in chains(h)] == [["180", "200", "900"], ["120", "200", "900"]]
+    assert [c["delay_min"] for c in chains(h)] == [30, 30]
+
+
+def test_variants_also_when_the_first_train_was_late_too(h, net, mex18):
+    """MEX 12 ist selbst ein Fall und RE 9 auch: mit MEX 18 bleibt nur der Fall auf RE 9."""
+    w = h.world
+    w.train(net["mex"], "120", at(5, 40), delays=[0, 10, 21])  # an 6:24 statt 6:03
+    w.train(mex18, "180", at(5, 50))
+    w.train(net["re200"], "200", at(6, 30))
+    w.train(net["re9"], "900", at(7, 5), delays=[0, 10, 30])
+    watch(h, net, "mex", "re200", "re9")
+    h.run_until(at(10, 0))
+
+    found = {trains(c)[0]: c["case_ids"] for c in chains(h)}
+    late = h.case("900")["id"]
+    assert found == {"120": [h.case("120")["id"], late], "180": [late]}
+
+
+def test_on_time_first_line_without_any_delay_is_no_variant(h, net, mex18):
+    direct_timetable(h, net)
+    h.world.train(net["mex"], "120", at(6, 0), delays=[0, 10, 25])
+    h.world.train(mex18, "180", at(6, 30))
+    watch(h, net, "mex", "re200", "re9")
+    h.run_until(at(10, 0))
+
+    (c,) = chains(h)
+    assert trains(c) == ["120", "202", "902"]

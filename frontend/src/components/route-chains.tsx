@@ -38,7 +38,7 @@ export function ChainRow({
         <DelayTile minutes={c.delay_min} />
       ) : (
         <span className="min-w-14 text-center text-sm text-muted-foreground">
-          {c.status === "uncertain" && "unklar"}
+          {c.status !== "open" && "unklar"}
         </span>
       )}
     </Decide>

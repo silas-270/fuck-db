@@ -185,17 +185,16 @@ export type ChainLeg = {
   planned_instead: string | null;
 };
 
-/** Smarter Modus: Fahrt über eine ganze Route, ausgehend von offenen Fällen */
+/** Smarter Modus: Fahrt über eine ganze Route (nur vollständige), ausgehend von offenen Fällen */
 export type Chain = {
   id: string;
   route: string[];
   from_name: string;
   to_name: string;
-  /** deckt die Route von Anfang bis Ende ab */
-  complete: boolean;
   status: "done" | "open" | "uncertain";
   planned_dep: string;
-  planned_arr: string;
+  /** null: Soll-Verbindung bis ans Ziel nicht bekannt */
+  planned_arr: string | null;
   actual_arr: string | null;
   /** Verspätung am Ziel der Kette gegenüber der Soll-Verbindung */
   delay_min: number | null;

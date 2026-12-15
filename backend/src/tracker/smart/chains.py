@@ -12,8 +12,12 @@ Ablauf je Fall (Zug r auf Strecke k einer Route):
 
 Gewählt wird nach Zeit, nie danach, ob ein Zug verspätet ist.
 
-Duplikate fallen vor dem Rechnen raus: Steckt der Zug eines Falls schon in einer Kette derselben Route,
-wird nichts neu gebaut. Alles kommt aus der eigenen DB (zwei Abfragen), kein Aufruf nach außen.
+Gezeigt werden nur vollständige Ketten, vom ersten bis zum letzten Bahnhof der Route; was sich nicht
+zusammensetzen lässt, bleibt in der Einzelliste. Erreichen am Routenanfang mehrere Linien denselben
+Anschluss (MEX12 und MEX18), gibt es je Linie eine Kette.
+
+Duplikate fallen vor dem Rechnen raus: Steckt der Zug eines Falls schon in einer vollständigen Kette
+derselben Route, wird nichts neu gebaut. Alles kommt aus der eigenen DB, kein Aufruf nach außen.
 """
 
 from __future__ import annotations
@@ -35,7 +39,7 @@ from tracker.smart.routes import Edge, Route, find_routes
 @dataclass(frozen=True)
 class SmartSettings:
     min_transfer: timedelta = timedelta(minutes=5)
-    max_transfer: timedelta = timedelta(minutes=90)
+    max_transfer: timedelta = timedelta(minutes=120)  # Zweistundentakt (RE9 in Ulm)
     through_window: timedelta = timedelta(minutes=30)  # derselbe Zug fährt so lange nach Ankunft weiter
     late_window: timedelta = timedelta(hours=4)  # so verspätet kann ein früher geplanter Zug noch kommen
     detour: float = 1.5
@@ -187,21 +191,21 @@ class Timetable:
         ok = [c for c in self.window(watch_id, earliest, cur.planned_arr + self.s.max_transfer) if c.serves]
         return (ok[0], False) if ok else None
 
-    def prev(self, cur: Run, watch_id: int) -> tuple[Run, bool] | None:
-        """Zubringer zu `cur`; True = `cur` ist derselbe Zug (sitzen bleiben)."""
+    def feeders(self, cur: Run, watch_id: int) -> list[tuple[Run, bool]]:
+        """Zubringer zu `cur`, je Linie der späteste, spätester zuerst; True = `cur` ist derselbe Zug
+        (sitzen bleiben), dann gibt es nur den."""
         lo = cur.planned_dep - self.s.max_transfer - self.s.late_window
         cands = self.window(watch_id, lo, cur.planned_dep)
         stay_from = cur.planned_dep - self.s.through_window
         for c in cands:
             if same_train(c, cur) and stay_from <= c.planned_arr <= cur.planned_dep and c.usable:
-                return c, True
+                return [(c, True)]
         earliest, latest = cur.planned_dep - self.s.max_transfer, cur.planned_dep - self.s.min_transfer
-        ok = [
-            c
-            for c in cands
-            if c.usable and earliest <= c.planned_arr <= latest and c.arr + self.s.min_transfer <= cur.dep
-        ]
-        return (max(ok, key=lambda c: c.planned_arr), False) if ok else None
+        by_line: dict[str, Run] = {}
+        for c in sorted(cands, key=lambda c: c.planned_arr, reverse=True):
+            if c.usable and earliest <= c.planned_arr <= latest and c.arr + self.s.min_transfer <= cur.dep:
+                by_line.setdefault(c.line, c)
+        return [(c, False) for c in by_line.values()]
 
 
 def _local(d: datetime | None) -> str | None:
@@ -230,14 +234,21 @@ def _leg(run: Run, through: bool, planned: Run | None) -> dict:
     }
 
 
-def build_chain(tt: Timetable, route: Route, pos: int, anchor: Run) -> dict:
+def build_chain(
+    tt: Timetable, route: Route, pos: int, anchor: Run, first_line: str | None = None
+) -> dict | None:
+    """Kette über die ganze Route um `anchor` auf Strecke `pos`; None, wenn sie nicht vollständig wird.
+    `first_line`: auf der ersten Strecke diese Linie nehmen statt des spätesten Zubringers."""
     edges = route.edges
     back: list[tuple[Run, bool]] = []
     cur = anchor
     for k in range(pos - 1, -1, -1):
-        step = tt.prev(cur, edges[k].watch_id)
-        if step is None:
-            break
+        options = tt.feeders(cur, edges[k].watch_id)
+        if k == 0 and first_line is not None:
+            options = [o for o in options if o[0].line == first_line]
+        if not options:
+            return None
+        step = options[0]
         back.append(step)
         cur = step[0]
     back.reverse()
@@ -252,7 +263,7 @@ def build_chain(tt: Timetable, route: Route, pos: int, anchor: Run) -> dict:
     for k in range(pos + 1, len(edges)):
         step = tt.next_actual(actual[-1][0], edges[k].watch_id)
         if step is None:
-            break
+            return None
         actual.append(step)
     for k in range(pos + 1, len(edges)):
         step2 = tt.next_planned(planned[-1], edges[k].watch_id)
@@ -263,8 +274,9 @@ def build_chain(tt: Timetable, route: Route, pos: int, anchor: Run) -> dict:
     legs = [_leg(r, t, None) for r, t in zip(back_runs, back_through, strict=True)]
     legs += [_leg(r, t, planned[i] if i < len(planned) else None) for i, (r, t) in enumerate(actual)]
 
-    n = min(len(actual), len(planned))
-    last_actual, last_planned = actual[n - 1][0], planned[n - 1]
+    last_actual = actual[-1][0]
+    # Soll-Verbindung bis ans Ziel nicht bekannt: dann auch keine Verspätung am Ziel
+    planned_arr = planned[-1].planned_arr if len(planned) == len(actual) else None
     runs = back_runs + [r for r, _ in actual]
     # Es zählt die Ankunft am Ende: Zwischenzüge ohne echte Ankunft (z. B. Unter-EVA in München) stören nicht
     if last_actual.arrived:
@@ -278,20 +290,43 @@ def build_chain(tt: Timetable, route: Route, pos: int, anchor: Run) -> dict:
         "route": route.stations,
         "from_name": runs[0].from_name,
         "to_name": last_actual.to_name,
-        "complete": len(back_runs) == pos and len(actual) == len(edges) - pos and n == len(actual),
         "status": status,
         "planned_dep": _local(runs[0].planned_dep),
-        "planned_arr": _local(last_planned.planned_arr),
+        "planned_arr": _local(planned_arr),
         "actual_arr": _local(last_actual.actual_arr),
         "delay_min": (
-            delay_minutes(last_planned.planned_arr, last_actual.actual_arr)
-            if last_actual.actual_arr
+            delay_minutes(planned_arr, last_actual.actual_arr)
+            if planned_arr and last_actual.actual_arr
             else None
         ),
         "case_ids": [r.case_id for r in runs if r.case_id is not None],
         "legs": legs,
-        "_runs": [r.id for r in runs],
+        "_runs": runs,
     }
+
+
+def first_line_variants(tt: Timetable, route: Route, pos: int, anchor: Run, chain: dict) -> list[dict]:
+    """Dieselbe Fahrt mit einer anderen Linie am Routenanfang, die den zweiten Zug auch erreicht."""
+    if len(route.edges) < 2:
+        return []
+    first, second = chain["_runs"][:2]
+    out = []
+    for feeder, _ in tt.feeders(second, route.edges[0].watch_id):
+        if feeder.line == first.line:
+            continue
+        if pos > 0:
+            c = build_chain(tt, route, pos, anchor, feeder.line)
+        else:
+            # Der Fall war der erste Zug und fährt hier nicht mit: Soll ab dem neuen Zubringer, sofern der
+            # auch wirklich in denselben zweiten Zug führt, sonst ab diesem
+            step = tt.next_actual(feeder, route.edges[1].watch_id)
+            if step is not None and step[0] is second:
+                c = build_chain(tt, route, 0, feeder)
+            else:
+                c = build_chain(tt, route, 1, second, feeder.line)
+        if c is not None and c["case_ids"]:
+            out.append(c)
+    return out
 
 
 def edges_from(conn: sqlite3.Connection, user_id: int, runs: list[Run]) -> list[Edge]:
@@ -327,7 +362,7 @@ def estimate_arrivals(runs: list[Run], edges: list[Edge]) -> None:
 
 
 def smart_review(conn: sqlite3.Connection, user_id: int, s: SmartSettings | None = None) -> list[dict]:
-    """Alle offenen Fälle des Nutzers als Ketten über seine Routen, älteste zuerst."""
+    """Offene Fälle des Nutzers als vollständige Ketten über seine Routen, älteste zuerst."""
     s = s or SmartSettings()
     first = conn.execute(
         "SELECT min(r.planned_start) FROM delay_cases c JOIN runs r ON r.id = c.run_id "
@@ -348,22 +383,29 @@ def smart_review(conn: sqlite3.Connection, user_id: int, s: SmartSettings | None
             by_watch[e.watch_id].append((route, i))
 
     cases = sorted((r for r in runs if r.case_id is not None), key=lambda r: r.planned_dep)
-    in_chain: dict[tuple[int, ...], set[int]] = defaultdict(set)  # Route -> Züge in ihren Ketten
-    seen: set[str] = set()
-    out: list[dict] = []
+    # Route -> ihre Ketten mit Strecke und Zug, um die sie gebaut sind
+    found: dict[tuple[int, ...], list[tuple[Route, int, Run, dict]]] = defaultdict(list)
     for case in cases:
-        # Strecke inzwischen entfernt: der Fall bleibt als Kette aus einem Abschnitt
-        alone = Route((Edge(case.watch_id, "", "", case.from_name, case.to_name),))
-        places = by_watch.get(case.watch_id) or [(alone, 0)]
-        for route, pos in places:
-            if case.id in in_chain[route.key]:
-                continue  # schon in einer Kette dieser Route: nichts neu rechnen
+        # Strecke inzwischen entfernt: auf keiner Route mehr, der Fall steht nur in der Einzelliste
+        for route, pos in by_watch.get(case.watch_id, []):
+            if any(case in c["_runs"] for *_, c in found[route.key]):
+                continue
             chain = build_chain(tt, route, pos, case)
-            in_chain[route.key].update(chain["_runs"])
-            if chain["id"] in seen:
-                continue  # gleiche Züge über eine andere Route (Kette endet im gemeinsamen Teil)
-            seen.add(chain["id"])
-            out.append(chain)
+            if chain is not None:
+                found[route.key].append((route, pos, case, chain))
+
+    out: list[dict] = []
+    for built in found.values():
+        chains = [c for *_, c in built]
+        for route, pos, anchor, chain in built:
+            for v in first_line_variants(tt, route, pos, anchor, chain):
+                # derselbe erste Zug steht schon mit allen diesen Verspätungen da
+                if not any(
+                    c["_runs"][0] is v["_runs"][0] and set(v["case_ids"]) <= set(c["case_ids"])
+                    for c in chains
+                ):
+                    chains.append(v)
+        out += chains
     for c in out:
         del c["_runs"]
     out.sort(key=lambda c: (c["planned_dep"], c["id"]))

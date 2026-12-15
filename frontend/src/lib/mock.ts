@@ -196,7 +196,6 @@ function chainsOf(open: DelayCase[]): Chain[] {
       route: [k[0].from_name, ...k.map((c) => c.to_name)],
       from_name: k[0].from_name,
       to_name: last.to_name,
-      complete: true,
       status: "done",
       planned_dep: k[0].planned_dep!,
       planned_arr: last.planned_arr!,

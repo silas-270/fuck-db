@@ -619,8 +619,9 @@ function DebugShowcase() {
         <Variant label="PageHeader">
           <div className="rounded-xl border bg-card p-4">
             <PageHeader title="Strecken">
-              <Button>
-                <Plus /> Strecke
+              <Button className="gap-1">
+                <Plus strokeWidth={3} className="-ml-0.5" />
+                <span className="trim-caps">Strecke</span>
               </Button>
             </PageHeader>
           </div>

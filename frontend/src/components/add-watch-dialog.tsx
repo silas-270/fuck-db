@@ -34,8 +34,10 @@ export function AddWatchDialog({ onAdded }: { onAdded: () => void }) {
       }}
     >
       <DialogTrigger asChild>
-        <Button>
-          <Plus /> Strecke
+        <Button className="gap-1">
+          {/* 3 = 2 px Strich, so kräftig wie die Schrift; -ml gleicht den Leerraum im Icon aus */}
+          <Plus strokeWidth={3} className="-ml-0.5" />
+          <span className="trim-caps">Strecke</span>
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">

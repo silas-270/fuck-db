@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { flushSync } from "react-dom";
 import { Megaphone, RotateCw } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -23,7 +24,10 @@ export function Board({
 }) {
   return (
     <section
-      className={cn("overflow-hidden rounded-xl border bg-card", className)}
+      className={cn(
+        "scroll-mt-20 overflow-hidden rounded-xl border bg-card", // Platz für die feste Kopfleiste
+        className,
+      )}
     >
       <header className="flex min-h-14 items-center justify-between gap-3 border-b px-4 sm:px-5">
         <h2 className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 font-semibold">
@@ -69,8 +73,8 @@ export function BoardRow({
 const FIRST = 6; // etwa eine Handyhöhe
 const MORE = 20;
 
-/** Lange Liste: erst wenige Zeilen, darunter „Mehr ansehen“. Verschwindet eine Zeile, rückt die nächste nach.
-    Für eine andere Liste (Monat) einen neuen key geben, dann ist sie wieder eingeklappt. */
+/** Lange Liste: erst wenige Zeilen, darunter „Mehr ansehen“; „Weniger zeigen“ klappt in einem Schritt wieder ganz ein.
+    Verschwindet eine Zeile, rückt die nächste nach. Für eine andere Liste (Monat) einen neuen key geben. */
 export function LongList<T>({
   items,
   children,
@@ -79,18 +83,37 @@ export function LongList<T>({
   children: (item: T) => React.ReactNode;
 }) {
   const [shown, setShown] = React.useState(FIRST);
+  const footer = React.useRef<HTMLLIElement>(null);
+  const more = items.length > shown;
+  const less = shown > FIRST && items.length > FIRST;
+
+  function collapse() {
+    const board = footer.current?.closest("section");
+    flushSync(() => setShown(FIRST));
+    // Der Knopf lag weit unten: zurück zum Anfang der Tafel, falls der nicht mehr zu sehen ist
+    if (board && board.getBoundingClientRect().top < 0) board.scrollIntoView();
+  }
+
+  const button = "h-12 flex-1 rounded-none text-muted-foreground";
   return (
     <>
       {items.slice(0, shown).map(children)}
-      {items.length > shown && (
-        <li>
-          <Button
-            variant="ghost"
-            className="h-12 w-full rounded-none text-muted-foreground"
-            onClick={() => setShown(shown + MORE)}
-          >
-            Mehr ansehen
-          </Button>
+      {(more || less) && (
+        <li ref={footer} className="flex divide-x divide-rule">
+          {less && (
+            <Button variant="ghost" className={button} onClick={collapse}>
+              Weniger zeigen
+            </Button>
+          )}
+          {more && (
+            <Button
+              variant="ghost"
+              className={button}
+              onClick={() => setShown(shown + MORE)}
+            >
+              Mehr ansehen
+            </Button>
+          )}
         </li>
       )}
     </>

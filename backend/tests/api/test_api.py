@@ -58,9 +58,9 @@ def test_review_accept_reject_and_month(client, h, line):
     h.watch(line)
     h.run_until(at(10, 0))
     review = client.get("/api/review").json()
-    assert [c["train_number"] for c in review] == ["101", "102"]
+    assert [c["train_number"] for c in review] == ["102", "101"]  # neueste zuerst
     assert client.get("/api/delays").json()["cases"] == []  # noch nichts bestätigt
-    first, second = review
+    second, first = review
     assert client.post(f"/api/review/{first['id']}/accept").status_code == 200
     assert client.post(f"/api/review/{second['id']}/reject").status_code == 204
     assert client.post(f"/api/review/{second['id']}/reject").status_code == 404
@@ -84,6 +84,19 @@ def test_review_routes_lists_chains(client, h, line):
     (chain,) = client.get("/api/review/routes").json()
     assert chain["case_ids"] == [case["id"]] and chain["delay_min"] == 30
     assert chain["route"] == ["Adorf", "Grünau"] and chain["legs"][0]["train_number"] == "104"
+
+
+def test_lists_newest_first(client, h, line):
+    h.world.train(line, "101", at(6, 0), delays=30)
+    h.world.train(line, "102", at(7, 0), delays=30)
+    h.watch(line)
+    h.run_until(at(10, 0))
+    chains = client.get("/api/review/routes").json()
+    assert [c["legs"][0]["train_number"] for c in chains] == ["102", "101"]
+    for c in client.get("/api/review").json():
+        assert client.post(f"/api/review/{c['id']}/accept").status_code == 200
+    cases = client.get("/api/delays", params={"month": "2026-12"}).json()["cases"]
+    assert [c["train_number"] for c in cases] == ["102", "101"]
 
 
 def test_month_validation(client):

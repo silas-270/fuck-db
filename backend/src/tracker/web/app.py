@@ -264,14 +264,15 @@ def create_app(
 
     @app.get("/api/review")
     def api_review(user: User) -> list[dict]:
+        """Offene Fälle. Alle Listen für die Oberfläche: neueste zuerst, intern bleibt es chronologisch."""
         with db.connect() as conn:
-            return repo.list_review(conn, user.id)
+            return repo.list_review(conn, user.id)[::-1]
 
     @app.get("/api/review/routes")
     def api_review_routes(user: User) -> list[dict]:
         """Smarter Modus: offene Fälle als Ketten über ganze Routen (mit Umstiegen)."""
         with db.connect() as conn:
-            return smart_review(conn, user.id)
+            return smart_review(conn, user.id)[::-1]
 
     @app.post("/api/review/{case_id}/accept")
     def api_accept(user: User, case_id: int) -> dict:
@@ -295,7 +296,7 @@ def create_app(
         """Bestätigte Fälle eines Monats (Grundlage für den Antrag)."""
         month = check_month(month)
         with db.connect() as conn:
-            return {"month": month, "cases": repo.list_confirmed(conn, user.id, month)}
+            return {"month": month, "cases": repo.list_confirmed(conn, user.id, month)[::-1]}
 
     def claim_summary(conn, uid: int, month: str) -> dict:
         c = month_claim(conn, uid, month)

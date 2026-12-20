@@ -48,6 +48,8 @@ def test_each_user_sees_only_own_data(client, friend, h, line):
     assert friend.post(f"/api/review/{theirs['id']}/accept").status_code == 200
     assert len(friend.get("/api/delays").json()["cases"]) == 1
     assert client.get("/api/delays").json()["cases"] == []
+    (trip,) = friend.get("/api/delays").json()["cases"]
+    assert client.delete(f"/api/delays/{trip['id']}").status_code == 404
     assert len(client.get("/api/review").json()) == 1
     # derselbe Zug ist beim Admin kein Duplikat (eigener Antrag)
     assert client.post(f"/api/review/{mine['id']}/accept").status_code == 200

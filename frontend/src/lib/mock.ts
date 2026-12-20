@@ -244,7 +244,7 @@ function chainsOf(open: DelayCase[]): Chain[] {
 
 // Bestätigt: dieser Monat knapp unter der Auszahlungsgrenze (✓ in der Prüfliste schiebt ihn drüber),
 // Vormonat mit Anspruch, aber ohne Rechnung; der Monat davor bleibt unter 4 € (verfallen)
-const confirmed: DelayCase[] = [
+let confirmed: DelayCase[] = [
   mkCase(monthOffset(0, 2), "07:12", S, O, "MEX18", 31),
   mkCase(monthOffset(0, 3), "17:48", O, S, "MEX18", 62),
   mkCase(monthOffset(0, 1), "06:42", S, H, "RE8", 44),
@@ -714,6 +714,11 @@ export async function mockApi<T>(
       : confirmed.filter((c) => c.service_date.startsWith(month));
     cases.sort((a, b) => b.service_date.localeCompare(a.service_date));
     return { month, cases } as T;
+  }
+
+  if ((m = route.match(/^DELETE \/api\/delays\/(\d+)$/))) {
+    confirmed = confirmed.filter((c) => c.id !== Number(m![1]));
+    return undefined as T;
   }
 
   if (route === "GET /api/claim") {

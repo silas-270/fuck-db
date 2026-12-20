@@ -78,6 +78,27 @@ def test_review_accept_reject_and_month(client, h, line):
     assert client.get("/api/delays").json()["month"] == "2026-12"  # Default: aktueller Monat
 
 
+def test_delete_confirmed_trip(client, h, line):
+    h.world.train(line, "101", at(6, 0), delays=25)
+    h.world.train(line, "102", at(7, 0), delays=30)
+    h.watch(line)
+    h.run_until(at(10, 0))
+    client.post("/api/review/accept", json={"case_ids": [c["id"] for c in client.get("/api/review").json()]})
+    first, second = client.get("/api/delays").json()["cases"]
+    before = client.get("/api/claim").json()["total_min"]
+    assert client.delete(f"/api/delays/{first['id']}").status_code == 204
+    assert client.delete(f"/api/delays/{first['id']}").status_code == 404
+    assert [c["id"] for c in client.get("/api/delays").json()["cases"]] == [second["id"]]
+    assert client.get("/api/claim").json()["total_min"] == before - first["arr_delay_min"]
+    assert client.get("/api/review").json() == []  # kommt nicht in die Prüfliste zurück
+
+    with h.db.connect() as conn:  # schon beantragt: gesperrt
+        repo.prepare_claim(conn, h.user_id, "2026-12", "cap", h.clock.now())
+        repo.mark_claim_sent(conn, h.user_id, "2026-12", h.clock.now())
+    assert client.delete(f"/api/delays/{second['id']}").status_code == 409
+    assert len(client.get("/api/delays").json()["cases"]) == 1
+
+
 def test_review_routes_lists_chains(client, h, line):
     """Smarter Modus: dieselben Fälle als Ketten, die Einzelliste bleibt unverändert."""
     h.world.train(line, "104", at(6, 0), delays=30)

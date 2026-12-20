@@ -3,25 +3,16 @@
 import * as React from "react";
 import useSWR from "swr";
 import { toast } from "sonner";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus } from "lucide-react";
 
 import { api } from "@/lib/api";
 import type { RouteIdea, Routes, Watch } from "@/lib/types";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
 import { PageHeader, useStatus } from "@/components/app-shell";
 import { Board, BoardSkeleton, Count, ErrorNotice, Notice } from "@/components/board";
 import { AddRouteDialog, routeBody } from "@/components/add-route-dialog";
 import { groupWays, RouteRow, RouteTitle } from "@/components/route-rows";
+import { RemoveButton } from "@/components/remove-button";
 import { RouteMap } from "@/components/route-map";
 
 export default function RoutesPage() {
@@ -76,7 +67,7 @@ export default function RoutesPage() {
                   key={ways[0].id}
                   ways={ways}
                   actions={(r) => (
-                    <RemoveButton
+                    <RemoveRoute
                       r={r}
                       remove={() => api(`/api/routes/${r.id}`, { method: "DELETE" })}
                       onRemoved={refresh}
@@ -119,7 +110,7 @@ function SuggestionActions({ s, onDone }: { s: RouteIdea; onDone: () => void }) 
           Anpassen
         </Button>
       </AddRouteDialog>
-      <RemoveButton
+      <RemoveRoute
         r={s}
         remove={() => api("/api/routes/dismiss", { method: "POST", body: routeBody(s) })}
         onRemoved={onDone}
@@ -128,7 +119,7 @@ function SuggestionActions({ s, onDone }: { s: RouteIdea; onDone: () => void }) 
   );
 }
 
-function RemoveButton({
+function RemoveRoute({
   r,
   remove,
   onRemoved,
@@ -137,53 +128,11 @@ function RemoveButton({
   remove: () => Promise<unknown>;
   onRemoved: () => void;
 }) {
-  const [busy, setBusy] = React.useState(false);
-  const [open, setOpen] = React.useState(false);
   const via = r.stops.slice(1, -1).map((s) => s.name);
-  async function submit() {
-    setBusy(true);
-    try {
-      await remove();
-      toast.success("Route entfernt");
-      setOpen(false);
-      onRemoved();
-    } catch (e) {
-      toast.error("Nicht entfernt", { description: (e as Error).message });
-    } finally {
-      setBusy(false);
-    }
-  }
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          title="Entfernen"
-          className="-mr-2 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-        >
-          <Trash2 />
-          <span className="sr-only">Entfernen</span>
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>Route entfernen?</DialogTitle>
-          <DialogDescription>
-            <RouteTitle r={r} />
-            {via.length > 0 && ` über ${via.join(", ")}`} wird nicht mehr überwacht. Schon erkannte Verspätungen
-            bleiben.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button variant="outline">Behalten</Button>
-          </DialogClose>
-          <Button variant="destructive" onClick={submit} busy={busy}>
-            Entfernen
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <RemoveButton what="Route" remove={remove} onRemoved={onRemoved}>
+      <RouteTitle r={r} />
+      {via.length > 0 && ` über ${via.join(", ")}`} wird nicht mehr überwacht. Schon erkannte Verspätungen bleiben.
+    </RemoveButton>
   );
 }

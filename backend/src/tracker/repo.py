@@ -549,6 +549,10 @@ def review_count(conn: sqlite3.Connection, user_id: int) -> int:
     return conn.execute(f"SELECT count(*) FROM ({_REVIEW_SQL})", (user_id,)).fetchone()[0]
 
 
+class ClaimSent(Exception):
+    """Monat schon beantragt: nichts mehr zu ändern"""
+
+
 class DuplicateCase(Exception):
     """Derselbe Zug ist für den Tag schon bestätigt (zwei Strecken, ein Zug): kein doppelter Antrag."""
 
@@ -660,6 +664,23 @@ def list_confirmed(conn: sqlite3.Connection, user_id: int, month: str | None = N
         del d["user_id"]
         out.append(d)
     return out
+
+
+def delete_confirmed(conn: sqlite3.Connection, user_id: int, confirmed_id: int) -> bool:
+    """Bestätigte Fahrt endgültig aus dem Monat löschen (Papierkorb). Ist der Antrag schon verschickt,
+    bleibt die Liste, wie die Bahn sie bekommen hat (ClaimSent)."""
+    r = conn.execute(
+        "SELECT c.month, a.sent_at FROM confirmed_cases c "
+        "LEFT JOIN claims a ON a.user_id = c.user_id AND a.month = c.month "
+        "WHERE c.id = ? AND c.user_id = ?",
+        (confirmed_id, user_id),
+    ).fetchone()
+    if r is None:
+        return False
+    if r["sent_at"]:
+        raise ClaimSent("Der Antrag für diesen Monat ist schon verschickt")
+    conn.execute("DELETE FROM confirmed_cases WHERE id = ?", (confirmed_id,))
+    return True
 
 
 def confirmed_months(conn: sqlite3.Connection, user_id: int) -> list[str]:

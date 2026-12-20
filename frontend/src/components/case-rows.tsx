@@ -112,8 +112,14 @@ export function CaseRow({
   );
 }
 
-/** Bestätigte Fahrt im Monat */
-export function MonthRow({ c }: { c: DelayCase }) {
+/** Bestätigte Fahrt im Monat, rechts außen Platz für den Papierkorb */
+export function MonthRow({
+  c,
+  children,
+}: {
+  c: DelayCase;
+  children?: React.ReactNode;
+}) {
   return (
     <BoardRow>
       <DepartureCell dep={c.planned_dep} day={c.service_date} />
@@ -125,7 +131,10 @@ export function MonthRow({ c }: { c: DelayCase }) {
           <LineBadge name={c.line} />
         </div>
       </div>
-      <DelayTile minutes={c.arr_delay_min ?? 0} />
+      <div className="flex shrink-0 items-center gap-1 sm:gap-3">
+        <DelayTile minutes={c.arr_delay_min ?? 0} />
+        {children}
+      </div>
     </BoardRow>
   );
 }

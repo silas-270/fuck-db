@@ -335,6 +335,16 @@ def create_app(
         with db.connect() as conn:
             return {"month": month, "cases": repo.list_confirmed(conn, user.id, month)[::-1]}
 
+    @app.delete("/api/delays/{confirmed_id}", status_code=204)
+    def api_delete_delay(user: User, confirmed_id: int) -> None:
+        with db.connect() as conn:
+            try:
+                found = repo.delete_confirmed(conn, user.id, confirmed_id)
+            except repo.ClaimSent as e:
+                raise HTTPException(409, str(e)) from e
+            if not found:
+                raise HTTPException(404, "Fahrt nicht gefunden")
+
     def claim_summary(conn, uid: int, month: str) -> dict:
         c = month_claim(conn, uid, month)
         row = repo.get_claim(conn, uid, month)

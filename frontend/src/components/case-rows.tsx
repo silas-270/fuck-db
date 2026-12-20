@@ -57,7 +57,7 @@ export function Decide({
       ) : (
         <div className="flex gap-1.5 sm:gap-2">
           <Button
-            variant="outline"
+            variant="ghost"
             size="icon-row"
             className="text-muted-foreground hover:text-destructive"
             onClick={() => onDecide("reject")}
@@ -68,9 +68,9 @@ export function Decide({
             <X />
           </Button>
           <Button
-            variant="outline"
+            variant="ghost"
             size="icon-row"
-            className="text-success"
+            className="text-success hover:text-success"
             onClick={() => onDecide("accept")}
             disabled={leaving}
             title="Mitgefahren"

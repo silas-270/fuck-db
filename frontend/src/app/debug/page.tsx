@@ -1064,7 +1064,7 @@ function DebugShowcase() {
               <Button size="icon" aria-label="Icon">
                 <Check />
               </Button>
-              <Button size="icon-sm" variant="outline" aria-label="Icon small">
+              <Button size="icon-sm" variant="ghost" aria-label="Icon small">
                 <X />
               </Button>
             </div>

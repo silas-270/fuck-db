@@ -17,7 +17,7 @@ export const WIDTH = "mx-auto max-w-6xl px-4 sm:px-6 lg:px-8";
 
 const NAV = [
   { href: "/", label: "Tafel" },
-  { href: "/strecken/", label: "Strecken" },
+  { href: "/strecken/", label: "Routen" },
 ];
 
 export function useStatus() {

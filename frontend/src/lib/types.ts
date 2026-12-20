@@ -77,6 +77,11 @@ export type Watch = {
   created_at: string;
 };
 
+/** Start, Umstiege, Ziel; `lines` je Abschnitt. Ein Vorschlag (aus früheren Strecken) hat noch keine id. */
+export type RouteIdea = { stops: Station[]; both: boolean; lines: string[][] };
+export type SavedRoute = RouteIdea & { id: number };
+export type Routes = { routes: SavedRoute[]; suggestions: RouteIdea[] };
+
 export type Station = { eva: string; name: string };
 
 export type LineGroup = {

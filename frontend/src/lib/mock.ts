@@ -12,6 +12,8 @@ import type {
   Invite,
   LineGroup,
   Receipt,
+  RouteIdea,
+  SavedRoute,
   Station,
   Status,
   Watch,
@@ -97,6 +99,7 @@ const NET: { a: string; b: string; lines: string[]; oneWay?: boolean }[] = [
   { a: "8000096", b: "8000314", lines: ["MEX12"] },
   { a: "8000096", b: "8000235", lines: ["S4", "S5", "MEX18", "RE8"] },
   { a: "8000096", b: "8000085", lines: ["S1", "MEX16"] },
+  { a: "8000141", b: "8000314", lines: ["MEX12", "RB12"] },
   { a: "8000157", b: "8004128", lines: ["S41", "RE8"] },
   // nur Richtung a -> b: zeigt beim Anlegen „kein direkter Nahverkehrszug“ für die Gegenrichtung
   { a: "8000096", b: "8006024", lines: ["MEX19"], oneWay: true },
@@ -481,11 +484,32 @@ export function mockFileUrl(path: string): string {
   );
 }
 
-let watches: Watch[] = [
-  mkWatch(1, S, O, true, ["MEX18", "RE8"]),
-  mkWatch(2, S, T, true, ["MEX12", "RB12"]),
-  mkWatch(3, H, "8004128", false, ["S41", "RE8"]),
+let routes: SavedRoute[] = [
+  { id: 1, ...mkRoute([S, O], true) },
+  { id: 2, ...mkRoute([T, S, H], true) },
+  { id: 3, ...mkRoute([T, "8000314", S, H], true) },
 ];
+let suggestions: RouteIdea[] = [mkRoute([S, H, "8004128"], false)];
+
+function mkRoute(evas: string[], both: boolean): RouteIdea {
+  return {
+    stops: evas.map((e) => ST[e]),
+    both,
+    lines: evas.slice(1).map((b, i) => linesBetween(evas[i], b) ?? []),
+  };
+}
+
+/** Strecken hinter Routen und Vorschlägen, jede einmal */
+function watches(): Watch[] {
+  const out = new Map<string, Watch>();
+  for (const r of [...routes, ...suggestions])
+    r.lines.forEach((lines, i) => {
+      const [a, b] = [r.stops[i].eva, r.stops[i + 1].eva];
+      const key = [a, b].sort().join();
+      if (!out.has(key)) out.set(key, mkWatch(out.size + 1, a, b, r.both, lines));
+    });
+  return [...out.values()];
+}
 
 function mkWatch(
   id: number,
@@ -552,7 +576,7 @@ function status(sc: Scenario): Status {
   return {
     now: now.toISOString(),
     demo: sc.demo,
-    watches: sc.leer ? 0 : watches.length,
+    watches: sc.leer ? 0 : watches().length,
     open_runs: 3,
     review: sc.leer ? 0 : review.length,
     confirmed: confirmed.length,
@@ -751,32 +775,29 @@ export async function mockApi<T>(
     return r as T;
   }
 
-  if (route === "GET /api/watches") return (sc.leer ? [] : watches) as T;
+  if (route === "GET /api/watches") return (sc.leer ? [] : watches()) as T;
 
-  if (route === "POST /api/watches") {
-    const b = JSON.parse(String(init.body)) as {
-      from_eva: string;
-      to_eva: string;
-      direction: "both" | "fwd" | "back";
-    };
-    const [from, to] =
-      b.direction === "back" ? [b.to_eva, b.from_eva] : [b.from_eva, b.to_eva];
-    const lines = [
-      ...new Set([
-        ...(linesBetween(from, to) ?? []),
-        ...(b.direction === "both" ? (linesBetween(to, from) ?? []) : []),
-      ]),
-    ];
-    const id = Math.max(0, ...watches.map((w) => w.id)) + 1;
-    watches = [
-      ...watches,
-      mkWatch(id, from, to, b.direction === "both", lines),
-    ];
-    return { id, watch_ids: [id] } as T;
+  if (route === "GET /api/routes")
+    return (
+      sc.leer ? { routes: [], suggestions: [] } : { routes, suggestions }
+    ) as T;
+
+  if (
+    route === "POST /api/routes" ||
+    route === "POST /api/routes/dismiss"
+  ) {
+    const b = JSON.parse(String(init.body)) as { stops: string[]; both: boolean };
+    suggestions = suggestions.filter(
+      (x) => x.stops.map((y) => y.eva).join() !== b.stops.join(),
+    );
+    if (url.pathname.endsWith("/dismiss")) return undefined as T;
+    const id = Math.max(0, ...routes.map((r) => r.id)) + 1;
+    routes = [...routes, { id, ...mkRoute(b.stops, b.both) }];
+    return { id } as T;
   }
 
-  if ((m = route.match(/^DELETE \/api\/watches\/(\d+)$/))) {
-    watches = watches.filter((w) => w.id !== Number(m![1]));
+  if ((m = route.match(/^DELETE \/api\/routes\/(\d+)$/))) {
+    routes = routes.filter((r) => r.id !== Number(m![1]));
     return undefined as T;
   }
 

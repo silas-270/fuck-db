@@ -26,7 +26,7 @@ import type {
   Claim,
   DelayCase,
   Invite,
-  Station,
+  RouteIdea,
   Watch,
 } from "@/lib/types";
 import type { ProfileData } from "@/lib/vault";
@@ -64,7 +64,8 @@ import {
   Unlock,
 } from "@/components/profile-board";
 import { RouteMap } from "@/components/route-map";
-import { RoutePicker } from "@/components/route-picker";
+import { RoutePicker, useRouteDraft } from "@/components/route-picker";
+import { groupWays, RouteRow } from "@/components/route-rows";
 import { Banner } from "@/components/banner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -642,14 +643,30 @@ export default function DebugPage() {
   );
 }
 
+const STOP = {
+  S: { eva: "8000096", name: "Stuttgart Hbf" },
+  H: { eva: "8000157", name: "Heilbronn Hbf" },
+  T: { eva: "8000141", name: "Tübingen Hbf" },
+  R: { eva: "8000314", name: "Reutlingen Hbf" },
+  O: { eva: "8000295", name: "Osterburken" },
+};
+const ROUTES: RouteIdea[] = [
+  { stops: [STOP.S, STOP.O], both: false, lines: [["MEX18", "RE8"]] },
+  {
+    stops: [STOP.T, STOP.S, STOP.H],
+    both: true,
+    lines: [["MEX12", "RB12"], ["MEX18", "RE8"]],
+  },
+  {
+    stops: [STOP.T, STOP.R, STOP.S, STOP.H],
+    both: true,
+    lines: [["RB12"], ["MEX12"], ["MEX18", "RE8"]],
+  },
+];
+
 function DebugShowcase() {
   const [toggleVal, setToggleVal] = React.useState("cases");
-  const [both, setBoth] = React.useState(true);
-  const [pickedStation, setPickedStation] = React.useState<Station | null>({
-    eva: "8000096",
-    name: "Stuttgart Hbf",
-  });
-  const [emptyStation, setEmptyStation] = React.useState<Station | null>(null);
+  const draft = useRouteDraft({ stops: ROUTES[1].stops, both: true });
   const [codeNoted, setCodeNoted] = React.useState(false);
 
   return (
@@ -672,7 +689,7 @@ function DebugShowcase() {
                   <Count n={4} />
                 </span>
                 <span className="flex h-9 items-center rounded-lg px-2 text-sm font-medium text-muted-foreground sm:px-3">
-                  <span className="trim-caps">Strecken</span>
+                  <span className="trim-caps">Routen</span>
                 </span>
               </nav>
               <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
@@ -692,7 +709,7 @@ function DebugShowcase() {
                   <span className="trim-caps">Tafel</span>
                 </span>
                 <span className="flex h-9 items-center rounded-lg px-2 text-sm font-medium text-muted-foreground sm:px-3">
-                  <span className="trim-caps">Strecken</span>
+                  <span className="trim-caps">Routen</span>
                 </span>
               </nav>
               <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
@@ -709,9 +726,9 @@ function DebugShowcase() {
 
         <Variant label="PageHeader">
           <div className="rounded-xl border bg-card p-4">
-            <PageHeader title="Strecken">
+            <PageHeader title="Routen">
               <Button>
-                <Plus strokeWidth={3} /> Strecke
+                <Plus strokeWidth={3} /> Route
               </Button>
             </PageHeader>
           </div>
@@ -901,31 +918,25 @@ function DebugShowcase() {
         </Variant>
       </Section>
 
-      {/* 6. Strecken & Bahnhofssuche */}
-      <Section id="watches" title="6. Strecken & Bahnhofssuche">
-        <Variant label="Überwachte Strecken (beide Richtungen & einfach)">
-          <Board title={<>Überwacht <Count n={2} /></>}>
-            {WATCHES.map((w) => (
-              <BoardRow key={w.id}>
-                <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
-                  <p className="text-pretty">
-                    <Route from={w.from_name} to={w.to_name} both={w.both} />
-                  </p>
-                  <div className="flex flex-wrap gap-1 sm:justify-end">
-                    {w.lines.map((l) => (
-                      <LineBadge key={l} name={l} />
-                    ))}
-                  </div>
-                </div>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  title="Entfernen"
-                  className="-mr-2 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                >
-                  <Trash2 />
-                </Button>
-              </BoardRow>
+      {/* 6. Routen & Bahnhofssuche */}
+      <Section id="watches" title="6. Routen & Bahnhofssuche">
+        <Variant label="Routen: direkt, zwei Wege, Vorschlag · RouteRow">
+          <Board title={<>Überwacht <Count n={3} /></>}>
+            {groupWays(ROUTES).map((ways) => (
+              <RouteRow
+                key={ways[0].stops.map((x) => x.eva).join()}
+                ways={ways}
+                actions={() => (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    title="Entfernen"
+                    className="-mr-2 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                  >
+                    <Trash2 />
+                  </Button>
+                )}
+              />
             ))}
           </Board>
         </Variant>
@@ -934,17 +945,9 @@ function DebugShowcase() {
           <RouteMap watches={WATCHES} />
         </Variant>
 
-        <Variant label="Neue Strecke · RoutePicker">
-          <div className="max-w-xl rounded-xl border bg-card p-4">
-            <RoutePicker
-              id="dbg"
-              from={pickedStation}
-              to={emptyStation}
-              both={both}
-              onFrom={setPickedStation}
-              onTo={setEmptyStation}
-              onBoth={setBoth}
-            />
+        <Variant label="Neue Route · RoutePicker">
+          <div className="max-w-lg rounded-xl border bg-card p-4">
+            <RoutePicker id="dbg" draft={draft} />
           </div>
         </Variant>
       </Section>
@@ -1104,7 +1107,7 @@ function DebugShowcase() {
               </DialogTrigger>
               <DialogContent className="sm:max-w-sm">
                 <DialogHeader>
-                  <DialogTitle>Strecke entfernen?</DialogTitle>
+                  <DialogTitle>Route entfernen?</DialogTitle>
                   <DialogDescription>
                     <Route from="Stuttgart Hbf" to="Osterburken" both /> wird
                     nicht mehr überwacht. Schon erkannte Verspätungen bleiben.

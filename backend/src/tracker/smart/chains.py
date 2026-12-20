@@ -30,10 +30,11 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from statistics import median
 
+from tracker import repo
 from tracker.clock import to_berlin
 from tracker.db import dt, ts
 from tracker.model import delay_minutes
-from tracker.smart.routes import Edge, Route, find_routes
+from tracker.smart.routes import Edge, Route
 
 
 @dataclass(frozen=True)
@@ -42,7 +43,6 @@ class SmartSettings:
     max_transfer: timedelta = timedelta(minutes=120)  # Zweistundentakt (RE9 in Ulm)
     through_window: timedelta = timedelta(minutes=30)  # derselbe Zug fährt so lange nach Ankunft weiter
     late_window: timedelta = timedelta(hours=4)  # so verspätet kann ein früher geplanter Zug noch kommen
-    detour: float = 1.5
 
 
 @dataclass
@@ -351,6 +351,19 @@ def edges_from(conn: sqlite3.Connection, user_id: int, runs: list[Run]) -> list[
     ]
 
 
+def saved_routes(conn: sqlite3.Connection, user_id: int, edges: list[Edge]) -> list[Route]:
+    """Die Routen, die der Nutzer angelegt hat, je Richtung eine. Eine Strecke von früher ohne Route steht
+    für sich allein; verkettet wird nur, was der Nutzer selbst verbunden hat."""
+    by_leg = {(e.from_eva, e.to_eva): e for e in edges}
+    out: list[Route] = []
+    for r in repo.list_routes(conn, user_id):
+        evas = [s["eva"] for s in r["stops"]]
+        for way in (evas, evas[::-1]) if r["both"] else (evas,):
+            out.append(Route(tuple(by_leg[leg] for leg in repo.route_legs(way, both=False))))
+    used = {e.watch_id for r in out for e in r.edges}
+    return out + [Route((e,)) for e in edges if e.watch_id not in used]
+
+
 def estimate_arrivals(runs: list[Run], edges: list[Edge]) -> None:
     """Offene Fahrt, deren Ankunft in B noch nicht auf der Tafel steht: Soll-Ankunft aus der typischen
     Fahrzeit der Strecke schätzen (sonst wäre es der letzte bekannte Zwischenhalt)."""
@@ -375,7 +388,7 @@ def smart_review(conn: sqlite3.Connection, user_id: int, s: SmartSettings | None
     edges = edges_from(conn, user_id, runs)
     estimate_arrivals(runs, edges)
     tt = Timetable(runs, s)
-    routes = find_routes(edges, detour=s.detour)
+    routes = saved_routes(conn, user_id, edges)
 
     by_watch: dict[int, list[tuple[Route, int]]] = defaultdict(list)
     for route in routes:

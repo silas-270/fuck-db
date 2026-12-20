@@ -106,6 +106,8 @@ def test_x(h, line):
   Ohne echte Ankunft wird nach 4 h ohne Fall geschlossen. Alte Fahrten werden nach 2 Tagen gelöscht.
   Alle Fälligkeiten liegen in SQLite, daher übersteht der Prozess Neustarts.
 - `repo.py`: Prüfliste (`delay_cases`) und Monatsspeicher (`confirmed_cases`, vollständiger Schnappschuss).
+- `smart/`: Ansicht „Routen“ der Prüfliste: setzt zu jedem Fall die Fahrt über die angelegte Route zusammen
+  (`chains.py`); `suggest.py` schlägt Routen für Strecken von früher vor.
 - `source/openboards.py`: DB OpenBoards API, Parser gegen echte Antworten geprüft
   (`tests/fixtures/openboards/real_*`). Neue Aufnahmen: `scripts/record_openboards.py <EVA>`.
   Große Bahnhöfe: Die API kürzt auf die ersten 50 Einträge je Verkehrsart; nachgeholt werden nur

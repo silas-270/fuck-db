@@ -11,6 +11,7 @@ Netz (Fahrzeiten mit 1 min Halt):
 import pytest
 from conftest import at
 
+from tracker import repo
 from tracker.smart.chains import smart_review
 
 
@@ -26,8 +27,12 @@ def net(world):
 
 
 def watch(h, net, *names):
+    """Route über die Enden dieser Linien, jede Linie ein Abschnitt"""
     for n in names:
         h.watch(net[n])
+    ends = [net[names[0]].stations[0], *(net[n].stations[-1] for n in names)]
+    with h.db.connect() as conn:
+        repo.add_route(conn, h.user_id, [(s.eva, s.name) for s in ends], False, {}, h.clock.now())
 
 
 def chains(h):
@@ -114,8 +119,7 @@ def test_through_train_needs_no_transfer_time(h, net, world):
         "RE 57", ["Wendlingen", "Merklingen", "Ulm", "Illertissen", "Memmingen"], [14, 12, 15, 20]
     )
     world.train(re57, "570", at(6, 30), delays=[0, 10, 25, 25, 25])
-    h.watch(net["re200"])
-    h.watch(net["re75"])
+    watch(h, net, "re200", "re75")
     h.run_until(at(10, 0))
 
     (c,) = chains(h)
@@ -133,7 +137,8 @@ def test_shared_start_gives_one_chain_per_route(h, net):
     w.train(net["re96"], "960", at(7, 50))
     w.train(net["re96"], "962", at(8, 50))
     w.train(net["mex"], "120", at(6, 0), delays=[0, 10, 25])
-    watch(h, net, "mex", "re200", "re9", "re75", "re96")
+    watch(h, net, "mex", "re200", "re9")
+    watch(h, net, "mex", "re200", "re75", "re96")
     h.run_until(at(11, 0))
 
     found = {tuple(c["route"]): c for c in chains(h)}
@@ -165,6 +170,48 @@ def test_lonely_watch_gives_a_one_leg_chain(h, net):
 
     (c,) = chains(h)
     assert c["route"] == ["Ulm", "München"] and trains(c) == ["900"]
+    assert c["delay_min"] == 30
+
+
+def test_routes_are_never_joined(h, net):
+    """Reutlingen → Ulm und Ulm → München sind zwei Routen: keine Kette bis München."""
+    direct_timetable(h, net)
+    h.world.train(net["mex"], "120", at(6, 0), delays=[0, 10, 25])
+    watch(h, net, "mex", "re200")
+    watch(h, net, "re9")
+    h.run_until(at(10, 0))
+
+    (c,) = chains(h)
+    assert c["route"] == ["Reutlingen", "Wendlingen", "Ulm"] and trains(c) == ["120", "202"]
+    assert c["delay_min"] == 30
+
+
+def test_old_watches_without_route_stand_alone(h, net):
+    direct_timetable(h, net)
+    h.world.train(net["mex"], "120", at(6, 0), delays=[0, 10, 25])
+    for n in ("mex", "re200", "re9"):
+        h.watch(net[n])
+    h.run_until(at(10, 0))
+
+    (c,) = chains(h)
+    assert c["route"] == ["Reutlingen", "Wendlingen"] and c["delay_min"] == 25
+
+
+def test_round_trip_works_on_the_way_back(h, net):
+    """Hin und zurück: Ulm → Wendlingen → Reutlingen mit verpasstem Anschluss"""
+    back1, back2 = net["re200"].reversed(), net["mex"].reversed()
+    h.world.train(back1, "201", at(6, 0), delays=[0, 10, 25])
+    h.world.train(back2, "121", at(6, 35))
+    h.world.train(back2, "123", at(7, 5))
+    for n in ("mex", "re200"):
+        h.watch(net[n], direction="both")
+    stops = [net["mex"].stations[0], net["mex"].stations[-1], net["re200"].stations[-1]]
+    with h.db.connect() as conn:
+        repo.add_route(conn, h.user_id, [(s.eva, s.name) for s in stops], True, {}, h.clock.now())
+    h.run_until(at(10, 0))
+
+    (c,) = chains(h)
+    assert c["route"] == ["Ulm", "Wendlingen", "Reutlingen"] and trains(c) == ["201", "123"]
     assert c["delay_min"] == 30
 
 

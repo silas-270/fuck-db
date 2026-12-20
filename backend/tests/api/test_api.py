@@ -216,7 +216,12 @@ def _month(client):
     return [(c["train_number"], c["to_name"], c["arr_delay_min"]) for c in cases]
 
 
-def _two_legs(h, world):
+def _route(client, h, *names):
+    body = {"stops": [_eva(h, n) for n in names], "both": False}
+    assert client.post("/api/routes", json=body).status_code == 201
+
+
+def _two_legs(client, h, world):
     """Astadt → Bstadt → Cdorf mit Umstieg, beide Züge verspätet; dazu ein einzelner Fall am Nachmittag."""
     a = world.line("RE 1", ["Astadt", "Mitte", "Bstadt"], [10, 10])
     b = world.line("RE 2", ["Bstadt", "Halt", "Cdorf"], [10, 10])
@@ -225,11 +230,12 @@ def _two_legs(h, world):
     world.train(b, "29", at(8, 55), delays=30)
     h.watch(a)
     h.watch(b)
+    _route(client, h, "Astadt", "Bstadt", "Cdorf")
     h.run_until(at(11, 0))
 
 
 def test_accept_route_confirms_each_late_train(client, h, world):
-    _two_legs(h, world)
+    _two_legs(client, h, world)
     route = next(c for c in client.get("/api/review/routes").json() if len(c["case_ids"]) == 2)
     r = client.post("/api/review/accept", json={"case_ids": route["case_ids"]})
     assert r.status_code == 200 and r.json() == {"months": ["2026-12", "2026-12"]}
@@ -239,7 +245,7 @@ def test_accept_route_confirms_each_late_train(client, h, world):
 
 
 def test_reject_route_drops_its_trains(client, h, world):
-    _two_legs(h, world)
+    _two_legs(client, h, world)
     route = next(c for c in client.get("/api/review/routes").json() if len(c["case_ids"]) == 2)
     assert client.post("/api/review/reject", json={"case_ids": route["case_ids"]}).status_code == 204
     assert _month(client) == []
@@ -251,6 +257,7 @@ def test_accept_route_counts_a_through_train_once(client, h, line):
     h.world.train(line, "101", at(6, 0), delays=25)
     h.watch(line, "Adorf", "Dornstadt")
     h.watch(line, "Dornstadt", "Grünau")
+    _route(client, h, "Adorf", "Dornstadt", "Grünau")
     h.run_until(at(10, 0))
     (route,) = client.get("/api/review/routes").json()
     assert len(route["case_ids"]) == 2 and route["legs"][1]["through"]

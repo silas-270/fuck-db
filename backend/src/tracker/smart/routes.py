@@ -1,4 +1,6 @@
-"""Routen aus den Strecken: Bahnhöfe sind Knoten, jede überwachte Strecke (eine Richtung) ist eine Kante.
+"""Mögliche Routen aus den Strecken, nur noch für Vorschläge (suggest.py); Routen legt der Nutzer an.
+
+Modell: Bahnhöfe sind Knoten, jede überwachte Strecke (eine Richtung) ist eine Kante.
 
 Eine Route ist ein Weg, der sich nicht verlängern lässt, ohne einen Bahnhof zweimal zu besuchen. Zwei Wege
 mit gemeinsamem Anfang (Reutlingen → Wendlingen → Ulm, dann einmal direkt und einmal über Memmingen nach

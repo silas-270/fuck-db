@@ -1,10 +1,5 @@
 # Verspätungs-Tracker
 
-Überwacht die eigene Strecke (Einstieg A bis Ausstieg B, eine oder beide Richtungen, alle Nahverkehrszüge)
-rund um die Uhr. Jede Fahrt merkt sich ihre höchste **tatsächlich gemeldete** Verspätung zwischen A und B.
-Ist der Zug **echt in B angekommen und dort ≥ 20 min zu spät**, landet die Fahrt in der Prüfliste
-(maßgeblich ist die Ankunft am Zielbahnhof, nicht eine Spitze unterwegs).
-
 ## Rechtsgrundlage des Antrags
 Tarifbedingungen für das Deutschland-Ticket Nr. 1.6 → **Deutschlandtarif Teil C Nr. 8.1/8.2** (Zeitkarten) und
 Teil A Nr. 8 ([deutschlandtarifverbund.de/tarif](https://www.deutschlandtarifverbund.de/tarif)), umgesetzt in

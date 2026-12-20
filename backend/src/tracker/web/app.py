@@ -9,7 +9,7 @@ from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 
 from tracker import claim, euform, package, repo
 from tracker.accounts import Account
@@ -20,6 +20,7 @@ from tracker.engine.claims import month_claim
 from tracker.mail import GmailMailer, Mailer, OutboxMailer
 from tracker.model import Kind, coupled_through, norm_line
 from tracker.smart.chains import smart_review
+from tracker.smart.suggest import MAX_STOPS, suggest_routes
 from tracker.source.base import Source, SourceError
 from tracker.web import auth, profile, send
 from tracker.web.auth import User
@@ -48,10 +49,18 @@ class CasesIn(BaseModel):
     case_ids: list[int]
 
 
-class WatchIn(BaseModel):
-    from_eva: str
-    to_eva: str
-    direction: Direction = "both"
+class RouteIn(BaseModel):
+    """Bahnhöfe (EVA) von Start bis Ziel, dazwischen die Umstiege"""
+
+    stops: list[str] = Field(min_length=2, max_length=MAX_STOPS)
+    both: bool = True
+
+    @field_validator("stops")
+    @classmethod
+    def distinct(cls, v: list[str]) -> list[str]:
+        if len(set(v)) != len(v):
+            raise ValueError("Jeder Bahnhof darf nur einmal vorkommen")
+        return v
 
 
 SAMPLE_HOUR = 12  # Liste: Züge von 12 bis 20 Uhr (eine Anfrage, mittags fährt praktisch jede Linie)
@@ -208,27 +217,36 @@ def create_app(
         with db.connect() as conn:
             return {k: leg(conn, *legs[k], start, boards[k]) for k in wanted}
 
-    def add_watch(user: Account, w: WatchIn) -> list[int]:
-        """Strecke(n) anlegen. Die Halte kommen live aus den Tafeln; ohne Nahverkehrszug kein Anlegen."""
-        legs = connections(w.from_eva, w.to_eva, w.direction)
-        for lg in legs.values():
-            if not lg["lines"]:
-                raise HTTPException(
-                    422, f"Keine Nahverkehrszüge von {lg['from_name']} nach {lg['to_name']} gefunden"
-                )
+    def add_route(user: Account, r: RouteIn) -> int:
+        """Route anlegen. Neue Abschnitte werden live geprüft (Halte und Linien aus den Tafeln, je Bahnhof
+        eine); fährt auf einem kein Nahverkehrszug, wird nichts angelegt."""
+        legs = repo.route_legs(r.stops, r.both)
         with db.connect() as conn:
-            return repo.add_watches(
-                conn,
-                user.id,
-                [
-                    (
+            watched = repo.watched_legs(conn, user.id)
+        missing = [lg for lg in legs if lg not in watched]
+        names = {}
+        for w in watched.values():
+            names |= {w["from_eva"]: w["from_name"], w["to_eva"]: w["to_name"]}
+        found: dict[repo.Leg, tuple[list[repo.Stop], str]] = {}
+        if missing:
+            start = sample_start()
+            evas = list(dict.fromkeys(a for a, _ in missing))
+            with ThreadPoolExecutor(max_workers=len(evas)) as pool:
+                boards = dict(zip(evas, pool.map(lambda e: departures(e, start), evas), strict=True))
+            with db.connect() as conn:
+                for a, b in missing:
+                    lg = leg(conn, a, b, start, boards[a])
+                    if not lg["lines"]:
+                        raise HTTPException(
+                            422, f"Keine Nahverkehrszüge von {lg['from_name']} nach {lg['to_name']} gefunden"
+                        )
+                    names |= {a: lg["from_name"], b: lg["to_name"]}
+                    found[a, b] = (
                         [(s["eva"], s["name"]) for s in lg["stops"]],
                         ", ".join(g["line_name"] for g in lg["lines"]),
                     )
-                    for lg in legs.values()
-                ],
-                clock.now(),
-            )
+        with db.connect() as conn:
+            return repo.add_route(conn, user.id, [(e, names[e]) for e in r.stops], r.both, found, clock.now())
 
     # ------------------------------------------------------------------ JSON-API
     @app.get("/health")
@@ -436,18 +454,27 @@ def create_app(
         with db.connect() as conn:
             return repo.list_watches(conn, user.id)
 
-    @app.post("/api/watches", status_code=201)
-    def api_add_watch(user: User, w: WatchIn) -> dict:
-        ids = add_watch(user, w)
+    @app.get("/api/routes")
+    def api_routes(user: User) -> dict:
+        """Routen des Nutzers; `suggestions` nur, solange es Strecken ohne Route gibt (von früher)."""
         with db.connect() as conn:
-            pid = conn.execute("SELECT pair_id FROM watches WHERE id = ?", (ids[0],)).fetchone()[0]
-        return {"id": pid, "watch_ids": ids}
+            return {"routes": repo.list_routes(conn, user.id), "suggestions": suggest_routes(conn, user.id)}
 
-    @app.delete("/api/watches/{pair_id}", status_code=204)
-    def api_delete_watch(user: User, pair_id: int) -> None:
+    @app.post("/api/routes", status_code=201)
+    def api_add_route(user: User, r: RouteIn) -> dict:
+        return {"id": add_route(user, r)}
+
+    @app.delete("/api/routes/{route_id}", status_code=204)
+    def api_delete_route(user: User, route_id: int) -> None:
         with db.connect() as conn:
-            if not repo.remove_pair(conn, user.id, pair_id, clock.now()):
-                raise HTTPException(404, "Strecke nicht gefunden")
+            if not repo.remove_route(conn, user.id, route_id):
+                raise HTTPException(404, "Route nicht gefunden")
+
+    @app.post("/api/routes/dismiss", status_code=204)
+    def api_dismiss_suggestion(user: User, r: RouteIn) -> None:
+        """Vorschlag verwerfen: seine Strecken beenden, soweit sie zu keiner Route gehören."""
+        with db.connect() as conn:
+            repo.end_unneeded(conn, user.id, repo.route_legs(r.stops, r.both))
 
     @app.get("/api/stations")
     def api_stations(_: User, q: Annotated[str, Query(min_length=2)]) -> list[dict]:

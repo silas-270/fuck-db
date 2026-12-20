@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from importlib import resources
 from pathlib import Path
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 
 # Verlustfreie Schritte: Version -> Anweisungen auf die nächste Version
 MIGRATIONS = {
@@ -65,6 +65,7 @@ MIGRATIONS = {
         "ALTER TABLE receipts_v9 RENAME TO receipts",
     ],
     9: [],  # verschlüsseltes Profil: nur neue Tabellen (schema.sql)
+    10: [],  # Routen: nur neue Tabellen
 }
 
 

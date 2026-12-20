@@ -1,4 +1,4 @@
--- Schema v10. Zeiten immer als ISO-8601 in UTC.
+-- Schema v11. Zeiten immer als ISO-8601 in UTC.
 CREATE TABLE IF NOT EXISTS stations (
     eva TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -29,6 +29,24 @@ CREATE TABLE IF NOT EXISTS watch_stops (
     eva TEXT NOT NULL,
     name TEXT NOT NULL,
     PRIMARY KEY (watch_id, pos)
+);
+
+-- Route: was der Nutzer anlegt, von Start bis Ziel mit Umstiegen. Jeder Abschnitt ist die aktive Strecke
+-- (watches) desselben Nutzers mit gleichem from_eva/to_eva; zwei Routen können sich eine Strecke teilen.
+CREATE TABLE IF NOT EXISTS routes (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER REFERENCES users(id),
+    both INTEGER NOT NULL DEFAULT 1,             -- hin und zurück
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS routes_user ON routes(user_id);
+
+CREATE TABLE IF NOT EXISTS route_stops (
+    route_id INTEGER NOT NULL REFERENCES routes(id) ON DELETE CASCADE,
+    pos INTEGER NOT NULL,                        -- 0 = Start, letzter = Ziel
+    eva TEXT NOT NULL,
+    name TEXT NOT NULL,
+    PRIMARY KEY (route_id, pos)
 );
 
 CREATE TABLE IF NOT EXISTS runs (

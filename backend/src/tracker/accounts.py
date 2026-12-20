@@ -254,7 +254,7 @@ def create_user(conn: sqlite3.Connection, name: str, now: datetime, *, is_admin:
     return Account(cur.lastrowid, clean_name(name), is_admin)
 
 
-OWNED = ("watches", "confirmed_cases", "claims", "receipts")  # Tabellen mit user_id
+OWNED = ("routes", "watches", "confirmed_cases", "claims", "receipts")  # Tabellen mit user_id
 
 
 def owner_id(conn: sqlite3.Connection) -> int | None:

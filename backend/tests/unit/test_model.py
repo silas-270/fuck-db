@@ -117,7 +117,9 @@ def _without_users(conn) -> None:
     conn.execute("PRAGMA foreign_keys=OFF")
     for idx in ("watches_user", "confirmed_month"):
         conn.execute(f"DROP INDEX {idx}")
-    for t in ("profile_keys", "profiles", "sessions", "invites", "credentials", "users"):
+    for t in (
+        "route_stops", "routes", "profile_keys", "profiles", "sessions", "invites", "credentials", "users",
+    ):  # fmt: skip
         conn.execute(f"DROP TABLE {t}")
     for t in ("watches", "confirmed_cases", "claims", "receipts"):
         sql = conn.execute("SELECT sql FROM sqlite_master WHERE name = ?", (t,)).fetchone()[0]
@@ -231,3 +233,29 @@ def test_migration_from_v7_keeps_data_without_owner(tmp_path):
         assert {
             r[0] for r in conn.execute("SELECT user_id FROM watches UNION SELECT user_id FROM claims")
         } == {admin.id}
+
+
+def test_migration_from_v10_keeps_watches(tmp_path):
+    """v10 -> v11 (Routen): Strecken bleiben und werden als Route vorgeschlagen."""
+    from tracker import accounts
+    from tracker.clock import berlin
+    from tracker.db import SCHEMA_VERSION, Database
+    from tracker.smart.suggest import suggest_routes
+
+    d = Database(tmp_path / "t.db")
+    d.migrate()
+    with d.connect() as conn:
+        uid = accounts.create_user(conn, "Silas", berlin(2026, 12, 14, 12), is_admin=True).id
+        conn.execute("DROP TABLE route_stops")
+        conn.execute("DROP TABLE routes")
+        conn.execute(
+            "INSERT INTO watches(user_id, pair_id, from_eva, from_name, to_eva, to_name, created_at, "
+            "next_collect_at) VALUES (?, 1, 'a', 'A', 'b', 'B', 'x', 'x')",
+            (uid,),
+        )
+        conn.execute("PRAGMA user_version = 10")
+    d.migrate()
+    with d.connect() as conn:
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION
+        (s,) = suggest_routes(conn, uid)
+        assert [x["name"] for x in s["stops"]] == ["A", "B"] and s["both"] is False

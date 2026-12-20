@@ -99,8 +99,11 @@ def remove_pair(conn: sqlite3.Connection, user_id: int, pair_id: int, now: datet
             "SELECT id FROM watches WHERE pair_id = ? AND user_id = ? AND active = 1", (pair_id, user_id)
         )
     ]
-    if not ids:
-        return False
+    end_watches(conn, ids)
+    return bool(ids)
+
+
+def end_watches(conn: sqlite3.Connection, ids: list[int]) -> None:
     marks = ",".join("?" * len(ids))
     conn.execute(f"UPDATE watches SET active = 0 WHERE id IN ({marks})", ids)
     run_ids = [
@@ -113,6 +116,116 @@ def remove_pair(conn: sqlite3.Connection, user_id: int, pair_id: int, now: datet
     ]
     _delete_runs(conn, run_ids)
     _delete_orphan_watches(conn)
+
+
+# --- Routen -------------------------------------------------------------------
+Leg = tuple[str, str]  # (from_eva, to_eva), eine Richtung
+
+
+def route_legs(evas: Sequence[str], both: bool) -> list[Leg]:
+    """Alle Abschnitte einer Route, je Abschnitt erst hin, dann zurück."""
+    out: list[Leg] = []
+    for a, b in zip(evas, evas[1:], strict=False):
+        out += [(a, b), (b, a)] if both else [(a, b)]
+    return out
+
+
+def watched_legs(conn: sqlite3.Connection, user_id: int | None) -> dict[Leg, sqlite3.Row]:
+    rows = conn.execute("SELECT * FROM watches WHERE active = 1 AND user_id IS ?", (user_id,))
+    return {(r["from_eva"], r["to_eva"]): r for r in rows}
+
+
+def list_routes(conn: sqlite3.Connection, user_id: int | None) -> list[dict]:
+    """Routen mit Halten und den Linien je Abschnitt, nach Start und Ziel sortiert."""
+    watched = watched_legs(conn, user_id)
+    out = []
+    for r in conn.execute("SELECT * FROM routes WHERE user_id IS ? ORDER BY id", (user_id,)).fetchall():
+        stops = [
+            dict(s)
+            for s in conn.execute(
+                "SELECT eva, name FROM route_stops WHERE route_id = ? ORDER BY pos", (r["id"],)
+            )
+        ]
+        out.append({"id": r["id"], **route_view(stops, bool(r["both"]), watched)})
+    out.sort(key=lambda r: (norm(r["stops"][0]["name"]), norm(r["stops"][-1]["name"]), r["id"]))
+    return out
+
+
+def route_view(stops: list[dict], both: bool, watched: dict[Leg, sqlite3.Row]) -> dict:
+    lines = []
+    for a, b in zip(stops, stops[1:], strict=False):
+        ws = [watched[leg] for leg in route_legs([a["eva"], b["eva"]], both) if leg in watched]
+        lines.append(sorted({x for w in ws for x in w["lines"].split(", ") if x}, key=norm_line))
+    return {"stops": stops, "both": both, "lines": lines}
+
+
+def add_route(
+    conn: sqlite3.Connection,
+    user_id: int | None,
+    stops: list[Stop],
+    both: bool,
+    new: dict[Leg, tuple[list[Stop], str]],
+    now: datetime,
+) -> int:
+    """Route anlegen, dazu die Strecken, die noch fehlen: `new` = Abschnitt -> (Halte A..B, Linien-Info).
+    Hat der Nutzer die Route schon, deren id; aus „nur hin“ wird dabei bei Bedarf „hin und zurück“."""
+    evas = [e for e, _ in stops]
+    if len(evas) < 2 or len(set(evas)) != len(evas):
+        raise ValueError("Route braucht mindestens zwei verschiedene Bahnhöfe")
+    for a, b in route_legs(evas, both):
+        watched = watched_legs(conn, user_id)
+        if (a, b) not in watched:
+            back = watched.get((b, a))
+            leg_stops, lines = new[a, b]
+            add_watch(conn, user_id, leg_stops, now, pair_id=back["pair_id"] if back else None, lines=lines)
+
+    same, reverse = [], []
+    for r in list_routes(conn, user_id):
+        have = [s["eva"] for s in r["stops"]]
+        if have == evas:
+            same.append(r)
+        elif have == evas[::-1] and (both or r["both"]):
+            reverse.append(r)
+    if known := same + reverse:
+        keep, *rest = (r["id"] for r in known)
+        if both:
+            conn.execute("UPDATE routes SET both = 1 WHERE id = ?", (keep,))
+            for rid in rest:  # „nur hin“ und „nur zurück“ gehen in einer Route auf
+                conn.execute("DELETE FROM route_stops WHERE route_id = ?", (rid,))
+                conn.execute("DELETE FROM routes WHERE id = ?", (rid,))
+        return keep
+    rid = conn.execute(
+        "INSERT INTO routes(user_id, both, created_at) VALUES (?, ?, ?)", (user_id, int(both), ts(now))
+    ).lastrowid
+    conn.executemany(
+        "INSERT INTO route_stops(route_id, pos, eva, name) VALUES (?, ?, ?, ?)",
+        [(rid, i, eva, name) for i, (eva, name) in enumerate(stops)],
+    )
+    return rid
+
+
+def needed_legs(conn: sqlite3.Connection, user_id: int | None) -> set[Leg]:
+    """Abschnitte, die zu mindestens einer Route gehören"""
+    return {
+        leg
+        for r in list_routes(conn, user_id)
+        for leg in route_legs([s["eva"] for s in r["stops"]], r["both"])
+    }
+
+
+def end_unneeded(conn: sqlite3.Connection, user_id: int, legs: list[Leg]) -> None:
+    """Strecken dieser Abschnitte beenden, soweit keine Route sie braucht."""
+    needed, watched = needed_legs(conn, user_id), watched_legs(conn, user_id)
+    end_watches(conn, [watched[leg]["id"] for leg in legs if leg in watched and leg not in needed])
+
+
+def remove_route(conn: sqlite3.Connection, user_id: int, route_id: int) -> bool:
+    route = next((r for r in list_routes(conn, user_id) if r["id"] == route_id), None)
+    if route is None:
+        return False
+    conn.execute("DELETE FROM route_stops WHERE route_id = ?", (route_id,))
+    conn.execute("DELETE FROM routes WHERE id = ?", (route_id,))
+    end_unneeded(conn, user_id, route_legs([s["eva"] for s in route["stops"]], route["both"]))
     return True
 
 

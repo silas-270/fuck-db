@@ -18,6 +18,7 @@ def test_everything_else_needs_login(anon):
     for path in [
         "/api/delays",
         "/api/watches",
+        "/api/routes",
         "/api/status",
         "/api/review",
         "/api/review/routes",
@@ -164,44 +165,6 @@ def test_connections_without_direct_train(client, h, world, line):
 def test_connections_reports_source_error(client, h):
     h.world.outage(at(0, 0), at(23, 0))
     assert _conns(client, h, "Adorf", "Grünau").status_code == 502
-
-
-def test_watch_crud_both_directions(client, h, line, back):
-    h.world.train(line, "300", at(6, 0), delays=30)
-    h.world.train(back, "301", at(6, 0), delays=30)
-    h.world.train(line, "310", at(13, 0))  # Fahrplan-Stichprobe 12-20 Uhr zum Anlegen
-    h.world.train(back, "311", at(13, 0))
-    body = {"from_eva": _eva(h, "Bergheim"), "to_eva": _eva(h, "Dornstadt"), "direction": "both"}
-    r = client.post("/api/watches", json=body)
-    assert r.status_code == 201
-    pid = r.json()["id"]
-    assert len(r.json()["watch_ids"]) == 2
-    assert client.post("/api/watches", json=body).json()["id"] == pid  # doppelt: dieselbe Strecke
-    (w,) = client.get("/api/watches").json()
-    assert (w["from_name"], w["to_name"], w["both"], w["stops"], w["lines"]) == (
-        "Bergheim",
-        "Dornstadt",
-        True,
-        3,
-        ["RE 99"],
-    )
-    h.run_until(at(9, 0))
-    got = {(c["train_number"], c["from_name"]) for c in client.get("/api/review").json()}
-    assert got == {("300", "Bergheim"), ("301", "Dornstadt")}
-    assert client.delete(f"/api/watches/{pid}").status_code == 204
-    assert client.delete(f"/api/watches/{pid}").status_code == 404
-    assert client.get("/api/watches").json() == []
-
-
-def test_add_watch_needs_regional_trains(client, h, world, line):
-    world.train(line, "1", at(12, 20))  # nur Hinrichtung im Fahrplan
-    body = {"from_eva": _eva(h, "Adorf"), "to_eva": _eva(h, "Bergheim")}
-    r = client.post("/api/watches", json={**body, "direction": "both"})
-    assert r.status_code == 422 and "Bergheim nach Adorf" in r.json()["detail"]
-    assert client.post("/api/watches", json={**body, "direction": "fwd"}).status_code == 201
-    same = {"from_eva": _eva(h, "Adorf"), "to_eva": _eva(h, "Adorf")}
-    assert client.post("/api/watches", json=same).status_code == 422
-    assert client.post("/api/watches", json={**body, "direction": "sideways"}).status_code == 422
 
 
 def test_app_starts_without_env_profile(settings, h):

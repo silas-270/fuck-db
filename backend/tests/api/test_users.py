@@ -38,8 +38,11 @@ def test_each_user_sees_only_own_data(client, friend, h, line):
     # fremde Fälle und Strecken: nicht gefunden
     assert friend.post(f"/api/review/{mine['id']}/accept").status_code == 404
     assert friend.post(f"/api/review/{mine['id']}/reject").status_code == 404
-    admin_pair = client.get("/api/watches").json()[0]["id"]
-    assert friend.delete(f"/api/watches/{admin_pair}").status_code == 404
+    (s,) = client.get("/api/routes").json()["suggestions"]
+    body = {"stops": [x["eva"] for x in s["stops"]], "both": False}
+    rid = client.post("/api/routes", json=body).json()["id"]
+    assert friend.delete(f"/api/routes/{rid}").status_code == 404
+    assert friend.get("/api/routes").json()["routes"] == []
 
     # ✓ beim Freund: Monatsspeicher nur bei ihm, der Fall des Admins bleibt offen
     assert friend.post(f"/api/review/{theirs['id']}/accept").status_code == 200
@@ -85,6 +88,9 @@ def test_delete_account_leaves_nothing(client, friend, h, line):
         "/api/receipts/2026-12?filename=r.pdf", content=b"%PDF", headers={"Content-Type": "application/pdf"}
     )
 
+    stops = [line.stations[0].eva, line.stations[-1].eva]
+    assert friend.post("/api/routes", json={"stops": stops, "both": False}).status_code == 201
+
     assert friend.delete("/api/me").status_code == 204
     assert friend.get("/api/me").status_code == 401
     with h.db.connect() as conn:
@@ -98,6 +104,7 @@ def test_delete_account_leaves_nothing(client, friend, h, line):
                 ]
                 == 0
             )
+        assert conn.execute("SELECT count(*) FROM route_stops").fetchone()[0] == 0
         # Fahrten hängen nur noch an Strecken des Admins
         assert (
             conn.execute(

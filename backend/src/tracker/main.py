@@ -53,7 +53,9 @@ def build(settings: Settings) -> tuple[Database, Source, Clock]:
                 st = [(world.station(n).eva, n) for n in stops]
                 # ohne Admin noch ohne Besitzer: geht beim Registrieren an den ersten Admin
                 owner = accounts.owner_id(conn)
-                repo.add_watches(conn, owner, [(st, "RE 99"), (st[::-1], "RE 99")], clock.now())
+                a, b = st[0], st[-1]
+                new = {(a[0], b[0]): (st, "RE 99"), (b[0], a[0]): (st[::-1], "RE 99")}
+                repo.add_route(conn, owner, [a, b], True, new, clock.now())
         return db, SimSource(world), clock
     from tracker.engine.ratelimit import RateLimiter
     from tracker.source.openboards import OpenBoardsSource

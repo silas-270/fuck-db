@@ -29,7 +29,7 @@ export function Board({
         className,
       )}
     >
-      <header className="flex min-h-14 items-center justify-between gap-3 border-b px-4 sm:px-5">
+      <header className="flex min-h-14 items-center justify-between gap-3 border-b px-4 py-1.5 sm:px-5">
         <h2 className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 font-semibold">
           {title}
         </h2>
@@ -217,6 +217,16 @@ export function Flip({
       className={cn("inline-block animate-flap tabular-nums", className)}
     >
       {value}
+    </span>
+  );
+}
+
+/** Anzahl im Tafelkopf: „· 12 Fahrten“. `wraps`: steht auf dem Handy in eigener Zeile, dort ohne Punkt */
+export function Trips({ n, wraps }: { n: number; wraps?: boolean }) {
+  return (
+    <span className="font-normal whitespace-nowrap text-muted-foreground">
+      <span className={cn(wraps && "max-sm:hidden")}>· </span>
+      <Flip value={n} /> {n === 1 ? "Fahrt" : "Fahrten"}
     </span>
   );
 }

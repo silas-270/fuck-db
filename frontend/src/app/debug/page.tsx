@@ -42,6 +42,7 @@ import {
   BoardRow,
   BoardSkeleton,
   Count,
+  Trips,
   ErrorNotice,
   Notice,
   LongList,
@@ -329,7 +330,7 @@ function LongCases() {
     Array.from({ length: 120 }, (_, i) => ({ ...CASES[i % 3], id: 1000 + i })),
   );
   return (
-    <Board title={<>Zu prüfen <Count n={cases.length} /></>}>
+    <Board title={<>Zu prüfen <Trips n={cases.length} /></>}>
       <LongList items={cases}>
         {(c) => (
           <CaseRow
@@ -889,7 +890,7 @@ function DebugShowcase() {
         </Variant>
 
         <Variant label="Prüfliste · CaseRow">
-          <Board title={<>Zu prüfen <Count n={3} /></>}>
+          <Board title={<>Zu prüfen <Trips n={3} /></>}>
             {CASES.map((c) => (
               <CaseRow key={c.id} c={c} onDecide={() => {}} />
             ))}

@@ -15,9 +15,9 @@ import {
   Board,
   BoardSkeleton,
   ErrorNotice,
-  Flip,
   Notice,
   LongList,
+  Trips,
 } from "@/components/board";
 import { Button } from "@/components/ui/button";
 import { useStatus } from "@/components/app-shell";
@@ -50,11 +50,7 @@ export function MonthBoard() {
         title={
           <>
             {monthLabel(month)}
-            {cases && !stale && (
-              <span className="font-normal text-muted-foreground">
-                · <Flip value={n} /> {n === 1 ? "Fahrt" : "Fahrten"}
-              </span>
-            )}
+            {cases && !stale && <Trips n={n} />}
           </>
         }
         aside={

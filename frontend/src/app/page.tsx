@@ -14,7 +14,7 @@ import { health, useStatus } from "@/components/app-shell";
 import {
   Board,
   BoardSkeleton,
-  Count,
+  Trips,
   ErrorNotice,
   LongList,
   Notice,
@@ -173,7 +173,7 @@ export default function BoardPage() {
       >
         {showReview && (
           <Board
-            title={<>Zu prüfen {n > 0 && <Count n={n} />}</>}
+            title={<>Zu prüfen {n > 0 && <Trips n={n} wraps />}</>}
             aside={
               <ToggleGroup
                 type="single"

@@ -152,7 +152,10 @@ export function RoutePicker({
     const ask =
       !!leg?.missing.includes("fwd") && !!before && !full && !empty && !asking;
     rows.push(
-      <Between key={`leg-${f.key}`}>
+      <Between
+        key={`leg-${f.key}`}
+        onInsert={full || empty || ask || asking ? undefined : () => draft.insert(i + 1)}
+      >
         {leg && <LegInfo leg={leg} ask={ask || (!!leg.missing.length && !before)} />}
       </Between>,
     );
@@ -178,27 +181,14 @@ export function RoutePicker({
   return (
     <div className="grid gap-4">
       <div>{rows}</div>
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        {fields[0].station && fields[last].station && !empty && !asking && !full && (
-          <Button
-            type="button"
-            variant="outline"
-            className="h-11"
-            onClick={() => draft.insert(last)}
-          >
-            <Plus /> Umstieg
-          </Button>
-        )}
-        <ToggleGroup
-          type="single"
-          value={both ? "both" : "fwd"}
-          onValueChange={(v) => v && draft.setBoth(v === "both")}
-          className="sm:ml-auto sm:w-72"
-        >
-          <ToggleGroupItem value="both">Hin und zurück</ToggleGroupItem>
-          <ToggleGroupItem value="fwd">Nur hin</ToggleGroupItem>
-        </ToggleGroup>
-      </div>
+      <ToggleGroup
+        type="single"
+        value={both ? "both" : "fwd"}
+        onValueChange={(v) => v && draft.setBoth(v === "both")}
+      >
+        <ToggleGroupItem value="both">Hin und zurück</ToggleGroupItem>
+        <ToggleGroupItem value="fwd">Nur hin</ToggleGroupItem>
+      </ToggleGroup>
     </div>
   );
 }
@@ -218,11 +208,30 @@ function Stop({ end, children }: { end?: boolean; children: React.ReactNode }) {
   );
 }
 
-function Between({ children }: { children?: React.ReactNode }) {
+/** Linie zwischen zwei Bahnhöfen; das + darauf fügt genau hier einen Umstieg ein */
+function Between({
+  onInsert,
+  children,
+}: {
+  onInsert?: () => void;
+  children?: React.ReactNode;
+}) {
   return (
     <div className="flex gap-3">
-      <span aria-hidden className="flex w-3 shrink-0 justify-center">
-        <span className="-my-4 w-0.5 bg-primary/30" />
+      <span className="relative flex w-3 shrink-0 justify-center">
+        <span aria-hidden className="-my-4 w-0.5 bg-primary/30" />
+        {onInsert && (
+          <button
+            type="button"
+            onClick={onInsert}
+            title="Umstieg einfügen"
+            aria-label="Umstieg einfügen"
+            // Tippfläche größer als der Kreis (after)
+            className="absolute top-1/2 left-1/2 flex size-5 -translate-1/2 items-center justify-center rounded-full border-2 border-primary bg-popover text-primary transition-colors outline-none after:absolute after:-inset-2.5 hover:bg-primary hover:text-primary-foreground focus-visible:ring-[3px] focus-visible:ring-ring"
+          >
+            <Plus className="size-3" strokeWidth={3.5} />
+          </button>
+        )}
       </span>
       <div className="flex min-h-9 min-w-0 flex-1 flex-wrap items-center gap-1 py-1.5 text-sm text-muted-foreground">
         {children}

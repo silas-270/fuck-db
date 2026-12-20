@@ -61,9 +61,8 @@ Das Backend erlaubt nur die Origins aus `CORS_ORIGINS` (Default `http://localhos
 
 ## Betrieb
 - **Backend (Railway)**: Projekt `fuck-db`, Service `backend`, Volume auf `/data`, Dockerfile-Build, Healthcheck `/health`,
-  Neustart immer (in den Service-Einstellungen, `railway.json` liest Railway nicht mehr). Deploy aus `backend/` mit
-  `railway up --service backend --no-gitignore` (die CLI wertet sonst die `.gitignore` falsch aus und lässt
-  `src/tracker/data/` weg; `.railwayignore` hält `.env`, `.venv` und Tests draußen). Variablen aus `backend/.env.example`.
+  Neustart immer (in den Service-Einstellungen, `railway.json` liest Railway nicht mehr). Railway baut bei jedem
+  Push auf `main` von selbst, wenn sich unter `backend/` etwas ändert (Quelle: dieses Repo, Root `/backend`). Variablen aus `backend/.env.example`.
   `CORS_ORIGINS=https://silas-270.github.io` setzen. `FRONTEND_URL=https://silas-270.github.io/fuck-db` setzen (Einladungslinks).
 - **Frontend (GitHub Pages)**: `.github/workflows/pages.yml` baut bei jedem Push auf `main`
   (`frontend/**`) und veröffentlicht `frontend/out`. Einmalig: Settings → Pages → Source „GitHub Actions“

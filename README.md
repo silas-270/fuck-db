@@ -23,9 +23,10 @@ Monorepo:
 
 Dashboard, drei Seiten:
 - **Prüfen** (`/`): erkannte Verspätungen; ✓ legt sie in den Monatsspeicher, ✗ löscht sie.
-- **Strecken** (`/strecken`): überwachte Strecken; **+** → *Von* und *Nach* eingeben → Richtung
-  (hin, zurück, beides) → informative Liste der Nahverkehrslinien, die beide Bahnhöfe bedienen → speichern.
-  Überwacht werden automatisch **alle Nahverkehrszüge** zwischen A und B (linienunabhängig);
+- **Routen** (`/strecken`): **+** → *Von* und *Nach* eingeben; fährt nichts direkt, fragt der Dialog nach dem
+  Umstieg. Hin und zurück oder nur hin. Das Backend leitet daraus die Strecken (Abschnitte) ab, die es überwacht;
+  zwei Routen teilen sich gemeinsame Strecken. Strecken von früher ohne Route erscheinen als Vorschlag.
+  Überwacht werden automatisch **alle Nahverkehrszüge** je Abschnitt (linienunabhängig);
   Fernverkehr (ICE/IC/EC) zählt nicht, weil das Deutschlandticket dort nicht gilt.
 - **Monat** (`/monat`): bestätigte Verspätungen mit allen Details und Profil des Antragstellers.
 - **Entschädigung** (oben auf der Tafel): Betrag des Monats, Leiste in 1,50-€-Feldern mit Auszahlungsgrenze und
@@ -113,7 +114,7 @@ def test_x(h, line):
 
 ## Aufbau (frontend/src)
 - `app/`: die drei Seiten (`page.tsx` Prüfen, `strecken/`, `monat/`), alles Client-seitig (statischer Export).
-- `components/ui/`: shadcn/ui-Komponenten; `components/`: Login, App-Rahmen, Bahnhofssuche, Strecken-Dialog.
+- `components/ui/`: shadcn/ui-Komponenten; `components/`: Login, App-Rahmen, Bahnhofssuche, Routen-Dialog.
 - `lib/api.ts`: Fetch + Login; `lib/types.ts`: Formen der API-Antworten.
 
 ## Daten

@@ -13,8 +13,9 @@ Ablauf je Fall (Zug r auf Strecke k einer Route):
 Gewählt wird nach Zeit, nie danach, ob ein Zug verspätet ist.
 
 Gezeigt werden nur vollständige Ketten, vom ersten bis zum letzten Bahnhof der Route; was sich nicht
-zusammensetzen lässt, bleibt in der Einzelliste. Erreichen am Routenanfang mehrere Linien denselben
-Anschluss (MEX12 und MEX18), gibt es je Linie eine Kette.
+zusammensetzen lässt, bleibt in der Einzelliste. Erreichen am Routenanfang mehrere Linien den Anschluss
+(MEX12 und MEX18), gibt es nur dann mehrere Ketten, wenn ✓ Unterschiedliches übernehmen würde: Ob man im
+pünktlichen MEX12 oder im pünktlichen MEX18 saß, ist für den Antrag egal.
 
 Duplikate fallen vor dem Rechnen raus: Steckt der Zug eines Falls schon in einer vollständigen Kette
 derselben Route, wird nichts neu gebaut. Alles kommt aus der eigenen DB, kein Aufruf nach außen.
@@ -306,7 +307,8 @@ def build_chain(
 
 
 def first_line_variants(tt: Timetable, route: Route, pos: int, anchor: Run, chain: dict) -> list[dict]:
-    """Dieselbe Fahrt mit einer anderen Linie am Routenanfang, die den zweiten Zug auch erreicht."""
+    """Dieselbe Fahrt mit einer anderen Linie am Routenanfang. Deren Anschluss ist der erste, den sie
+    erreicht: Fährt vorher schon ein anderer Zug, geht die Kette mit dem weiter."""
     if len(route.edges) < 2:
         return []
     first, second = chain["_runs"][:2]
@@ -314,16 +316,11 @@ def first_line_variants(tt: Timetable, route: Route, pos: int, anchor: Run, chai
     for feeder, _ in tt.feeders(second, route.edges[0].watch_id):
         if feeder.line == first.line:
             continue
-        if pos > 0:
+        step = tt.next_actual(feeder, route.edges[1].watch_id)
+        if pos > 0 and step is not None and step[0] is second:
             c = build_chain(tt, route, pos, anchor, feeder.line)
         else:
-            # Der Fall war der erste Zug und fährt hier nicht mit: Soll ab dem neuen Zubringer, sofern der
-            # auch wirklich in denselben zweiten Zug führt, sonst ab diesem
-            step = tt.next_actual(feeder, route.edges[1].watch_id)
-            if step is not None and step[0] is second:
-                c = build_chain(tt, route, 0, feeder)
-            else:
-                c = build_chain(tt, route, 1, second, feeder.line)
+            c = build_chain(tt, route, 0, feeder)
         if c is not None and c["case_ids"]:
             out.append(c)
     return out
@@ -412,9 +409,11 @@ def smart_review(conn: sqlite3.Connection, user_id: int, s: SmartSettings | None
         chains = [c for *_, c in built]
         for route, pos, anchor, chain in built:
             for v in first_line_variants(tt, route, pos, anchor, chain):
-                # derselbe erste Zug steht schon mit allen diesen Verspätungen da
+                # ✓ würde dasselbe übernehmen, oder derselbe erste Zug steht schon mit allen diesen
+                # Verspätungen da
                 if not any(
-                    c["_runs"][0] is v["_runs"][0] and set(v["case_ids"]) <= set(c["case_ids"])
+                    set(v["case_ids"]) == set(c["case_ids"])
+                    or (c["_runs"][0] is v["_runs"][0] and set(v["case_ids"]) <= set(c["case_ids"]))
                     for c in chains
                 ):
                     chains.append(v)

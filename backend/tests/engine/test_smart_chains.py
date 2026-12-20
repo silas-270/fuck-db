@@ -286,19 +286,19 @@ def mex18(world):
     return world.line("MEX 18", ["Reutlingen", "Metzingen", "Wendlingen"], [8, 10])
 
 
-def test_each_first_line_that_makes_the_connection_is_a_variant(h, net, mex18):
-    """RE 9 zu spät: MEX 12 (an 6:23) und MEX 18 (an 6:09) erreichen beide RE 200 um 6:30."""
+def test_no_variant_when_it_makes_no_difference(h, net, mex18):
+    """RE 9 zu spät, MEX 12 (an 6:23) und MEX 18 (an 6:09) pünktlich und beide rechtzeitig für RE 200 um
+    6:30: ✓ übernähme beide Male nur RE 9. Es bleibt der Zug, der knapper vor dem Anschluss ankommt."""
     w = h.world
     w.train(net["mex"], "120", at(6, 0))
     w.train(mex18, "180", at(5, 50))
-    w.train(mex18, "178", at(5, 20))  # gleiche Linie, früher: keine eigene Variante
     w.train(net["re200"], "200", at(6, 30))
     w.train(net["re9"], "900", at(7, 5), delays=[0, 10, 30])
     watch(h, net, "mex", "re200", "re9")
     h.run_until(at(10, 0))
 
-    assert [trains(c) for c in chains(h)] == [["180", "200", "900"], ["120", "200", "900"]]
-    assert [c["delay_min"] for c in chains(h)] == [30, 30]
+    (c,) = chains(h)
+    assert trains(c) == ["120", "200", "900"] and c["delay_min"] == 30
 
 
 def test_variants_also_when_the_first_train_was_late_too(h, net, mex18):
@@ -314,6 +314,38 @@ def test_variants_also_when_the_first_train_was_late_too(h, net, mex18):
     found = {trains(c)[0]: c["case_ids"] for c in chains(h)}
     late = h.case("900")["id"]
     assert found == {"120": [h.case("120")["id"], late], "180": [late]}
+
+
+def test_variant_takes_its_own_earlier_connection(h, net, mex18):
+    """MEX 12 zu spät, erreicht RE 200 um 6:30. MEX 18 (an 6:09) hätte schon den um 6:15 bekommen: Seine
+    Kette läuft über den, nicht über den Anschluss des MEX 12."""
+    w = h.world
+    w.train(net["mex"], "120", at(5, 40), delays=[0, 10, 21])  # an 6:24 statt 6:03
+    w.train(mex18, "180", at(5, 50))
+    w.train(net["re200"], "198", at(6, 15))
+    w.train(net["re200"], "200", at(6, 30))
+    w.train(net["re9"], "900", at(7, 5), delays=[0, 10, 30])
+    watch(h, net, "mex", "re200", "re9")
+    h.run_until(at(10, 0))
+
+    assert sorted(trains(c) for c in chains(h)) == [["120", "200", "900"], ["180", "198", "900"]]
+
+
+def test_different_connections_only_the_late_one_counts(h, net, mex18):
+    """Beide MEX pünktlich: MEX 18 führt in den pünktlichen RE 200, MEX 12 in den verspäteten. Zu
+    entschädigen gibt es nur auf der zweiten Fahrt etwas."""
+    w = h.world
+    w.train(mex18, "180", at(5, 50))  # an 6:09
+    w.train(net["mex"], "120", at(6, 0))  # an 6:23
+    w.train(net["re200"], "198", at(6, 15))
+    w.train(net["re200"], "200", at(6, 30), delays=[0, 10, 25])
+    w.train(net["re9"], "900", at(6, 50))
+    w.train(net["re9"], "902", at(7, 50))
+    watch(h, net, "mex", "re200", "re9")
+    h.run_until(at(10, 0))
+
+    (c,) = chains(h)
+    assert trains(c) == ["120", "200", "902"]
 
 
 def test_on_time_first_line_without_any_delay_is_no_variant(h, net, mex18):

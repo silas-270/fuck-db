@@ -372,7 +372,6 @@ const CHAINS: Chain[] = [
         arrived: true,
         cancelled: false,
         through: false,
-        planned_instead: null,
       },
       {
         run_id: 12,
@@ -389,7 +388,6 @@ const CHAINS: Chain[] = [
         arrived: true,
         cancelled: false,
         through: false,
-        planned_instead: "RE8 19102",
       },
     ],
   },
@@ -420,7 +418,6 @@ const CHAINS: Chain[] = [
         arrived: false,
         cancelled: true,
         through: false,
-        planned_instead: null,
       },
     ],
   },
@@ -450,7 +447,6 @@ const leg = (
   arrived: true,
   cancelled: false,
   through: false,
-  planned_instead: null,
 });
 const variant = (
   delay_min: number,

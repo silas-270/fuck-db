@@ -213,8 +213,7 @@ def _local(d: datetime | None) -> str | None:
     return to_berlin(d).isoformat() if d else None
 
 
-def _leg(run: Run, through: bool, planned: Run | None) -> dict:
-    missed = planned is not None and planned.id != run.id
+def _leg(run: Run, through: bool) -> dict:
     return {
         "run_id": run.id,
         "case_id": run.case_id,
@@ -230,8 +229,6 @@ def _leg(run: Run, through: bool, planned: Run | None) -> dict:
         "arrived": run.arrived,
         "cancelled": run.dep_cancelled or run.arr_cancelled,
         "through": through,  # sitzen bleiben: derselbe Zug wie der Abschnitt davor
-        # Anschluss laut Fahrplan war ein anderer Zug (verpasst oder ausgefallen)
-        "planned_instead": f"{planned.line} {planned.train_number}".strip() if missed and planned else None,
     }
 
 
@@ -272,8 +269,7 @@ def build_chain(
             break
         planned.append(step2[0])
 
-    legs = [_leg(r, t, None) for r, t in zip(back_runs, back_through, strict=True)]
-    legs += [_leg(r, t, planned[i] if i < len(planned) else None) for i, (r, t) in enumerate(actual)]
+    legs = [_leg(r, t) for r, t in [*zip(back_runs, back_through, strict=True), *actual]]
 
     last_actual = actual[-1][0]
     # Soll-Verbindung bis ans Ziel nicht bekannt: dann auch keine Verspätung am Ziel

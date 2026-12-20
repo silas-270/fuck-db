@@ -140,12 +140,6 @@ function Leg({
       {l.cancelled && (
         <span className="font-semibold text-destructive">fällt aus</span>
       )}
-      {l.planned_instead && (
-        // "RE8 19102": die Zugnummer sagt niemandem etwas
-        <span className="text-muted-foreground">
-          statt {l.planned_instead.split(" ")[0]}
-        </span>
-      )}
       {next && <ChevronRight className="size-3.5 text-muted-foreground" />}
     </li>
   );

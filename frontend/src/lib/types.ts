@@ -186,8 +186,6 @@ export type ChainLeg = {
   cancelled: boolean;
   /** derselbe Zug wie der Abschnitt davor: sitzen bleiben */
   through: boolean;
-  /** laut Fahrplan wäre es dieser Zug gewesen (Anschluss verpasst oder ausgefallen) */
-  planned_instead: string | null;
 };
 
 /** Smarter Modus: Fahrt über eine ganze Route (nur vollständige), ausgehend von offenen Fällen */

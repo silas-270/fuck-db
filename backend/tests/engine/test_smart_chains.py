@@ -65,7 +65,6 @@ def test_missed_connection_counts_at_the_destination(h, net):
     assert c["status"] == "done"
     assert c["delay_min"] == 60
     assert c["case_ids"] == [h.case("120")["id"]]
-    assert [leg["planned_instead"] for leg in c["legs"]] == [None, "RE 200 200", "RE 9 900"]
 
 
 def test_second_delay_in_the_same_chain_is_not_a_second_chain(h, net):

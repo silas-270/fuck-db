@@ -220,7 +220,6 @@ function chainsOf(open: DelayCase[]): Chain[] {
         arrived: true,
         cancelled: false,
         through: false,
-        planned_instead: null,
       })),
     };
   });

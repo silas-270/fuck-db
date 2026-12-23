@@ -53,9 +53,7 @@ export function MonthBoard({ hideEmpty = false }: { hideEmpty?: boolean }) {
             {cases && !stale && <Trips n={n} />}
           </>
         }
-        aside={
-          cases && n > 0 && !stale && <MonthAi month={month} cases={cases} />
-        }
+        aside={n > 0 && !stale && !sent && <MonthAi />}
       >
         {error && !data ? (
           <ErrorNotice error={error} onRetry={() => mutateMonth()} />

@@ -56,6 +56,7 @@ import {
 } from "@/components/claim-meter";
 import { Logo } from "@/components/logo";
 import { MonthRow } from "@/components/case-rows";
+import { SuggestionDialog } from "@/components/month-ai";
 import { InviteRow } from "@/components/invite-row";
 import { CorrectionRow, JourneyRow } from "@/components/journey-rows";
 import {
@@ -826,6 +827,13 @@ function DebugShowcase() {
           </Board>
         </Variant>
 
+        <Variant label="KI-Vorschläge · SuggestionDialog">
+          <div className="flex flex-wrap gap-2">
+            <SuggestionDemo label="Mit Vorschlägen" journeys={JOURNEYS} />
+            <SuggestionDemo label="Leer" journeys={[]} />
+          </div>
+        </Variant>
+
         <Variant label="Umstiege neu berechnet · CorrectionRow">
           <Board title="Umstiege neu berechnet">
             {[JOURNEYS[1], { ...JOURNEYS[2], arr_delay_min: 5 }].map((j) => (
@@ -1067,5 +1075,29 @@ function DebugShowcase() {
         </Variant>
       </Section>
     </div>
+  );
+}
+
+function SuggestionDemo({
+  label,
+  journeys,
+}: {
+  label: string;
+  journeys: Journey[];
+}) {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        {label}
+      </Button>
+      <SuggestionDialog
+        month="2026-12"
+        journeys={journeys}
+        open={open}
+        onOpenChange={setOpen}
+        onAccept={async () => setOpen(false)}
+      />
+    </>
   );
 }

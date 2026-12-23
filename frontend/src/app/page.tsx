@@ -12,6 +12,7 @@ import type { Correction, Journey } from "@/lib/types";
 import { health, useStatus } from "@/components/app-shell";
 import { Board, BoardSkeleton, Trips, ErrorNotice } from "@/components/board";
 import { Banner } from "@/components/banner";
+import { MonthAi } from "@/components/month-ai";
 import { MonthBoard } from "@/components/month-board";
 import { ClaimSection } from "@/components/claim-meter";
 import { EditJourney, type JourneyChoice } from "@/components/journey-edit";
@@ -103,7 +104,7 @@ export default function BoardPage() {
 
       <div
         className={cn(
-          "grid items-start gap-6",
+          "group/tafel grid items-start gap-6",
           // zwei Spalten nur, wenn es die Monatstafel gibt (leer lässt sie sich weg)
           showReview && "lg:has-[[data-month]]:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]",
         )}
@@ -139,6 +140,16 @@ export default function BoardPage() {
               <Board
                 title={
                   <>Zu prüfen {likely > 0 && <Trips n={likely} wraps />}</>
+                }
+                aside={
+                  // sitzt sonst bei „Bestätigt“; die Tafel fehlt, solange der Monat leer ist
+                  n > 0 && (
+                    <div className="group-has-[[data-month]]/tafel:hidden">
+                      <React.Suspense fallback={null}>
+                        <MonthAi />
+                      </React.Suspense>
+                    </div>
+                  )
                 }
               >
                 {error ? (

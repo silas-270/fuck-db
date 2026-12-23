@@ -21,7 +21,7 @@ from tracker.db import Database, dt
 from tracker.engine.claims import month_claim
 from tracker.mail import GmailMailer, Mailer, OutboxMailer
 from tracker.model import Kind, coupled_through, norm_line
-from tracker.smart import journeys
+from tracker.smart import journeys, recommend
 from tracker.smart.suggest import MAX_STOPS, suggest_routes
 from tracker.source.base import Source, SourceError
 from tracker.web import auth, profile, send
@@ -45,6 +45,10 @@ Direction = Literal["fwd", "back", "both"]
 
 class PriceIn(BaseModel):
     price_cents: int
+
+
+class JourneysIn(BaseModel):
+    ids: list[str] = Field(min_length=1)
 
 
 class JourneyIn(BaseModel):
@@ -308,6 +312,25 @@ def create_app(
         """Verspätete Reisen zum Prüfen. Alle Listen für die Oberfläche: neueste zuerst."""
         with db.connect() as conn:
             return repo.list_review(conn, user.id)[::-1]
+
+    @app.get("/api/review/recommend")
+    def api_recommend(user: User, month: str | None = None) -> list[dict]:
+        """KI-Knopf: Auswahl aus der Prüfliste eines Monats, gestützt auf alles bisher Bestätigte."""
+        month = check_month(month)
+        with db.connect() as conn:
+            confirmed = repo.list_confirmed(conn, user.id)
+            proposed = [j for j in repo.list_review(conn, user.id) if j["planned_dep"].startswith(month)]
+        return recommend.run(confirmed, proposed)
+
+    @app.post("/api/review/accept-many", status_code=204)
+    def api_accept_many(user: User, body: JourneysIn) -> None:
+        """Mehrere Reisen auf einmal bestätigen: alle oder keine."""
+        with db.connect() as conn:
+            found = {j["id"]: j for j in repo.list_review(conn, user.id)}
+            if any(i not in found for i in body.ids):
+                raise HTTPException(409, "Die Liste hat sich geändert, bitte noch einmal vorschlagen lassen")
+            for i in body.ids:
+                confirm(conn, user.id, found[i])
 
     def open_journey(conn, uid: int, key: str) -> dict:
         j = next((j for j in repo.list_review(conn, uid) if j["id"] == key), None)

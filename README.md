@@ -23,6 +23,7 @@ Dashboard, drei Seiten:
 - **Prüfen** (`/`): Reisen, die am Ziel mindestens 20 min zu spät waren; ✓ legt sie in den Monatsspeicher, ✗ verwirft
   sie, der Stift ändert geplante und genutzte Züge, Ein- oder Ausstieg. Eine Liste, neueste zuerst; was nur vielleicht
   so war (knappen Anschluss verpasst, auf den Zug gewartet …), kommt ganz am Ende hinter „Fahrt nicht dabei?“.
+  Der KI-Knopf schlägt eine Auswahl daraus vor (`smart/recommend.py`, bisher leer).
   Gespeichert werden nur Reisen mit echter Ankunft am Ziel der Route; was unterwegs endet (kein Anschluss mehr,
   keine gemeldete Ankunft), kommt nicht in die Liste. Ebenso Reisen mit über 120 min Warten an einem Umstieg oder
   über 180 min Verspätung am Ziel.

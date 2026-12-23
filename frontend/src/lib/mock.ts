@@ -769,6 +769,22 @@ export async function mockApi<T>(
   if (route === "GET /api/status") return status(sc) as T;
   if (route === "GET /api/review") return (sc.leer ? [] : review) as T;
 
+  // KI-Knopf: je Klick höchstens drei, bis nichts mehr übrig ist (Leerzustand)
+  if (route === "GET /api/review/recommend") {
+    const month = url.searchParams.get("month") ?? dayOffset(0).slice(0, 7);
+    return review
+      .filter((j) => !j.hint && j.planned_dep.startsWith(month))
+      .slice(0, 3) as T;
+  }
+
+  if (route === "POST /api/review/accept-many") {
+    const { ids } = JSON.parse(String(init.body)) as { ids: string[] };
+    const chosen = review.filter((j) => ids.includes(j.id));
+    review = review.filter((j) => !chosen.includes(j));
+    confirmed = [...chosen.map(confirmedFrom), ...confirmed];
+    return undefined as T;
+  }
+
   if (route === "GET /api/corrections")
     return (sc.leer ? [] : corrections) as T;
 

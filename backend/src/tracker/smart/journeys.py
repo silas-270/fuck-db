@@ -21,7 +21,8 @@ Züge, die über Tage immer wieder ausfallen (Bauarbeiten, Ersatzbus mit eigener
 ein. Reisen damit kommen vor, aber nur mit Hinweis.
 
 In die Liste kommen nur Reisen bis zum Ziel der Route. Findet sich unterwegs kein Anschluss mehr oder fehlt
-am Ziel die echte Ankunft, wird die Reise gar nicht erst gespeichert.
+am Ziel die echte Ankunft, wird die Reise gar nicht erst gespeichert. Dasselbe gilt, wenn man an einem Umstieg
+länger als `max_transfer` warten müsste (letzter Zug weg) oder über `max_delay_min` zu spät ans Ziel käme.
 
 Beim Prüfen lässt sich jeder Zug (Soll und Ist) und der Ausstieg ändern (`edit`). Alles kommt aus der
 eigenen DB, kein Aufruf nach außen.
@@ -52,10 +53,10 @@ class SmartSettings:
     # Umstieg, der in echt gerade noch klappt. Kürzer als geplant, sonst gälte ein Anschluss schon bei
     # kleinen Verspätungen als verpasst und die Reise als eine Stunde zu spät.
     min_catch: timedelta = timedelta(minutes=2)
-    max_transfer: timedelta = timedelta(minutes=120)  # Zweistundentakt (RE9 in Ulm)
+    max_transfer: timedelta = timedelta(minutes=120)  # länger wartet niemand; Zweistundentakt (RE9 in Ulm)
     through_window: timedelta = timedelta(minutes=30)  # derselbe Zug fährt so lange nach Ankunft weiter
     late_window: timedelta = timedelta(hours=4)  # so verspätet kann ein früher geplanter Zug noch kommen
-    overnight: timedelta = timedelta(hours=10)  # letzter Anschluss verpasst: weiter am nächsten Morgen
+    max_delay_min: int = 180  # noch später am Ziel: So eine Reise macht niemand, sie wird verworfen
     # Fährt der geplante Zug so viel später ab, nimmt man, was vorher fährt
     wait_for: timedelta = timedelta(minutes=10)
     first_window: timedelta = timedelta(minutes=60)  # Auswahl beim Ändern des ersten Zugs
@@ -256,11 +257,13 @@ class Timetable:
             if t is not None and t.usable:
                 return t
             earliest = cur.arr + S.min_catch
+            wait = S.max_transfer - S.min_catch  # gezählt ab der Ankunft
         elif plan is not None:
             earliest = plan.planned_dep
+            wait = S.max_transfer
         else:
             return None
-        ok = self.reachable(watch_id, earliest) or self.reachable(watch_id, earliest, S.overnight)[:1]
+        ok = self.reachable(watch_id, earliest, wait)
         if plan in ok and plan.dep - plan.planned_dep < S.wait_for:
             return plan
         return ok[0] if ok else None
@@ -314,7 +317,7 @@ class Trip:
         if any(r.state == "open" for r in self.actual):
             return False
         since = self.actual[-1].arr if self.actual else self.first.planned_dep
-        return len(self.actual) == n or now >= since + S.overnight
+        return len(self.actual) == n or now >= since + S.max_transfer
 
 
 Choice = Sequence[int | None]
@@ -381,10 +384,12 @@ def variant(tt: Timetable, trip: Trip) -> Trip | None:
     """Reise bis zum Ziel, mindestens 20 min zu spät: die wahrscheinlichste, sonst eine realistische andere"""
 
     def late(t: Trip) -> bool:
-        return t.complete and t.delay(t.end) >= MIN_CASE_MIN
+        return t.complete and MIN_CASE_MIN <= t.delay(t.end) <= S.max_delay_min
 
     if late(trip):
         return trip
+    if trip.complete and trip.delay(trip.end) > S.max_delay_min:
+        return None
     swaps: list[tuple[str, dict[str, list[int | None]]]] = []
     for i, (plan, run) in enumerate(zip(trip.planned, trip.actual, strict=False)):
         skip: list[int | None] = [None] * i
@@ -574,13 +579,17 @@ def _trips(tt: Timetable, routes: list[Route], now: datetime, since: datetime) -
                 continue
             trip = Trip(Route((e,)), r, [r], [r], end=0, hint="single", choice={"actual": [r.id]})
             seen.add(trip.key)
-            if _late(r) and r.id not in used and e.watch_id in last:
+            if _plausible(r) and r.id not in used and e.watch_id in last:
                 late.append(trip)
     return seen, late
 
 
 def _late(r: Run) -> bool:
     return r.arrived and delay_minutes(r.planned_arr, r.arr) >= MIN_CASE_MIN
+
+
+def _plausible(r: Run) -> bool:
+    return _late(r) and delay_minutes(r.planned_arr, r.arr) <= S.max_delay_min
 
 
 def sub_routes(route: Route) -> list[Route]:

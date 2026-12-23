@@ -370,6 +370,42 @@ def test_journey_without_real_arrival_at_the_goal_is_not_stored(h, net):
     assert stored(h) == 0
 
 
+def test_nobody_waits_overnight(h, net):
+    """Letzter RE 9 verpasst, der nächste fährt am Morgen: keine Reise mit acht Stunden Verspätung."""
+    w = h.world
+    w.train(net["mex"], "120", at(20, 0), delays=[0, 10, 25])
+    w.train(net["re200"], "200", at(20, 30))
+    w.train(net["re200"], "202", at(21, 0))
+    w.train(net["re9"], "900", at(21, 5))
+    w.train(net["re9"], "902", at(5, 5, day=8))
+    watch(h, net, "mex", "re200", "re9")
+    h.run_until(at(10, 0, day=8), step=timedelta(minutes=2))
+    assert stored(h) == 0
+
+
+@pytest.mark.parametrize(("dep", "kept"), [((9, 27), 1), ((9, 28), 0)])
+def test_transfer_wait_is_capped(h, net, dep, kept):
+    """RE 200 ist um 7:27 in Ulm: Bis 9:27 (120 min) wartet man, länger nicht."""
+    w = h.world
+    w.train(net["mex"], "120", at(6, 0), delays=[0, 10, 25])
+    w.train(net["re200"], "200", at(6, 30))
+    w.train(net["re200"], "202", at(7, 0))
+    w.train(net["re9"], "900", at(7, 5))
+    w.train(net["re9"], "904", at(*dep))
+    watch(h, net, "mex", "re200", "re9")
+    h.run_until(at(13, 0))
+    assert len(trips(h)) == kept
+
+
+@pytest.mark.parametrize(("late", "kept"), [(180, 1), (181, 0)])
+def test_delay_at_the_goal_is_capped(h, net, late, kept):
+    w = h.world
+    w.train(net["re9"], "900", at(7, 5), delays=[0, 0, late])
+    watch(h, net, "re9")
+    h.run_until(at(14, 0))
+    assert stored(h) == kept
+
+
 def test_two_hourly_connection_is_reached(h, net):
     w = h.world
     w.train(net["mex"], "120", at(6, 0), delays=[0, 10, 25])

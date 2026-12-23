@@ -227,7 +227,7 @@ function mkJourney(
 // Zu prüfen: alle drei Schweregrade, mit und ohne Umstieg, Hin- und Rückweg
 let review: Journey[] = [
   mkJourney(dayOffset(0), S, [[H, "RE8", "08:52", "09:52"]], 60, "missed"),
-  mkJourney(dayOffset(0), S, [[T, "MEX12", "06:42", "06:42"]], 22, "exit"),
+  mkJourney(dayOffset(0), S, [[T, "MEX12", "06:42", "06:42"]], 22, "waited"),
   mkJourney(dayOffset(0), S, [[O, "MEX18", "07:12", "07:12"]], 24),
   mkJourney(dayOffset(-1), O, [[S, "RE8", "17:48", "17:48"]], 47),
   mkJourney(dayOffset(-1), S, [[T, "MEX12", "06:42", "06:42"]], 83),

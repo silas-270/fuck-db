@@ -11,7 +11,6 @@ const HINT: Record<JourneyHint, string> = {
   waited: "Auf den verspäteten Zug gewartet?",
   later: "Späteren Anschluss geplant?",
   cancelled: "Ausgefallenen Zug eingeplant?",
-  exit: "Hier ausgestiegen?",
   part: "Hier erst eingestiegen?",
   feeder: "Früheren Zug genommen?",
   single: "Nur diesen Zug gefahren?",

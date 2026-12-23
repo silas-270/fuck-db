@@ -22,8 +22,9 @@ Monorepo:
 Dashboard, drei Seiten:
 - **Prüfen** (`/`): Reisen, die am Ziel mindestens 20 min zu spät waren; ✓ legt sie in den Monatsspeicher, ✗ verwirft
   sie, der Stift ändert geplante und genutzte Züge, Ein- oder Ausstieg. Nach Tagen gruppiert; was nur vielleicht so
-  war (knappen Anschluss verpasst, auf den Zug gewartet, früher ausgestiegen …), steht unter „Fahrt nicht dabei?“.
-  Jeder Zug mit mindestens 20 min Verspätung kommt in mindestens einer Zeile vor.
+  war (knappen Anschluss verpasst, auf den Zug gewartet …), steht unter „Fahrt nicht dabei?“.
+  Gespeichert werden nur Reisen mit echter Ankunft am Ziel der Route; was unterwegs endet (kein Anschluss mehr,
+  keine gemeldete Ankunft), kommt nicht in die Liste.
 - **Routen** (`/strecken`): **+** → *Von* und *Nach* eingeben; fährt nichts direkt, fragt der Dialog nach dem
   Umstieg. Hin und zurück oder nur hin. Das Backend leitet daraus die Strecken (Abschnitte) ab, die es überwacht;
   zwei Routen teilen sich gemeinsame Strecken. Strecken von früher ohne Route erscheinen als Vorschlag.

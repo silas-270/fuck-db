@@ -111,15 +111,14 @@ def test_tight_connection_is_still_reached(h, net, late):
 
 
 def test_late_train_that_costs_nothing_is_no_case(h, net):
-    """MEX +25, aber RE 200 fährt erst um 7:00: am Ziel pünktlich, also nichts zu holen, außer man
-    ist schon in Wendlingen ausgestiegen."""
+    """MEX +25, aber RE 200 fährt erst um 7:00: am Ziel pünktlich, also nichts zu holen. Dass jemand schon
+    in Wendlingen ausgestiegen ist, wird nicht angeboten."""
     w = h.world
     w.train(net["mex"], "120", at(6, 0), delays=[0, 10, 25])
     w.train(net["re200"], "202", at(7, 0))
     watch(h, net, "mex", "re200")
     h.run_until(at(10, 0))
-    assert trips(h) == []
-    assert more(h) == {("exit", "120"): 25}
+    assert every(h) == []
 
 
 def test_waiting_for_the_late_train(h, net):
@@ -335,21 +334,40 @@ def test_trains_serving_only_part_of_a_watch_do_not_skew_travel_times(h, net, wo
     assert edge.minutes == 27
 
 
-def test_stranded_journey_ends_where_you_got(h, net):
-    """Nach Ulm fährt kein RE 9 mehr: Die Reise zählt bis Ulm, aber erst, wenn wirklich nichts mehr kommt."""
+def stored(h):
+    with h.db.connect() as conn:
+        return conn.execute("SELECT count(*) FROM journeys").fetchone()[0]
+
+
+def test_journey_without_connection_to_the_goal_is_not_stored(h, net):
+    """Nach Ulm fährt kein RE 9 mehr: Bis Ulm wären es 30 min, gespeichert wird trotzdem nichts, auch nicht
+    der verspätete MEX allein."""
     w = h.world
     w.train(net["mex"], "120", at(6, 0), delays=[0, 10, 25])
     w.train(net["re200"], "200", at(6, 30))
     w.train(net["re200"], "202", at(7, 0))
     w.train(net["re9"], "900", at(7, 5))
     watch(h, net, "mex", "re200", "re9")
-    h.run_until(at(9, 0))
-    assert trips(h) == []
     h.run_until(at(18, 0), step=timedelta(minutes=2))
+    assert stored(h) == 0
 
-    (t,) = trips(h)
-    assert used(t) == ["120", "202"] and (t["to_name"], t["goal"]) == ("Ulm", "München")
-    assert t["arr_delay_min"] == 30
+
+def test_journey_without_real_arrival_at_the_goal_is_not_stored(h, net):
+    """Der letzte Zug meldet am Ziel nie eine echte Ankunft: Auch bis Ulm wird nichts gespeichert, und was
+    schon in der Liste stand, verschwindet beim nächsten Rechnen."""
+    direct_timetable(h, net)
+    h.world.train(net["mex"], "120", at(6, 0), delays=[0, 10, 25])
+    watch(h, net, "mex", "re200", "re9")
+    h.run_until(at(10, 0))
+    assert stored(h) > 0
+    with h.db.connect() as conn:
+        conn.execute(
+            "UPDATE run_stops SET time_type = 'PREVIEW' WHERE kind = 'arr' AND run_id IN "
+            "(SELECT id FROM runs WHERE line_name LIKE 'RE%9') AND eva = "
+            "(SELECT to_eva FROM runs WHERE runs.id = run_id)"
+        )
+        journeys.refresh(conn, h.user_id, h.clock.now())
+    assert stored(h) == 0
 
 
 def test_two_hourly_connection_is_reached(h, net):

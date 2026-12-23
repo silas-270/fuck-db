@@ -13,14 +13,15 @@ werden nie addiert.
 
 Was jemand wirklich getan hat, weiß die App nicht. Ist die wahrscheinlichste Reise pünktlich, prüft
 `variant` deshalb, ob eine andere realistische es nicht war (knappen Anschluss verpasst, auf den verspäteten
-Zug gewartet, früher ausgestiegen), immer nur eine Abweichung auf einmal. Es bleibt bei einer Zeile je
+Zug gewartet), immer nur eine Abweichung auf einmal. Es bleibt bei einer Zeile je
 Abfahrt und Route, sie trägt dann einen Hinweis (`hint`). Wer unterwegs eingestiegen ist, findet seine Fahrt
 als Teilstrecke, aber nur, wenn sie nicht schon in einer ganzen Reise steckt.
 
 Züge, die über Tage immer wieder ausfallen (Bauarbeiten, Ersatzbus mit eigener Nummer), plant kaum jemand
 ein. Reisen damit kommen vor, aber nur mit Hinweis.
 
-Fehlt am Ziel die echte Ankunft, endet die Reise am letzten Bahnhof, an dem man sicher angekommen ist.
+In die Liste kommen nur Reisen bis zum Ziel der Route. Findet sich unterwegs kein Anschluss mehr oder fehlt
+am Ziel die echte Ankunft, wird die Reise gar nicht erst gespeichert.
 
 Beim Prüfen lässt sich jeder Zug (Soll und Ist) und der Ausstieg ändern (`edit`). Alles kommt aus der
 eigenen DB, kein Aufruf nach außen.
@@ -33,7 +34,7 @@ import sqlite3
 from bisect import bisect_left
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from statistics import median
 
@@ -276,7 +277,7 @@ class Trip:
     planned_options: list[list[Run]] = field(default_factory=list)
     actual_options: list[list[Run]] = field(default_factory=list)
     end: int | None = None  # letzter Abschnitt, der zählt
-    # Nicht die wahrscheinlichste Reise: missed | waited | later | cancelled | exit | part | feeder | single
+    # Nicht die wahrscheinlichste Reise: missed | waited | later | cancelled | part | feeder | single
     hint: str | None = None
     choice: dict[str, list[int | None]] = field(default_factory=dict)  # gewählte Züge dazu, für `edit`
 
@@ -291,6 +292,11 @@ class Trip:
 
     def delay(self, i: int) -> int:
         return delay_minutes(self.planned[i].planned_arr, self.actual[i].actual_arr)
+
+    @property
+    def complete(self) -> bool:
+        """Echt am Ziel der Route angekommen, nicht nur bis zu einem Umstieg"""
+        return self.end == len(self.route.edges) - 1
 
     @property
     def delay_min(self) -> int | None:
@@ -372,10 +378,10 @@ def plan_trip(
 
 
 def variant(tt: Timetable, trip: Trip) -> Trip | None:
-    """Reise mit mindestens 20 min Verspätung: die wahrscheinlichste, sonst eine realistische Abweichung"""
+    """Reise bis zum Ziel, mindestens 20 min zu spät: die wahrscheinlichste, sonst eine realistische andere"""
 
     def late(t: Trip) -> bool:
-        return t.end is not None and t.delay(t.end) >= MIN_CASE_MIN
+        return t.complete and t.delay(t.end) >= MIN_CASE_MIN
 
     if late(trip):
         return trip
@@ -402,8 +408,7 @@ def variant(tt: Timetable, trip: Trip) -> Trip | None:
         if late(t):
             t.hint, t.choice = hint, choice
             return t
-    exits = [i for i in trip.ends if trip.delay(i) >= MIN_CASE_MIN]
-    return replace(trip, end=exits[-1], hint="exit") if exits else None
+    return None
 
 
 # --- Schnappschuss ----------------------------------------------------------------------------------
@@ -471,8 +476,7 @@ def snapshot(trip: Trip) -> dict:
         "legs": legs,
         "hint": trip.hint,
         # Ausgangspunkt fürs Ändern: dieselbe Reise, die in der Liste steht
-        "choice": {"planned": [], "actual": [], "end": trip.end if trip.hint == "exit" else None}
-        | trip.choice,
+        "choice": {"planned": [], "actual": [], "end": None} | trip.choice,
     }
 
 
@@ -560,7 +564,9 @@ def _trips(tt: Timetable, routes: list[Route], now: datetime, since: datetime) -
             if trains not in listed:
                 listed.add(trains)
                 late.append(t)
-    # Sicherheitsnetz: Kein verspäteter Zug darf ganz fehlen. Was in keiner Reise steckt, steht für sich.
+    # Sicherheitsnetz: Ein verspäteter Zug ans Ziel, der in keiner Reise steckt, steht für sich.
+    # Züge, die nur bis zu einem Umstieg fahren, kommen nicht in die Liste.
+    last = {route.edges[-1].watch_id for route in routes}
     used = {r.id for t in late for r in t.actual[: t.end + 1]}
     for e in {e.watch_id: e for route in routes for e in route.edges}.values():
         for r in tt.window(e.watch_id, since, now):
@@ -568,7 +574,7 @@ def _trips(tt: Timetable, routes: list[Route], now: datetime, since: datetime) -
                 continue
             trip = Trip(Route((e,)), r, [r], [r], end=0, hint="single", choice={"actual": [r.id]})
             seen.add(trip.key)
-            if _late(r) and r.id not in used:
+            if _late(r) and r.id not in used and e.watch_id in last:
                 late.append(trip)
     return seen, late
 

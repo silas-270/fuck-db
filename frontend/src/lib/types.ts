@@ -204,7 +204,6 @@ export type JourneyHint =
   | "waited"
   | "later"
   | "cancelled"
-  | "exit"
   | "part"
   | "feeder"
   | "single";

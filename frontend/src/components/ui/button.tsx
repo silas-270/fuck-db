@@ -18,6 +18,8 @@ const buttonVariants = cva(
           "bg-secondary text-secondary-foreground hover:bg-secondary/80",
         ghost: "hover:bg-accent hover:text-accent-foreground",
         signal: "bg-gelb text-gelb-foreground hover:bg-gelb/90",
+        // KI: der einzige Verlauf der Seite, damit er sofort als solcher zu erkennen ist
+        ai: "bg-linear-to-br from-[oklch(0.62_0.17_250)] via-[oklch(0.58_0.22_295)] to-[oklch(0.66_0.22_350)] text-white shadow-[0_0_14px_oklch(0.58_0.22_295/45%)] transition-[filter,box-shadow,transform] hover:shadow-[0_0_20px_oklch(0.58_0.22_295/70%)] hover:brightness-110",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {

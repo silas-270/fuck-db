@@ -17,6 +17,7 @@ import {
 } from "@/components/board";
 import { useStatus } from "@/components/app-shell";
 import { Route } from "@/components/bits";
+import { MonthAi } from "@/components/month-ai";
 import { MonthRow } from "@/components/case-rows";
 import { RemoveButton } from "@/components/remove-button";
 
@@ -51,6 +52,9 @@ export function MonthBoard({ hideEmpty = false }: { hideEmpty?: boolean }) {
             Bestätigt
             {cases && !stale && <Trips n={n} />}
           </>
+        }
+        aside={
+          cases && n > 0 && !stale && <MonthAi month={month} cases={cases} />
         }
       >
         {error && !data ? (

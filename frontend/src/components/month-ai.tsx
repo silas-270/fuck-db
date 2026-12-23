@@ -138,14 +138,15 @@ export function SuggestionDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
-      <DialogContent>
+      {/* Kopf und Knöpfe bleiben stehen, nur die Liste scrollt */}
+      <DialogContent
+        className="grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden"
+        aria-describedby={undefined}
+      >
         <DialogHeader className="pr-10">
           <DialogTitle>Bist du so gefahren?</DialogTitle>
-          <DialogDescription>
-            {trips(n)} im {monthLabel(month)}
-          </DialogDescription>
         </DialogHeader>
-        <ul className="max-h-[55dvh] divide-y divide-rule overflow-y-auto rounded-xl border bg-card">
+        <ul className="divide-y divide-rule overflow-y-auto overscroll-contain rounded-xl border bg-card">
           {journeys.map((j) => (
             <JourneyPreview key={j.id} j={j} />
           ))}

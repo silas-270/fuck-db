@@ -15,7 +15,7 @@ import { Banner } from "@/components/banner";
 import { MonthBoard } from "@/components/month-board";
 import { ClaimSection } from "@/components/claim-meter";
 import { EditJourney, type JourneyChoice } from "@/components/journey-edit";
-import { JourneyDays } from "@/components/journey-days";
+import { JourneyList } from "@/components/journey-list";
 import { CorrectionRow, JourneyRow } from "@/components/journey-rows";
 
 const OUT_MS = 180; // so lange klappt eine Zeile weg
@@ -146,7 +146,7 @@ export default function BoardPage() {
                 ) : !journeys ? (
                   <BoardSkeleton rows={Math.min(status?.review ?? 2, 4)} />
                 ) : (
-                  <JourneyDays journeys={journeys}>
+                  <JourneyList journeys={journeys}>
                     {(j) => (
                       <JourneyRow
                         key={j.id}
@@ -170,7 +170,7 @@ export default function BoardPage() {
                         }
                       />
                     )}
-                  </JourneyDays>
+                  </JourneyList>
                 )}
               </Board>
             )}

@@ -74,22 +74,33 @@ const FIRST = 6; // etwa eine Handyhöhe
 const MORE = 20;
 
 /** Lange Liste: erst wenige Zeilen, darunter „Mehr ansehen“; „Weniger zeigen“ klappt in einem Schritt wieder ganz ein.
-    Verschwindet eine Zeile, rückt die nächste nach. Für eine andere Liste (Monat) einen neuen key geben. */
+    Verschwindet eine Zeile, rückt die nächste nach. Für eine andere Liste (Monat) einen neuen key geben.
+    `rest`: Nachrangiges, erst wenn alles andere zu sehen ist, auf Klick auf `restLabel`. */
 export function LongList<T>({
-  items,
+  items: main,
+  rest = [],
+  restLabel,
   children,
 }: {
   items: T[];
+  rest?: T[];
+  restLabel?: (n: number) => string;
   children: (item: T) => React.ReactNode;
 }) {
   const [shown, setShown] = React.useState(FIRST);
+  const [withRest, setWithRest] = React.useState(false);
   const footer = React.useRef<HTMLLIElement>(null);
+  const items = withRest ? [...main, ...rest] : main;
   const more = items.length > shown;
-  const less = shown > FIRST && items.length > FIRST;
+  const offerRest = !more && !withRest && rest.length > 0;
+  const less = withRest || (shown > FIRST && items.length > FIRST);
 
   function collapse() {
     const board = footer.current?.closest("section");
-    flushSync(() => setShown(FIRST));
+    flushSync(() => {
+      setShown(FIRST);
+      setWithRest(false);
+    });
     // Der Knopf lag weit unten: zurück zum Anfang der Tafel, falls der nicht mehr zu sehen ist
     if (board && board.getBoundingClientRect().top < 0) board.scrollIntoView();
   }
@@ -98,7 +109,7 @@ export function LongList<T>({
   return (
     <>
       {items.slice(0, shown).map(children)}
-      {(more || less) && (
+      {(more || less || offerRest) && (
         <li ref={footer} className="flex divide-x divide-rule">
           {less && (
             <Button variant="ghost" className={button} onClick={collapse}>
@@ -112,6 +123,18 @@ export function LongList<T>({
               onClick={() => setShown(shown + MORE)}
             >
               Mehr ansehen
+            </Button>
+          )}
+          {offerRest && (
+            <Button
+              variant="ghost"
+              className={button}
+              onClick={() => {
+                setWithRest(true);
+                setShown(main.length + MORE);
+              }}
+            >
+              {restLabel?.(rest.length) ?? "Mehr ansehen"}
             </Button>
           )}
         </li>

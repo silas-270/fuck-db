@@ -21,8 +21,8 @@ Monorepo:
 
 Dashboard, drei Seiten:
 - **Prüfen** (`/`): Reisen, die am Ziel mindestens 20 min zu spät waren; ✓ legt sie in den Monatsspeicher, ✗ verwirft
-  sie, der Stift ändert geplante und genutzte Züge, Ein- oder Ausstieg. Nach Tagen gruppiert; was nur vielleicht so
-  war (knappen Anschluss verpasst, auf den Zug gewartet …), steht unter „Fahrt nicht dabei?“.
+  sie, der Stift ändert geplante und genutzte Züge, Ein- oder Ausstieg. Eine Liste, neueste zuerst; was nur vielleicht
+  so war (knappen Anschluss verpasst, auf den Zug gewartet …), kommt ganz am Ende hinter „Fahrt nicht dabei?“.
   Gespeichert werden nur Reisen mit echter Ankunft am Ziel der Route; was unterwegs endet (kein Anschluss mehr,
   keine gemeldete Ankunft), kommt nicht in die Liste. Ebenso Reisen mit über 120 min Warten an einem Umstieg oder
   über 180 min Verspätung am Ziel.

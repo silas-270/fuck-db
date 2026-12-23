@@ -1,6 +1,7 @@
 import { ChevronRight } from "lucide-react";
 
 import type { Correction, Journey, JourneyHint } from "@/lib/types";
+import { hm } from "@/lib/format";
 import { BoardRow } from "@/components/board";
 import { DelayTile, Route } from "@/components/bits";
 import { Decide, DepartureCell } from "@/components/case-rows";
@@ -55,7 +56,7 @@ export function CorrectionRow({
 }) {
   const before = c.replaces.reduce((n, r) => n + (r.arr_delay_min ?? 0), 0);
   return (
-    <Row j={c.journey} leaving={leaving}>
+    <Row j={c.journey} leaving={leaving} day>
       <Decide
         leaving={leaving}
         onDecide={onDecide}
@@ -78,18 +79,25 @@ export function CorrectionRow({
 function Row({
   j,
   leaving,
+  day = false,
   children,
 }: {
   j: Journey;
   leaving: boolean;
+  /** Tag unter der Zeit; in der Prüfliste steht er schon darüber */
+  day?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <BoardRow leaving={leaving}>
-      <DepartureCell dep={j.planned_dep} day={j.planned_dep.slice(0, 10)} />
+      {day ? (
+        <DepartureCell dep={j.planned_dep} day={j.planned_dep.slice(0, 10)} />
+      ) : (
+        <p className="w-14 shrink-0 text-lg font-semibold tabular-nums">{hm(j.planned_dep)}</p>
+      )}
       {/* Schmal (Handy, zwei Spalten): die Züge bekommen die ganze Breite, Verspätung und ✗/✓ kommen darunter */}
       <div className="@container min-w-0 flex-1">
-        <div className="flex flex-col gap-2 @md:flex-row @md:items-center @md:gap-5">
+        <div className="flex flex-col gap-2 @[26rem]:flex-row @[26rem]:items-center @[26rem]:gap-5">
           <div className="min-w-0 flex-1 space-y-1.5">
             <p className="text-pretty break-words">
               <Route from={j.from_name} to={j.to_name} />

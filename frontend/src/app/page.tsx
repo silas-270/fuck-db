@@ -104,7 +104,8 @@ export default function BoardPage() {
       <div
         className={cn(
           "grid items-start gap-6",
-          showReview && "lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]",
+          // zwei Spalten nur, wenn es die Monatstafel gibt (leer lässt sie sich weg)
+          showReview && "lg:has-[[data-month]]:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]",
         )}
       >
         {showReview && (
@@ -178,12 +179,14 @@ export default function BoardPage() {
 
         <React.Suspense
           fallback={
-            <Board title="Monat">
-              <BoardSkeleton rows={2} />
-            </Board>
+            <div data-month>
+              <Board title="Bestätigt">
+                <BoardSkeleton rows={2} />
+              </Board>
+            </div>
           }
         >
-          <MonthBoard />
+          <MonthBoard hideEmpty={showReview} />
         </React.Suspense>
       </div>
     </div>

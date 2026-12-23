@@ -51,6 +51,7 @@ import { DelayTile, LineBadge, Route } from "@/components/bits";
 import {
   ClaimMeterCard,
   MeterSkeleton,
+  MonthNav,
   PendingClaimBanner,
 } from "@/components/claim-meter";
 import { Logo } from "@/components/logo";
@@ -677,7 +678,16 @@ function DebugShowcase() {
       <Section id="claim-meter" title="3. Entschädigungs-Leiste (alle Phasen)">
         {CLAIMS.map(({ label, claim }) => (
           <Variant key={label} label={label}>
-            <ClaimMeterCard claim={claim} />
+            <ClaimMeterCard
+              claim={claim}
+              nav={
+                <MonthNav
+                  month={claim.month}
+                  thisMonth={claim.month}
+                  onChange={() => {}}
+                />
+              }
+            />
           </Variant>
         ))}
         <Variant label="MeterSkeleton (Ladezustand)">

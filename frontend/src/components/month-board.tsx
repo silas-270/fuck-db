@@ -1,15 +1,11 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import useSWR, { useSWRConfig } from "swr";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { api } from "@/lib/api";
-import { hm, monthLabel, serviceDate, shiftMonth } from "@/lib/format";
+import { hm, serviceDate } from "@/lib/format";
 import type { Claim, MonthDelays } from "@/lib/types";
-import { useProfileSummary } from "@/components/profile-board";
-import { profileComplete } from "@/lib/profile";
 import { useMonth } from "@/lib/use-month";
 import {
   Board,
@@ -19,15 +15,15 @@ import {
   LongList,
   Trips,
 } from "@/components/board";
-import { Button } from "@/components/ui/button";
 import { useStatus } from "@/components/app-shell";
 import { Route } from "@/components/bits";
 import { MonthRow } from "@/components/case-rows";
 import { RemoveButton } from "@/components/remove-button";
 
-/** Bestätigte Fahrten eines Monats, blätterbar über ?month= */
-export function MonthBoard() {
-  const { month, thisMonth, setMonth } = useMonth();
+/** Bestätigte Fahrten des Monats, den das Dashboard zeigt. `hideEmpty`: leer ganz weglassen, die Prüfliste bekommt dann
+    die volle Breite (page.tsx erkennt die Tafel an `data-month`) */
+export function MonthBoard({ hideEmpty = false }: { hideEmpty?: boolean }) {
+  const { month } = useMonth();
 
   const { data, error, mutate: mutateMonth } = useSWR<MonthDelays>(
     `/api/delays?month=${month}`,
@@ -45,38 +41,16 @@ export function MonthBoard() {
   const cases = data?.cases;
   const n = cases?.length ?? 0;
 
+  if (hideEmpty && cases && n === 0) return null;
   return (
-    <div className="space-y-3">
+    <div data-month>
       <Board
         busy={stale}
         title={
           <>
-            {monthLabel(month)}
+            Bestätigt
             {cases && !stale && <Trips n={n} />}
           </>
-        }
-        aside={
-          <div className="-mr-2 flex items-center">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className="text-muted-foreground"
-              onClick={() => setMonth(shiftMonth(month, -1))}
-              aria-label="Vormonat"
-            >
-              <ChevronLeft />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className="text-muted-foreground"
-              onClick={() => setMonth(shiftMonth(month, 1))}
-              disabled={month >= thisMonth}
-              aria-label="Folgemonat"
-            >
-              <ChevronRight />
-            </Button>
-          </div>
         }
       >
         {error && !data ? (
@@ -112,27 +86,6 @@ export function MonthBoard() {
           </LongList>
         )}
       </Board>
-      <ProfileHint />
     </div>
-  );
-}
-
-/** Fehlt fürs Beantragen noch etwas im Profil? Sonst nichts: Konto und Adresse zeigt die Bestätigung. */
-function ProfileHint() {
-  const { profile: p, hasProfile } = useProfileSummary();
-  const missing =
-    hasProfile === false
-      ? "Profil anlegen"
-      : p && !profileComplete(p)
-        ? "Profil ergänzen"
-        : null;
-  if (!missing) return null;
-  return (
-    <p className="px-1 text-xs text-muted-foreground">
-      Für den Antrag fehlt noch etwas:{" "}
-      <Link href="/konto/" className="font-medium text-primary hover:underline">
-        {missing}
-      </Link>
-    </p>
   );
 }

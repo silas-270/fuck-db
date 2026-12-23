@@ -5,6 +5,7 @@ import Link from "next/link";
 import useSWR, { useSWRConfig } from "swr";
 import { toast } from "sonner";
 import {
+  ChevronLeft,
   ChevronRight,
   FileText,
   KeyRound,
@@ -16,7 +17,7 @@ import {
 import { api, openFile, uploadReceipt } from "@/lib/api";
 import { buildClaim,
   printable, sendClaim, type BuiltClaim } from "@/lib/claim-package";
-import { dateTime, dayMonth, euro, monthLabel } from "@/lib/format";
+import { dateTime, dayMonth, euro, monthLabel, shiftMonth } from "@/lib/format";
 import { passkeyError } from "@/lib/passkey";
 import { maskIban } from "@/lib/vault";
 import {
@@ -25,7 +26,7 @@ import {
   useUnlocking,
   type ProfileState,
 } from "@/lib/profile";
-import { UnlockControls } from "@/components/profile-board";
+import { UnlockControls, useProfileSummary } from "@/components/profile-board";
 import type { Claim } from "@/lib/types";
 import { useMonth } from "@/lib/use-month";
 import { cn } from "@/lib/utils";
@@ -64,7 +65,7 @@ function stateText(c: Claim): string | null {
 
 /** Leiste des Monats und darunter der älteste wartende Antrag. Ein Klick auf den öffnet gleich den nächsten Schritt. */
 export function ClaimSection() {
-  const { month, setMonth } = useMonth();
+  const { month, thisMonth, setMonth } = useMonth();
   const { data: status } = useStatus();
   const { data: c, error } = useSWR<Claim>(`/api/claim?month=${month}`, {
     keepPreviousData: true,
@@ -73,18 +74,28 @@ export function ClaimSection() {
   const [jump, setJump] = React.useState<string | null>(null); // Monat, dessen Schritt sich öffnen soll
   const pending = status?.pending_claims ?? [];
   const first = pending[0];
+  const nav = (
+    <MonthNav month={month} thisMonth={thisMonth} onChange={setMonth} />
+  );
   return (
     <>
       {c ? (
         <ClaimMeterCard
+          nav={nav}
           claim={c}
           stale={c.month !== month}
           autoOpen={jump === c.month}
           onClose={() => setJump(null)}
         />
-      ) : error ? null : ( // die Monatstafel darunter zeigt die Störung schon
-        <MeterSkeleton />
+      ) : error ? (
+        // Blättern geht trotzdem; die Störung selbst zeigt die Tafel darunter
+        <section className="rounded-xl bg-tafel px-5 py-3.5 text-tafel-foreground sm:px-6">
+          {nav}
+        </section>
+      ) : (
+        <MeterSkeleton nav={nav} />
       )}
+      <ProfileHint />
       {first && first.month !== month && (
         <PendingClaimBanner
           month={first.month}
@@ -97,6 +108,66 @@ export function ClaimSection() {
         />
       )}
     </>
+  );
+}
+
+/** Kopf des Dashboards: welcher Monat, und blättern */
+export function MonthNav({
+  month,
+  thisMonth,
+  onChange,
+}: {
+  month: string;
+  thisMonth: string;
+  onChange: (m: string) => void;
+}) {
+  const button =
+    "text-tafel-foreground/70 hover:bg-tafel-foreground/10 hover:text-tafel-foreground";
+  return (
+    <div className="flex items-center justify-between">
+      <h2 className="font-semibold">{monthLabel(month)}</h2>
+      <div className="-mr-2 flex">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className={button}
+          onClick={() => onChange(shiftMonth(month, -1))}
+          aria-label="Vormonat"
+        >
+          <ChevronLeft />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className={button}
+          onClick={() => onChange(shiftMonth(month, 1))}
+          disabled={month >= thisMonth}
+          aria-label="Folgemonat"
+        >
+          <ChevronRight />
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** Fehlt fürs Beantragen noch etwas im Profil? Sonst nichts: Konto und Adresse zeigt die Bestätigung. */
+function ProfileHint() {
+  const { profile: p, hasProfile } = useProfileSummary();
+  const missing =
+    hasProfile === false
+      ? "Profil anlegen"
+      : p && !profileComplete(p)
+        ? "Profil ergänzen"
+        : null;
+  if (!missing) return null;
+  return (
+    <p className="px-1 text-xs text-muted-foreground">
+      Für den Antrag fehlt noch etwas:{" "}
+      <Link href="/konto/" className="font-medium text-primary hover:underline">
+        {missing}
+      </Link>
+    </p>
   );
 }
 
@@ -113,11 +184,14 @@ function nextStep(c: Claim | undefined): Step | null {
     Gelb ist höchstens ein Knopf: das, was gerade zu tun ist. */
 export function ClaimMeterCard({
   claim: c,
+  nav,
   stale = false,
   autoOpen = false,
   onClose,
 }: {
   claim: Claim;
+  /** Kopfzeile mit Monat und Pfeilen */
+  nav?: React.ReactNode;
   stale?: boolean;
   /** den nächsten Schritt ohne Klick öffnen */
   autoOpen?: boolean;
@@ -138,15 +212,14 @@ export function ClaimMeterCard({
 
   return (
     <section
-      className={cn(
-        "space-y-5 rounded-xl bg-tafel px-5 py-5 text-tafel-foreground transition-opacity sm:px-6",
-        stale && "opacity-50",
-      )}
+      className="space-y-4 rounded-xl bg-tafel px-5 pt-3.5 pb-5 text-tafel-foreground sm:px-6"
       aria-label={`Entschädigung ${monthLabel(c.month)}`}
     >
+      {nav}
       <div
         className={cn(
-          "flex items-center justify-between gap-x-2 gap-y-3 sm:flex-nowrap",
+          "flex items-center justify-between gap-x-2 gap-y-3 transition-opacity sm:flex-nowrap",
+          stale && "opacity-50",
           !onlyReceipt && "flex-wrap",
         )}
       >
@@ -210,7 +283,9 @@ export function ClaimMeterCard({
         </div>
       </div>
 
-      <Bar c={c} />
+      <div className={cn("transition-opacity", stale && "opacity-50")}>
+        <Bar c={c} />
+      </div>
 
       <ReceiptDialog
         claim={c}
@@ -313,12 +388,10 @@ function Bar({ c }: { c: Claim }) {
   );
 }
 
-export function MeterSkeleton() {
+export function MeterSkeleton({ nav }: { nav?: React.ReactNode }) {
   return (
-    <div
-      className="space-y-5 rounded-xl bg-tafel px-5 py-5 sm:px-6"
-      aria-hidden
-    >
+    <div className="space-y-4 rounded-xl bg-tafel px-5 pt-3.5 pb-5 text-tafel-foreground sm:px-6">
+      {nav}
       <Skeleton className="h-10 w-56 bg-tafel-foreground/10 sm:h-12" />
       <Skeleton className="h-7 w-full bg-tafel-foreground/10" />
     </div>

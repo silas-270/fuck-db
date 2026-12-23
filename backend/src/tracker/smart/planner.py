@@ -75,13 +75,13 @@ def stay_value(free, home_at_last=False):
     return STAY * (1 - SETTLE / (free + 1))
 
 
-def ride_value(trip: Ride, clock):
+def ride_value(trip: Ride, clock, target: int):
     departure, arrival = trip.planned_dep, trip.planned_arr
     hours = (arrival - departure).total_seconds() / 3600
     up, bed = max(departure - GET_READY, clock.start), min(arrival + GET_HOME, clock.end)
     lost_sleep = clock.at(bed)[2] - clock.at(up)[2]
     lost_work = clock.at(arrival)[1] - clock.at(departure)[1]
-    concentration = min(1, trip.delay_min / TARGET_SCORE) ** 2
+    concentration = min(1, trip.delay_min / target) ** 2
     return -TRAVEL * (hours / 3) ** BEND - SLEEP * lost_sleep - SPREAD * concentration - WORK * lost_work
 
 
@@ -98,7 +98,7 @@ def habit_cost(chain, home):
     return HABIT * cost
 
 
-def realism(chain, clock, home, appeal):
+def realism(chain, clock, home, appeal, target):
     """Value of a whole chain, without the cost of habit."""
     total, place, since = STAY + appeal[home], home, None  # the first stay began long before the plan
     for trip in [*chain, None]:
@@ -108,7 +108,7 @@ def realism(chain, clock, home, appeal):
             total += stay_value(free, home_at_last=trip is None and place == home) + appeal[place]
             total -= WORK * work if place != home else 0
         if trip:
-            total += ride_value(trip, clock)
+            total += ride_value(trip, clock, target)
             place, since = trip.to_eva, clock.at(trip.planned_arr)
     return float(total)
 
@@ -117,7 +117,7 @@ class Sampler:
     """All chains of trips from one home at once, each weighted by exp(realism).
     Every chain contains all `existing` trips. None of the other trips may overlap with them."""
 
-    def __init__(self, trips, existing, clock, home, appeal, size):
+    def __init__(self, trips, existing, clock, home, appeal, size, target):
         self.home, self.appeal = home, appeal
         steps = sorted(
             [(t, False) for t in trips] + [(t, True) for t in existing], key=lambda s: s[0].planned_dep
@@ -139,7 +139,7 @@ class Sampler:
             o, dep, arr, score = trip.from_eva, trip.planned_dep, trip.planned_arr, trip.delay_min
             self.arrive(way, dep)
             # An existing trip is part of every chain, so its cost makes no difference.
-            ride = 0.0 if fixed else ride_value(trip, clock)
+            ride = 0.0 if fixed else ride_value(trip, clock, target)
             k = len(self.node[o])
             weight = self.stay_weight(o, clock.at(dep))
             today = np.where(self.day[o][:k] == dep.toordinal(), self.count[o][:k], 0)
@@ -233,9 +233,12 @@ def plan_trips(
     *,
     start: datetime | None = None,
     end: datetime | None = None,
+    day: int | None = None,
+    target: int | None = None,
 ) -> Plan:
-    """A plan made from any list of trips, worth about TARGET_SCORE points if that is realistic.
-    The seed decides on the person. Without `start` and `end`, whole days around the trips are used.
+    """A plan made from any list of trips, worth about `target` points if that is realistic.
+    The seed decides on the person. Without `start` and `end`, whole days around the trips are used;
+    with `day`, the month of the earliest trip up to that day of the month is used.
     Either all times have a time zone or none.
 
     `existing` trips are settled: the plan is built around them, they count towards the target, and
@@ -243,9 +246,18 @@ def plan_trips(
     everything = [*trips, *existing]
     if not everything:
         return Plan(None, [], 0.0, 0)
+    if day is not None and day < 1:
+        raise ValueError("day must be at least 1")
+    target = TARGET_SCORE if target is None else target
     midnight = dict(hour=0, minute=0, second=0, microsecond=0)
-    start = start or min(t.planned_dep for t in everything).replace(**midnight)
-    end = end or max(t.planned_arr for t in everything).replace(**midnight) + timedelta(days=1)
+    first = min(t.planned_dep for t in everything).replace(**midnight)
+    if day is None:
+        start = start or first
+        end = end or max(t.planned_arr for t in everything).replace(**midnight) + timedelta(days=1)
+    else:
+        month_start = first.replace(day=1)
+        start = start or month_start
+        end = end or month_start + timedelta(days=day)
     trips, existing = (sorted(ts, key=lambda t: (t.planned_dep, t.planned_arr)) for ts in (trips, existing))
     check(trips, existing, start, end)
     # This also drops the existing trips themselves, in case they are among the others.
@@ -264,8 +276,8 @@ def plan_trips(
     clock = Clock(start, end)
     # Existing trips can need others to connect them, even if that goes far beyond the target.
     most = max(t.delay_min for t in everything)
-    size = max(TARGET_SCORE, sum(t.delay_min for t in existing)) + most * (len(existing) + 1) + 1
-    samplers = [Sampler(trips, existing, clock, home, appeal, size) for home in places]
+    size = max(target, sum(t.delay_min for t in existing)) + most * (len(existing) + 1) + 1
+    samplers = [Sampler(trips, existing, clock, home, appeal, size, target) for home in places]
     table = np.array([s.by_score for s in samplers])
     if not np.isfinite(table).all():
         raise OverflowError("the planned time is too long")
@@ -275,7 +287,7 @@ def plan_trips(
                 "no plan contains all existing trips, a connection between two of them may be missing"
             )
         return Plan(None, [], 0.0, 0)
-    miss = np.maximum(0, abs(np.arange(size) - TARGET_SCORE) - TARGET_SCORE * TARGET_TOLERANCE)
+    miss = np.maximum(0, abs(np.arange(size) - target) - target * TARGET_TOLERANCE)
     # Relative to the best reachable score, otherwise far away targets would round to zero.
     miss = np.maximum(0, miss - miss[table.any(axis=0)].min())
     table = table * np.exp(-miss)
@@ -289,5 +301,8 @@ def plan_trips(
     home, score, chain, cost = rng.choices(drawn, [math.exp(lowest - cost) for *_, cost in drawn])[0]
     settled = {id(t) for t in existing}
     return Plan(
-        home, [t for t in chain if id(t) not in settled], realism(chain, clock, home, appeal) - cost, score
+        home,
+        [t for t in chain if id(t) not in settled],
+        realism(chain, clock, home, appeal, target) - cost,
+        score,
     )

@@ -1,5 +1,7 @@
 """KI-Knopf: Wrapper um `recommend` und gesammeltes Übernehmen."""
 
+from datetime import timedelta
+
 import pytest
 from conftest import at
 
@@ -25,15 +27,15 @@ def _get(client, **params):
 
 
 def test_empty_by_default(client, trips, monkeypatch):
-    monkeypatch.setattr(recommend, "recommend", lambda confirmed, proposed: [])
+    monkeypatch.setattr(recommend, "recommend", lambda confirmed, proposed, **kwargs: [])
     assert _get(client) == []
 
 
 def test_gets_both_lists_in_one_type(client, trips, monkeypatch):
     seen = {}
 
-    def fake(confirmed, proposed):
-        seen.update(confirmed=confirmed, proposed=proposed)
+    def fake(confirmed, proposed, **kwargs):
+        seen.update(confirmed=confirmed, proposed=proposed, **kwargs)
         # Fremdes und Doppeltes fällt weg, auch wenn die Funktion es zurückgibt
         return [*proposed[1:], *proposed, *proposed[1:], *confirmed]
 
@@ -44,9 +46,29 @@ def test_gets_both_lists_in_one_type(client, trips, monkeypatch):
     assert [p.id for p in seen["proposed"]] == [mid["id"], late["id"]]
     assert {type(r) for r in (c, *seen["proposed"])} == {recommend.Ride}
     assert (c.planned_dep.hour, c.planned_dep.weekday(), c.delay_min, c.lines) == (6, 0, 25, ("RE 99",))
-    # Vorgeschlagen wird nur aus dem Monat, bestätigt zählen alle
+    assert seen["day"] == 7
+    assert seen["target"] == 707  # 63 € regulär: 660 Minuten + 7 % Puffer
+    # Vorgeschlagen und bestätigt wird nur, was zum gewählten Monat gehört
     assert _get(client, month="2026-11") == []
-    assert seen["proposed"] == [] and len(seen["confirmed"]) == 1
+    assert seen["proposed"] == [] and seen["confirmed"] == []
+
+
+def test_passes_current_day_of_month(client, trips, monkeypatch, clock):
+    clock.advance(timedelta(days=16))
+    seen = {}
+
+    def fake(confirmed, proposed, **kwargs):
+        seen.update(kwargs)
+        return []
+
+    monkeypatch.setattr(recommend, "recommend", fake)
+    assert _get(client) == []
+    assert seen == {"day": 23, "target": 707}
+
+
+def test_real_recommend(client, trips):
+    result = _get(client)
+    assert {j["id"] for j in result} <= {t["id"] for t in trips}
 
 
 def test_accept_many_is_all_or_nothing(client, trips):

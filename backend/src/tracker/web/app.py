@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
@@ -315,12 +316,14 @@ def create_app(
 
     @app.get("/api/review/recommend")
     def api_recommend(user: User, month: str | None = None) -> list[dict]:
-        """KI-Knopf: Auswahl aus der Prüfliste eines Monats, gestützt auf alles bisher Bestätigte."""
+        """KI-Knopf: Auswahl aus der Prüfliste eines Monats, gestützt auf die Bestätigungen dieses Monats."""
         month = check_month(month)
         with db.connect() as conn:
-            confirmed = repo.list_confirmed(conn, user.id)
+            confirmed = repo.list_confirmed(conn, user.id, month)
             proposed = [j for j in repo.list_review(conn, user.id) if j["planned_dep"].startswith(month)]
-        return recommend.run(confirmed, proposed)
+            target = math.ceil(month_claim(conn, user.id, month).min_for_cap * 1.07)
+        day = to_berlin(clock.now()).day
+        return recommend.run(confirmed, proposed, day=day, target=target)
 
     @app.post("/api/review/accept-many", status_code=204)
     def api_accept_many(user: User, body: JourneysIn) -> None:

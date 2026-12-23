@@ -35,7 +35,7 @@ export function MonthAi({
       title="KI"
       aria-label="KI"
     >
-      <Sparkles />
+      <Sparkles className="fill-current" />
     </Button>
   );
 }

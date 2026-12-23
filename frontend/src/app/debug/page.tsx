@@ -1094,6 +1094,7 @@ function SuggestionDemo({
       <SuggestionDialog
         month="2026-12"
         journeys={journeys}
+        claim={BASE_CLAIM}
         open={open}
         onOpenChange={setOpen}
         onAccept={async () => setOpen(false)}

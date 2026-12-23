@@ -6,8 +6,8 @@ import { toast } from "sonner";
 import { Sparkles } from "lucide-react";
 
 import { api } from "@/lib/api";
-import { monthLabel } from "@/lib/format";
-import type { Journey } from "@/lib/types";
+import { euro, monthLabel } from "@/lib/format";
+import type { Claim, Journey } from "@/lib/types";
 import { useMonth } from "@/lib/use-month";
 import { JourneyPreview } from "@/components/journey-rows";
 import { Button } from "@/components/ui/button";
@@ -34,15 +34,17 @@ export function MonthAi() {
   const [found, setFound] = React.useState<{
     month: string;
     journeys: Journey[];
+    claim: Claim;
   }>();
 
   async function suggest() {
     setBusy(true);
     try {
-      const journeys = await api<Journey[]>(
-        `/api/review/recommend?month=${month}`,
-      );
-      setFound({ month, journeys });
+      const [journeys, claim] = await Promise.all([
+        api<Journey[]>(`/api/review/recommend?month=${month}`),
+        api<Claim>(`/api/claim?month=${month}`),
+      ]);
+      setFound({ month, journeys, claim });
       setOpen(true);
     } catch (e) {
       toast.error("Hat nicht geklappt", { description: (e as Error).message });
@@ -101,12 +103,14 @@ export function MonthAi() {
 export function SuggestionDialog({
   month,
   journeys,
+  claim,
   open,
   onOpenChange,
   onAccept,
 }: {
   month: string;
   journeys: Journey[];
+  claim: Claim;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onAccept: () => Promise<unknown>;
@@ -136,6 +140,16 @@ export function SuggestionDialog({
       </Dialog>
     );
 
+  const afterMinutes =
+    claim.total_min + journeys.reduce((sum, j) => sum + j.arr_delay_min, 0);
+  const afterRaw =
+    Math.floor(afterMinutes / claim.unit_min) * claim.rate_cents;
+  const afterPayable = Math.min(afterRaw, claim.cap_cents);
+  const progress =
+    claim.cap_cents > 0
+      ? Math.min(100, Math.max(0, (afterPayable / claim.cap_cents) * 100))
+      : 0;
+
   return (
     <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
       {/* Kopf und Knöpfe bleiben stehen, nur die Liste scrollt */}
@@ -145,6 +159,24 @@ export function SuggestionDialog({
       >
         <DialogHeader className="pr-10">
           <DialogTitle>Bist du so gefahren?</DialogTitle>
+          <div className="flex items-center gap-3">
+            <div
+              className="h-2 flex-1 overflow-hidden rounded-full bg-muted"
+              role="progressbar"
+              aria-label="Fortschritt zum Monatsziel"
+              aria-valuemin={0}
+              aria-valuemax={claim.cap_cents}
+              aria-valuenow={afterPayable}
+            >
+              <div
+                className="h-full rounded-full bg-gelb transition-[width] duration-500 ease-out"
+                style={{ width: `${progress}%` }}
+              />
+            </div>
+            <span className="shrink-0 text-xs font-medium tabular-nums text-muted-foreground">
+              {euro(afterPayable)} / {euro(claim.cap_cents)}
+            </span>
+          </div>
         </DialogHeader>
         <ul className="divide-y divide-rule overflow-y-auto overscroll-contain rounded-xl border bg-card">
           {journeys.map((j) => (

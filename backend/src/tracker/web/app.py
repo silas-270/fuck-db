@@ -10,6 +10,7 @@ from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from pydantic import BaseModel, Field, field_validator
 
 from tracker import claim, euform, package, repo
@@ -54,10 +55,11 @@ class JourneyIn(BaseModel):
     planned: list[int | None] | None = None
     actual: list[int | None] | None = None
     end: int | None = None
+    start: int = 0  # erst am so vielten Umstieg eingestiegen
 
     @property
     def changed(self) -> bool:
-        return self.planned is not None or self.actual is not None or self.end is not None
+        return self.planned is not None or self.actual is not None or self.end is not None or self.start > 0
 
 
 class CorrectionIn(BaseModel):
@@ -108,6 +110,7 @@ def create_app(
     app.state.settings = settings
     app.state.db = db
     app.state.clock = clock
+    app.add_middleware(GZipMiddleware, minimum_size=2000, compresslevel=5)  # Prüfliste: mehrere MB
     app.add_middleware(  # Frontend liegt auf einer anderen Origin (GitHub Pages)
         CORSMiddleware,
         allow_origins=list(settings.cors_origins),
@@ -313,7 +316,7 @@ def create_app(
         return j
 
     def edited(conn, uid: int, body: JourneyIn) -> dict:
-        e = journeys.edit(conn, uid, body.id, body.planned, body.actual, body.end)
+        e = journeys.edit(conn, uid, body.id, body.planned, body.actual, body.end, body.start)
         if e is None:
             raise HTTPException(410, "Die Zugdaten dieser Reise sind nicht mehr gespeichert")
         return e

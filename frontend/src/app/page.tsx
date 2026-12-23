@@ -10,17 +10,12 @@ import { cn } from "@/lib/utils";
 import { dateTime, monthLabel } from "@/lib/format";
 import type { Correction, Journey } from "@/lib/types";
 import { health, useStatus } from "@/components/app-shell";
-import {
-  Board,
-  BoardSkeleton,
-  Trips,
-  ErrorNotice,
-  LongList,
-} from "@/components/board";
+import { Board, BoardSkeleton, Trips, ErrorNotice } from "@/components/board";
 import { Banner } from "@/components/banner";
 import { MonthBoard } from "@/components/month-board";
 import { ClaimSection } from "@/components/claim-meter";
 import { EditJourney, type JourneyChoice } from "@/components/journey-edit";
+import { JourneyDays } from "@/components/journey-days";
 import { CorrectionRow, JourneyRow } from "@/components/journey-rows";
 
 const OUT_MS = 180; // so lange klappt eine Zeile weg
@@ -81,6 +76,7 @@ export default function BoardPage() {
     );
 
   const n = journeys?.length ?? 0;
+  const likely = journeys?.filter((j) => !j.hint).length ?? 0;
   const fix = corrections?.length ?? 0;
   // Nur zeigen, wenn es etwas zu prüfen gibt; solange die Liste lädt, sagt der Status, ob etwas kommt
   const showList = !!error || (journeys ? n > 0 : (status?.review ?? 0) > 0);
@@ -139,13 +135,17 @@ export default function BoardPage() {
               </Board>
             )}
             {showList && (
-              <Board title={<>Zu prüfen {n > 0 && <Trips n={n} wraps />}</>}>
+              <Board
+                title={
+                  <>Zu prüfen {likely > 0 && <Trips n={likely} wraps />}</>
+                }
+              >
                 {error ? (
                   <ErrorNotice error={error} onRetry={() => mutate()} />
                 ) : !journeys ? (
                   <BoardSkeleton rows={Math.min(status?.review ?? 2, 4)} />
                 ) : (
-                  <LongList items={journeys}>
+                  <JourneyDays journeys={journeys}>
                     {(j) => (
                       <JourneyRow
                         key={j.id}
@@ -169,7 +169,7 @@ export default function BoardPage() {
                         }
                       />
                     )}
-                  </LongList>
+                  </JourneyDays>
                 )}
               </Board>
             )}

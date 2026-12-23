@@ -1,10 +1,21 @@
 import { ChevronRight } from "lucide-react";
 
-import type { Correction, Journey } from "@/lib/types";
+import type { Correction, Journey, JourneyHint } from "@/lib/types";
 import { BoardRow } from "@/components/board";
 import { DelayTile, Route } from "@/components/bits";
 import { Decide, DepartureCell } from "@/components/case-rows";
 import { Legs } from "@/components/journey-legs";
+
+const HINT: Record<JourneyHint, string> = {
+  missed: "Anschluss verpasst?",
+  waited: "Auf den verspäteten Zug gewartet?",
+  later: "Späteren Anschluss geplant?",
+  cancelled: "Ausgefallenen Zug eingeplant?",
+  exit: "Hier ausgestiegen?",
+  part: "Hier erst eingestiegen?",
+  feeder: "Früheren Zug genommen?",
+  single: "Nur diesen Zug gefahren?",
+};
 
 /** Eine Reise zum Prüfen: Start und Ziel, darunter die Züge der Reihe nach, rechts die Verspätung am Ziel */
 export function JourneyRow({
@@ -85,6 +96,9 @@ function Row({
               <Route from={j.from_name} to={j.to_name} />
             </p>
             <Legs legs={j.legs} dep={j.planned_dep} />
+            {j.hint && (
+              <p className="text-sm text-muted-foreground">{HINT[j.hint]}</p>
+            )}
           </div>
           {children}
         </div>

@@ -37,9 +37,18 @@ def watch(h, net, *names):
         repo.add_route(conn, h.user_id, [(s.eva, s.name) for s in ends], False, {}, h.clock.now())
 
 
-def trips(h):
+def every(h):
     with h.db.connect() as conn:
         return repo.list_review(conn, h.user_id)
+
+
+def trips(h):
+    """Die wahrscheinlichsten Reisen, ohne „Weitere“"""
+    return [t for t in every(h) if not t["hint"]]
+
+
+def more(h):
+    return {(t["hint"], *used(t)): t["arr_delay_min"] for t in every(h) if t["hint"]}
 
 
 def edit(h, key, **choice):
@@ -89,22 +98,90 @@ def test_small_delay_with_missed_connection_is_found(h, net):
 
 @pytest.mark.parametrize("late", [3, 5])
 def test_tight_connection_is_still_reached(h, net, late):
-    """MEX kommt 3 bis 5 min zu spät, der Umstieg schrumpft von 7 auf 2 bis 4 min: kein Fall."""
+    """MEX kommt 3 bis 5 min zu spät, der Umstieg schrumpft von 7 auf 2 bis 4 min: wohl erreicht. Wer ihn
+    doch verpasst hat, findet die Reise unter „Weitere“."""
     direct_timetable(h, net)
     h.world.train(net["mex"], "120", at(6, 0), delays=[0, 0, late])
     watch(h, net, "mex", "re200", "re9")
     h.run_until(at(10, 0))
     assert trips(h) == []
+    assert more(h)["missed", "120", "202", "902"] == 60
+    (t,) = (t for t in every(h) if t["hint"] == "missed")
+    assert used(edit(h, t["id"], **t["choice"])["journey"]) == used(t)  # Ändern beginnt bei dem, was da steht
 
 
 def test_late_train_that_costs_nothing_is_no_case(h, net):
-    """MEX +25, aber RE 200 fährt erst um 7:00: am Ziel pünktlich, also nichts zu holen."""
+    """MEX +25, aber RE 200 fährt erst um 7:00: am Ziel pünktlich, also nichts zu holen, außer man
+    ist schon in Wendlingen ausgestiegen."""
     w = h.world
     w.train(net["mex"], "120", at(6, 0), delays=[0, 10, 25])
     w.train(net["re200"], "202", at(7, 0))
     watch(h, net, "mex", "re200")
     h.run_until(at(10, 0))
     assert trips(h) == []
+    assert more(h) == {("exit", "120"): 25}
+
+
+def test_waiting_for_the_late_train(h, net):
+    """RE 200 um 6:30 kommt 40 min später; der um 6:40 ist schneller. Wer gewartet hat, war 40 zu spät."""
+    w = h.world
+    w.train(net["mex"], "120", at(6, 0))
+    w.train(net["re200"], "200", at(6, 30), delays=40)
+    w.train(net["re200"], "202", at(6, 40))
+    watch(h, net, "mex", "re200")
+    h.run_until(at(10, 0))
+    assert trips(h) == []
+    assert more(h)["waited", "120", "200"] == 40
+
+
+def test_later_connection_planned(h, net):
+    """Gemütlich umsteigen: der übernächste RE 200 war geplant und 30 min zu spät."""
+    w = h.world
+    w.train(net["mex"], "120", at(6, 0))
+    w.train(net["re200"], "200", at(6, 30))
+    w.train(net["re200"], "202", at(7, 0), delays=30)
+    watch(h, net, "mex", "re200")
+    h.run_until(at(10, 0))
+    assert trips(h) == []
+    assert more(h)["later", "120", "202"] == 30
+
+
+def test_no_late_train_is_ever_missing(h, net, mex18):
+    """Wer den verspäteten MEX 12 genommen hat, obwohl der MEX 18 schneller war, findet ihn trotzdem."""
+    direct_timetable(h, net)
+    h.world.train(net["mex"], "120", at(6, 0), delays=[25, 25, 25])
+    h.world.train(mex18, "180", at(6, 5))
+    h.watch(mex18)
+    watch(h, net, "mex", "re200", "re9")
+    h.run_until(at(10, 0))
+    assert "120" in {n for t in every(h) for n in used(t)}
+
+
+def test_boarded_on_the_way(h, net):
+    """Erst in Wendlingen eingestiegen: eigene Zeile, wenn kein Zubringer dazu passt, sonst über „Ändern“."""
+    direct_timetable(h, net)
+    h.world.train(net["re200"], "198", at(5, 30), delays=30)
+    h.world.train(net["mex"], "120", at(6, 0), delays=[0, 10, 25])
+    watch(h, net, "mex", "re200")
+    h.run_until(at(10, 0))
+    assert more(h)["part", "198"] == 30
+    (t,) = trips(h)
+    e = edit(h, t["id"], start=1)
+    assert e["journey"]["from_name"] == "Wendlingen" and used(e["journey"]) == ["202"]
+    assert [x["name"] for x in e["starts"]] == ["Reutlingen", "Wendlingen"]
+
+
+def test_permanently_cancelled_train_is_not_planned(h, net):
+    """RE 200 um 6:30 fällt jeden Tag aus: Niemand plant ihn ein, die Reise steht nur unter „Weitere“."""
+    w = h.world
+    for d in (7, 8, 9):
+        w.train(net["mex"], "120", at(6, 0, day=d))
+        w.train(net["re200"], "200", at(6, 30, day=d), cancelled={0, 1, 2})
+        w.train(net["re200"], "202", at(7, 0, day=d))
+    watch(h, net, "mex", "re200")
+    h.run_until(at(10, 0, day=9), step=timedelta(minutes=2))
+    last = [t for t in every(h) if t["planned_dep"].startswith("2026-12-09")]
+    assert [(t["hint"], used(t), t["arr_delay_min"]) for t in last] == [("cancelled", ["120", "202"], 30)]
 
 
 def test_delays_are_not_added(h, net):
@@ -268,7 +345,7 @@ def test_stranded_journey_ends_where_you_got(h, net):
     watch(h, net, "mex", "re200", "re9")
     h.run_until(at(9, 0))
     assert trips(h) == []
-    h.run_until(at(10, 0))
+    h.run_until(at(18, 0), step=timedelta(minutes=2))
 
     (t,) = trips(h)
     assert used(t) == ["120", "202"] and (t["to_name"], t["goal"]) == ("Ulm", "München")
@@ -296,7 +373,7 @@ def mex18(world):
 
 def test_feeders_into_the_same_connection_are_one_entry(h, net, mex18):
     """MEX 12 (an 6:23) und MEX 18 (an 6:09) führen in denselben RE 200: einmal fragen, mit dem späteren.
-    Wer im anderen saß, ändert den ersten Zug."""
+    Der andere steht unter „Weitere“."""
     w = h.world
     w.train(net["mex"], "120", at(6, 0))
     w.train(mex18, "180", at(5, 50))
@@ -307,6 +384,7 @@ def test_feeders_into_the_same_connection_are_one_entry(h, net, mex18):
 
     (t,) = trips(h)
     assert used(t) == ["120", "200", "900"] and t["arr_delay_min"] == 30
+    assert more(h)["feeder", "180", "200", "900"] == 30
     e = edit(h, t["id"])
     mex = next(o["run_id"] for o in e["legs"][0]["actual"] if o["train_number"] == "180")
     changed = edit(h, t["id"], planned=[mex], actual=[mex])["journey"]

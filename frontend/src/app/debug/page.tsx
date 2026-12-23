@@ -369,6 +369,8 @@ const leg = (
   through: false,
 });
 const journey = (arr_delay_min: number, legs: JourneyLeg[]): Journey => ({
+  hint: null,
+  choice: { planned: [], actual: [], end: null },
   id: legs.map((l) => l.run_id).join("-"),
   from_name: legs[0].from_name,
   to_name: legs[legs.length - 1].to_name,

@@ -189,7 +189,25 @@ export type Journey = {
   arr_delay_min: number;
   planned: PlannedLeg[];
   legs: JourneyLeg[];
+  /** Nicht die wahrscheinlichste Reise dieser Abfahrt, aber möglich: was dafür passiert sein muss */
+  hint: JourneyHint | null;
+  /** gewählte Züge dieser Reise, Ausgangspunkt fürs Ändern */
+  choice: {
+    planned: (number | null)[];
+    actual: (number | null)[];
+    end: number | null;
+  };
 };
+
+export type JourneyHint =
+  | "missed"
+  | "waited"
+  | "later"
+  | "cancelled"
+  | "exit"
+  | "part"
+  | "feeder"
+  | "single";
 
 export type TrainOption = {
   run_id: number;
@@ -203,6 +221,8 @@ export type TrainOption = {
 /** Reise mit geänderten Zügen; planned/actual: gewählte Fahrt je Abschnitt, end: Abschnitt des Ausstiegs */
 export type JourneyEdit = {
   journey: Journey;
+  start: number;
+  starts: { start: number; name: string }[];
   end: number;
   ends: { end: number; name: string; arr_delay_min: number }[];
   planned: number[];
@@ -220,5 +240,10 @@ export type Correction = { journey: Journey; replaces: DelayCase[] };
 
 export type Me = { id: number; name: string; is_admin: boolean };
 
-export type Invite = { id: number; note: string; created_at: string; expires_at: string };
+export type Invite = {
+  id: number;
+  note: string;
+  created_at: string;
+  expires_at: string;
+};
 export type NewInvite = Invite & { url: string };

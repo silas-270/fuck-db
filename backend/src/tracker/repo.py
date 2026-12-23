@@ -793,4 +793,8 @@ def status(conn: sqlite3.Connection, user_id: int | None = None) -> dict:
         "(SELECT count(*) FROM confirmed_cases WHERE user_id = :u) AS confirmed",
         {"u": user_id},
     ).fetchone()
-    return {"heartbeat": hb, "review": len(list_review(conn, user_id)), **dict(counts)}
+    return {
+        "heartbeat": hb,
+        "review": sum(not j.get("hint") for j in list_review(conn, user_id)),
+        **dict(counts),
+    }

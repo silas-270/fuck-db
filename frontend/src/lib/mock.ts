@@ -174,6 +174,7 @@ function mkJourney(
   from: string,
   legs: [to: string, line: string, plan: string, real: string][],
   late: number,
+  hint: Journey["hint"] = null,
 ): Journey {
   const RIDE = 40;
   let at = from;
@@ -218,11 +219,15 @@ function mkJourney(
     arr_delay_min: late,
     planned: trains.map((t) => t.planned),
     legs: trains.map((t) => t.leg),
+    hint,
+    choice: { planned: [], actual: [], end: null },
   };
 }
 
 // Zu prüfen: alle drei Schweregrade, mit und ohne Umstieg, Hin- und Rückweg
 let review: Journey[] = [
+  mkJourney(dayOffset(0), S, [[H, "RE8", "08:52", "09:52"]], 60, "missed"),
+  mkJourney(dayOffset(0), S, [[T, "MEX12", "06:42", "06:42"]], 22, "exit"),
   mkJourney(dayOffset(0), S, [[O, "MEX18", "07:12", "07:12"]], 24),
   mkJourney(dayOffset(-1), O, [[S, "RE8", "17:48", "17:48"]], 47),
   mkJourney(dayOffset(-1), S, [[T, "MEX12", "06:42", "06:42"]], 83),
@@ -294,6 +299,8 @@ function editFor(
       arr_delay_min: ends[end].arr_delay_min,
       legs: j.legs.slice(0, end + 1),
     },
+    start: 0,
+    starts: [{ start: 0, name: j.from_name }],
     end,
     ends,
     planned,
@@ -585,7 +592,8 @@ function watches(): Watch[] {
     r.lines.forEach((lines, i) => {
       const [a, b] = [r.stops[i].eva, r.stops[i + 1].eva];
       const key = [a, b].sort().join();
-      if (!out.has(key)) out.set(key, mkWatch(out.size + 1, a, b, r.both, lines));
+      if (!out.has(key))
+        out.set(key, mkWatch(out.size + 1, a, b, r.both, lines));
     });
   return [...out.values()];
 }
@@ -657,7 +665,7 @@ function status(sc: Scenario): Status {
     demo: sc.demo,
     watches: sc.leer ? 0 : watches().length,
     open_runs: 3,
-    review: sc.leer ? 0 : review.length,
+    review: sc.leer ? 0 : review.filter((j) => !j.hint).length,
     confirmed: confirmed.length,
     pending_claims: pendingClaims(sc),
     heartbeat: {
@@ -873,11 +881,11 @@ export async function mockApi<T>(
       sc.leer ? { routes: [], suggestions: [] } : { routes, suggestions }
     ) as T;
 
-  if (
-    route === "POST /api/routes" ||
-    route === "POST /api/routes/dismiss"
-  ) {
-    const b = JSON.parse(String(init.body)) as { stops: string[]; both: boolean };
+  if (route === "POST /api/routes" || route === "POST /api/routes/dismiss") {
+    const b = JSON.parse(String(init.body)) as {
+      stops: string[];
+      both: boolean;
+    };
     suggestions = suggestions.filter(
       (x) => x.stops.map((y) => y.eva).join() !== b.stops.join(),
     );

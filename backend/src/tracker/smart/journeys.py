@@ -11,8 +11,16 @@ Für jede Abfahrt am Anfang einer Route:
 Ab 20 min kommt die Reise in die Prüfliste (Tabelle journeys, vollständiger Schnappschuss). Einzelne Züge
 werden nie addiert.
 
-Kommt man an diesem Tag nicht mehr ans Ziel (kein Zug innerhalb von `max_transfer`) oder ist dort keine
-echte Ankunft bekannt, endet die Reise am letzten Bahnhof, an dem man sicher angekommen ist.
+Was jemand wirklich getan hat, weiß die App nicht. Ist die wahrscheinlichste Reise pünktlich, prüft
+`variant` deshalb, ob eine andere realistische es nicht war (knappen Anschluss verpasst, auf den verspäteten
+Zug gewartet, früher ausgestiegen), immer nur eine Abweichung auf einmal. Es bleibt bei einer Zeile je
+Abfahrt und Route, sie trägt dann einen Hinweis (`hint`). Wer unterwegs eingestiegen ist, findet seine Fahrt
+als Teilstrecke, aber nur, wenn sie nicht schon in einer ganzen Reise steckt.
+
+Züge, die über Tage immer wieder ausfallen (Bauarbeiten, Ersatzbus mit eigener Nummer), plant kaum jemand
+ein. Reisen damit kommen vor, aber nur mit Hinweis.
+
+Fehlt am Ziel die echte Ankunft, endet die Reise am letzten Bahnhof, an dem man sicher angekommen ist.
 
 Beim Prüfen lässt sich jeder Zug (Soll und Ist) und der Ausstieg ändern (`edit`). Alles kommt aus der
 eigenen DB, kein Aufruf nach außen.
@@ -25,8 +33,8 @@ import sqlite3
 from bisect import bisect_left
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from dataclasses import dataclass, field, replace
+from datetime import date, datetime, timedelta
 from statistics import median
 
 from tracker import repo
@@ -46,11 +54,13 @@ class SmartSettings:
     max_transfer: timedelta = timedelta(minutes=120)  # Zweistundentakt (RE9 in Ulm)
     through_window: timedelta = timedelta(minutes=30)  # derselbe Zug fährt so lange nach Ankunft weiter
     late_window: timedelta = timedelta(hours=4)  # so verspätet kann ein früher geplanter Zug noch kommen
+    overnight: timedelta = timedelta(hours=10)  # letzter Anschluss verpasst: weiter am nächsten Morgen
     # Fährt der geplante Zug so viel später ab, nimmt man, was vorher fährt
     wait_for: timedelta = timedelta(minutes=10)
     first_window: timedelta = timedelta(minutes=60)  # Auswahl beim Ändern des ersten Zugs
     recent: timedelta = timedelta(hours=36)  # so lange werden Reisen nachgerechnet
-    longest: timedelta = timedelta(hours=18)  # eine Reise dauert höchstens so lange
+    dropped_days: int = 3  # an so vielen Tagen einer Woche ausgefallen: dauerhaft gestrichen
+    longest: timedelta = timedelta(hours=24)  # eine Reise dauert höchstens so lange
 
 
 S = SmartSettings()
@@ -84,6 +94,7 @@ class Run:
     to_eva: str = ""
     cause_codes: tuple[str, ...] = ()
     coupled: tuple[dict, ...] = ()
+    dropped: bool = False  # fällt immer wieder aus, siehe dropped_trains
 
     @property
     def dep(self) -> datetime:
@@ -128,6 +139,20 @@ WHERE r.planned_start IS NOT NULL AND r.planned_end IS NOT NULL AND r.planned_st
 """
 
 
+def dropped_trains(conn: sqlite3.Connection, user_id: int, since: datetime) -> dict[tuple[int, str], list]:
+    """Ausfälle je Strecke und Zugnummer: an welchen Tagen"""
+    out: dict[tuple[int, str], list] = defaultdict(list)
+    for r in conn.execute(
+        "SELECT DISTINCT r.watch_id, r.train_number, r.service_date FROM runs r "
+        "JOIN run_stops s ON s.run_id = r.id AND s.cancelled = 1 "
+        "AND ((s.eva = r.from_eva AND s.kind = 'dep') OR (s.eva = r.to_eva AND s.kind = 'arr')) "
+        "WHERE r.planned_start >= ? AND r.watch_id IN (SELECT id FROM watches WHERE user_id = ?)",
+        (ts(since), user_id),
+    ):
+        out[r["watch_id"], r["train_number"]].append(date.fromisoformat(r["service_date"]))
+    return out
+
+
 def load_runs(
     conn: sqlite3.Connection, user_id: int, since: datetime, until: datetime | None = None
 ) -> list[Run]:
@@ -164,6 +189,12 @@ def load_runs(
                 coupled=tuple(coupled),
             )
         )
+    cancelled = dropped_trains(conn, user_id, since - timedelta(days=7))
+    for r in out:
+        if r.dep_cancelled or r.arr_cancelled:
+            day = to_berlin(r.planned_dep).date()
+            near = [d for d in cancelled[r.watch_id, r.train_number] if abs((d - day).days) < 7]
+            r.dropped = len(near) >= S.dropped_days
     return out
 
 
@@ -200,15 +231,16 @@ class Timetable:
 
     def planned_default(self, cur: Run, watch_id: int) -> Run | None:
         t = self.through(cur, watch_id)
-        if t is not None and t.serves:
+        if t is not None and t.serves and not t.dropped:
             return t
         earliest = cur.planned_arr + S.min_transfer
-        return next((c for c in self.planned_options(cur, watch_id) if c.planned_dep >= earliest), None)
+        ok = (c for c in self.planned_options(cur, watch_id) if c.planned_dep >= earliest and not c.dropped)
+        return next(ok, None)
 
     # --- Ist ----------------------------------------------------------------
-    def reachable(self, watch_id: int, earliest: datetime) -> list[Run]:
+    def reachable(self, watch_id: int, earliest: datetime, wait: timedelta = S.max_transfer) -> list[Run]:
         """Züge, die ab `earliest` wirklich abgefahren sind, in dieser Reihenfolge"""
-        latest = earliest + S.max_transfer
+        latest = earliest + wait
         ok = [
             c
             for c in self.window(watch_id, earliest - S.late_window, latest)
@@ -227,7 +259,7 @@ class Timetable:
             earliest = plan.planned_dep
         else:
             return None
-        ok = self.reachable(watch_id, earliest)
+        ok = self.reachable(watch_id, earliest) or self.reachable(watch_id, earliest, S.overnight)[:1]
         if plan in ok and plan.dep - plan.planned_dep < S.wait_for:
             return plan
         return ok[0] if ok else None
@@ -244,6 +276,13 @@ class Trip:
     planned_options: list[list[Run]] = field(default_factory=list)
     actual_options: list[list[Run]] = field(default_factory=list)
     end: int | None = None  # letzter Abschnitt, der zählt
+    # Nicht die wahrscheinlichste Reise: missed | waited | later | cancelled | exit | part | feeder | single
+    hint: str | None = None
+    choice: dict[str, list[int | None]] = field(default_factory=dict)  # gewählte Züge dazu, für `edit`
+
+    @property
+    def key(self) -> str:
+        return trip_key(self.route, self.first) + ("-single" if self.hint == "single" else "")
 
     @property
     def ends(self) -> list[int]:
@@ -261,12 +300,15 @@ class Trip:
         """Steht die Reise fest, oder kann noch ein Zug dazukommen?"""
         if any(r.state == "open" and not r.has_arr for r in self.planned):
             return False
-        if len(self.actual) == len(self.route.edges) and self.actual[-1].arrived:
+        n = len(self.planned)
+        if n < len(self.route.edges) and now < self.planned[-1].planned_arr + S.max_transfer:
+            return False
+        if len(self.actual) == n and self.actual[-1].arrived:
             return True
         if any(r.state == "open" for r in self.actual):
             return False
         since = self.actual[-1].arr if self.actual else self.first.planned_dep
-        return len(self.actual) == len(self.route.edges) or now >= since + S.max_transfer
+        return len(self.actual) == n or now >= since + S.overnight
 
 
 Choice = Sequence[int | None]
@@ -305,11 +347,13 @@ def plan_trip(
             break
         trip.planned_options.append(opts)
         trip.planned.append(run)
-    for i, e in enumerate(route.edges):
-        plan = trip.planned[i] if i < len(trip.planned) else None
+    for i, plan in enumerate(trip.planned):  # nur so weit das Soll reicht
+        e = route.edges[i]
         cur = trip.actual[-1] if i else None
         if cur is None:
             opts = tt.reachable(e.watch_id, trip.planned[0].planned_dep - S.first_window)
+            if first.usable and first not in opts:  # sehr spät abgefahren, trotzdem wählbar
+                opts = [*opts, first]
         else:
             opts = tt.reachable(e.watch_id, cur.arr)
             t = tt.through(cur, e.watch_id)
@@ -318,11 +362,48 @@ def plan_trip(
         run = _pick(opts, actual, i) or tt.actual_default(cur, e.watch_id, plan)
         if run is None:
             break
+        if run not in opts:
+            opts = [*opts, run]
         trip.actual_options.append(opts)
         trip.actual.append(run)
     ends = trip.ends
     trip.end = end if end in ends else (ends[-1] if ends else None)
     return trip
+
+
+def variant(tt: Timetable, trip: Trip) -> Trip | None:
+    """Reise mit mindestens 20 min Verspätung: die wahrscheinlichste, sonst eine realistische Abweichung"""
+
+    def late(t: Trip) -> bool:
+        return t.end is not None and t.delay(t.end) >= MIN_CASE_MIN
+
+    if late(trip):
+        return trip
+    swaps: list[tuple[str, dict[str, list[int | None]]]] = []
+    for i, (plan, run) in enumerate(zip(trip.planned, trip.actual, strict=False)):
+        skip: list[int | None] = [None] * i
+        before = trip.actual[i - 1] if i else None
+        if plan is not run and plan in trip.actual_options[i]:
+            swaps.append(("waited", {"actual": [*skip, plan.id]}))
+        if before is None:
+            continue
+        if not same_train(before, run) and run.dep - before.arr < S.min_transfer:
+            after = [r for r in trip.actual_options[i] if r.dep > run.dep]
+            if after:
+                swaps.append(("missed", {"actual": [*skip, after[0].id]}))
+        for r in trip.planned_options[i]:
+            if r.dropped and r.planned_dep < plan.planned_dep:
+                swaps.append(("cancelled", {"planned": [*skip, r.id]}))
+        later = [r for r in trip.planned_options[i] if r.planned_dep > plan.planned_dep and not r.dropped]
+        if later and later[0] in trip.actual_options[i]:
+            swaps.append(("later", {"planned": [*skip, later[0].id], "actual": [*skip, later[0].id]}))
+    for hint, choice in swaps:
+        t = plan_trip(tt, trip.route, trip.first, **choice)
+        if late(t):
+            t.hint, t.choice = hint, choice
+            return t
+    exits = [i for i in trip.ends if trip.delay(i) >= MIN_CASE_MIN]
+    return replace(trip, end=exits[-1], hint="exit") if exits else None
 
 
 # --- Schnappschuss ----------------------------------------------------------------------------------
@@ -374,7 +455,7 @@ def snapshot(trip: Trip) -> dict:
             }
         )
     return {
-        "id": trip_key(trip.route, trip.first),
+        "id": trip.key,
         "from_eva": planned[0].from_eva,
         "from_name": planned[0].from_name,
         "to_eva": planned[-1].to_eva,
@@ -388,6 +469,10 @@ def snapshot(trip: Trip) -> dict:
         "cause_codes": sorted({c for r in [*planned, *actual] for c in r.cause_codes}),
         "planned": [{**_leg(r), "cancelled": r.dep_cancelled or r.arr_cancelled} for r in planned],
         "legs": legs,
+        "hint": trip.hint,
+        # Ausgangspunkt fürs Ändern: dieselbe Reise, die in der Liste steht
+        "choice": {"planned": [], "actual": [], "end": trip.end if trip.hint == "exit" else None}
+        | trip.choice,
     }
 
 
@@ -430,11 +515,14 @@ def saved_routes(conn: sqlite3.Connection, user_id: int, edges: list[Edge]) -> l
 def _trips(tt: Timetable, routes: list[Route], now: datetime, since: datetime) -> tuple[set[str], list[Trip]]:
     """Alle Reisen mit erster Abfahrt ab `since`, die feststehen: ihre Schlüssel und die mit Verspätung.
 
-    Führen zwei Züge am Anfang (MEX12 und MEX18) in dieselbe Verbindung, reicht einer: der spätere. Wer im
-    anderen saß, ändert den ersten Zug beim Prüfen."""
+    Führen zwei Züge am Anfang (MEX12 und MEX18) in dieselbe Verbindung, ist der spätere die Reise, der
+    frühere kommt mit Hinweis dazu."""
     seen: set[str] = set()
     late: list[Trip] = []
-    for route in routes:
+    listed: set[tuple] = set()
+    whole = {r.key for r in routes}
+    parts = {r.key: r for full in routes for r in sub_routes(full) if r.key not in whole}
+    for route in [*routes, *sorted(parts.values(), key=lambda r: -len(r.edges))]:
         best: dict[tuple, Trip] = {}
         for first in tt.window(route.edges[0].watch_id, since, now):
             if not first.serves:
@@ -443,13 +531,55 @@ def _trips(tt: Timetable, routes: list[Route], now: datetime, since: datetime) -
             if not trip.settled(now):
                 continue
             seen.add(trip_key(route, first))
-            if trip.end is None or trip.delay_min < MIN_CASE_MIN:
+            trip = variant(tt, trip)
+            if trip is None:
                 continue
+            if trip.hint is None:
+                trip.hint = "cancelled" if first.dropped else "part" if route.key in parts else None
             n = trip.end + 1
-            rest = tuple(r.id for r in [*trip.planned[1:n], *trip.actual[1:n]])
-            best[rest or (first.id,)] = trip  # nach Abfahrt sortiert: der spätere gewinnt
-        late += best.values()
+            rest = tuple(r.id for r in [*trip.planned[1:n], *trip.actual[1:n]]) or (first.id,)
+            # Nach Abfahrt sortiert: Der spätere Zubringer gewinnt, aber nie gegen eine sichere Reise
+            old = best.get(rest)
+            if old is None or trip.hint is None or old.hint is not None:
+                best[rest] = trip
+            else:
+                old = trip
+            if old is not None and (old.hint is None or _late(old.actual[0])):
+                old.hint = "feeder"
+                best[*rest, "feeder", old.first.id] = old
+        if route.key in parts:  # Teilstrecke: nur, was in keiner längeren Reise steckt
+            shown = [{r.id for r in t.actual[: t.end + 1]} for t in late]
+            best = {
+                k: t
+                for k, t in best.items()
+                if not any({r.id for r in t.actual[: t.end + 1]} <= x for x in shown)
+            }
+        for t in best.values():  # zwei Routen mit demselben Anfang, unterwegs ausgestiegen: einmal reicht
+            n = t.end + 1
+            trains = tuple(r.id for r in [*t.planned[:n], *t.actual[:n]])
+            if trains not in listed:
+                listed.add(trains)
+                late.append(t)
+    # Sicherheitsnetz: Kein verspäteter Zug darf ganz fehlen. Was in keiner Reise steckt, steht für sich.
+    used = {r.id for t in late for r in t.actual[: t.end + 1]}
+    for e in {e.watch_id: e for route in routes for e in route.edges}.values():
+        for r in tt.window(e.watch_id, since, now):
+            if r.state == "open" or not r.usable:
+                continue
+            trip = Trip(Route((e,)), r, [r], [r], end=0, hint="single", choice={"actual": [r.id]})
+            seen.add(trip.key)
+            if _late(r) and r.id not in used:
+                late.append(trip)
     return seen, late
+
+
+def _late(r: Run) -> bool:
+    return r.arrived and delay_minutes(r.planned_arr, r.arr) >= MIN_CASE_MIN
+
+
+def sub_routes(route: Route) -> list[Route]:
+    """Unterwegs eingestiegen: dieselbe Route ab jedem Umstieg"""
+    return [Route(route.edges[i:]) for i in range(1, len(route.edges))]
 
 
 def refresh(conn: sqlite3.Connection, user_id: int, now: datetime) -> int:
@@ -475,7 +605,7 @@ def backfill(conn: sqlite3.Connection, now: datetime) -> None:
         return
     open_runs = {r[0] for r in conn.execute("SELECT run_id FROM delay_cases")}
     for (uid,) in conn.execute("SELECT id FROM users").fetchall():
-        runs = load_runs(conn, uid, datetime.min.replace(tzinfo=now.tzinfo) + timedelta(days=2))
+        runs = load_runs(conn, uid, now - timedelta(days=400))
         if not runs:
             continue
         routes = saved_routes(conn, uid, edges_from(conn, uid, runs))
@@ -483,14 +613,14 @@ def backfill(conn: sqlite3.Connection, now: datetime) -> None:
         covered: set[int] = set()
         for trip in _trips(tt, routes, now, runs_start(runs))[1]:
             legs = trip.actual[: trip.end + 1]
-            asked = {r.id for r in legs if r.arrived and delay_minutes(r.planned_arr, r.arr) >= MIN_CASE_MIN}
+            asked = {r.id for r in legs if _late(r)}
             if asked and not asked & open_runs:
                 continue
             covered |= {r.id for r in trip.actual} & open_runs
             repo.save_journey(conn, uid, snapshot(trip), now)
-        for r in runs:  # offene Fälle ohne Reise (z. B. Strecke entfernt): der Zug allein
-            on_route = any(r.watch_id in route.key for route in routes)
-            if r.id in open_runs - covered and not on_route:
+        on_route = {w for route in routes for w in route.key}
+        for r in runs:  # offene Fälle ohne Reise, weil die Strecke entfernt ist: der Zug allein
+            if r.id in open_runs - covered and r.watch_id not in on_route:
                 edge = Edge(r.watch_id, r.from_eva, r.to_eva, r.from_name, r.to_name)
                 trip = Trip(Route((edge,)), r, [r], [r], end=0)
                 if r.arrived:
@@ -510,9 +640,12 @@ def edit(
     planned: Choice | None = None,
     actual: Choice | None = None,
     end: int | None = None,
+    start: int = 0,
 ) -> dict | None:
-    """Reise mit gewählten Zügen, dazu die Auswahl je Abschnitt. None: Zugdaten gibt es nicht mehr."""
-    watch_ids, _, run_id = key.partition(".")
+    """Reise mit gewählten Zügen, dazu die Auswahl je Abschnitt. None: Zugdaten gibt es nicht mehr.
+    `start`: erst am so vielten Umstieg eingestiegen, in den Zug, der dort in der Reise steht; `planned`,
+    `actual` und `end` zählen dann ab dort."""
+    watch_ids, _, run_id = key.removesuffix("-single").partition(".")
     row = conn.execute(
         "SELECT r.planned_start FROM runs r JOIN watches w ON w.id = r.watch_id "
         "WHERE r.id = ? AND w.user_id = ?",
@@ -520,18 +653,32 @@ def edit(
     ).fetchone()
     if row is None:
         return None
-    start = dt(row["planned_start"])
-    runs = load_runs(conn, user_id, start - S.late_window - S.first_window, start + S.longest)
-    routes = saved_routes(conn, user_id, edges_from(conn, user_id, runs))
+    dep = dt(row["planned_start"])
+    runs = load_runs(conn, user_id, dep - S.late_window - S.first_window, dep + S.longest)
+    edges = edges_from(conn, user_id, runs)
+    routes = saved_routes(conn, user_id, edges)
+    routes += [s for r in routes for s in sub_routes(r)] + [Route((e,)) for e in edges]
     route = next((r for r in routes if "-".join(map(str, r.key)) == watch_ids), None)
     first = next((r for r in runs if str(r.id) == run_id), None)
     if route is None or first is None:
         return None
-    trip = plan_trip(Timetable(runs), route, first, planned, actual, end)
+    tt = Timetable(runs)
+    stations = route.stations
+    if start:
+        full = plan_trip(tt, route, first)
+        full = variant(tt, full) or full
+        if not 0 < start < len(full.actual):
+            return None
+        route, first = Route(route.edges[start:]), full.actual[start]
+    else:
+        full = None
+    trip = plan_trip(tt, route, first, planned, actual, end)
     if trip.end is None:
         return None
     return {
         "journey": snapshot(trip),
+        "start": start,
+        "starts": [{"start": i, "name": n} for i, n in enumerate(stations[: len((full or trip).actual)])],
         "end": trip.end,
         "ends": [
             {"end": i, "name": trip.actual[i].to_name, "arr_delay_min": trip.delay(i)} for i in trip.ends

@@ -31,6 +31,7 @@ export type JourneyChoice = {
   planned?: Choice;
   actual?: Choice;
   end?: number | null;
+  start?: number;
 };
 
 /** Andere Verbindung geplant, anderer Zug genommen oder früher ausgestiegen */
@@ -60,7 +61,7 @@ export function EditJourney({
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <EditForm
-          id={j.id}
+          j={j}
           onAccept={(choice) => {
             setOpen(false);
             onAccept(choice);
@@ -72,16 +73,18 @@ export function EditJourney({
 }
 
 function EditForm({
-  id,
+  j,
   onAccept,
 }: {
-  id: string;
+  j: Journey;
   onAccept: (choice: JourneyChoice) => void;
 }) {
-  const [planned, setPlanned] = React.useState<Choice>([]);
-  const [actual, setActual] = React.useState<Choice>([]);
-  const [end, setEnd] = React.useState<number | null>(null);
-  const body = JSON.stringify({ id, planned, actual, end });
+  const id = j.id;
+  const [planned, setPlanned] = React.useState<Choice>(j.choice.planned);
+  const [actual, setActual] = React.useState<Choice>(j.choice.actual);
+  const [end, setEnd] = React.useState<number | null>(j.choice.end);
+  const [start, setStart] = React.useState(0);
+  const body = JSON.stringify({ id, planned, actual, end, start });
   const {
     data: e,
     error,
@@ -97,6 +100,13 @@ function EditForm({
     ...Array.from({ length: i }, (_, k) => old[k] ?? null),
     run,
   ];
+  /** Anderer Einstieg: Abschnitte zählen ab dort, die alte Wahl passt nicht mehr */
+  function board(at: number) {
+    setStart(at);
+    setPlanned(at ? [] : j.choice.planned);
+    setActual(at ? [] : j.choice.actual);
+    setEnd(at ? null : j.choice.end);
+  }
   const late = e?.journey.arr_delay_min ?? 0;
 
   return (
@@ -114,6 +124,18 @@ function EditForm({
       ) : (
         <>
           <div className="min-w-0 space-y-5">
+            {e.starts.length > 1 && (
+              <div className="space-y-1.5">
+                <Label htmlFor="journey-start">Eingestiegen in</Label>
+                <Select id="journey-start" value={e.start} onChange={board}>
+                  {e.starts.map((x) => (
+                    <option key={x.start} value={x.start}>
+                      {x.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            )}
             {e.legs.map((l, i) => (
               <fieldset key={i} className="min-w-0 space-y-2">
                 <legend className="text-sm">
@@ -171,6 +193,7 @@ function EditForm({
                   planned: e.planned,
                   actual: e.actual,
                   end: e.end,
+                  start: e.start,
                 })
               }
             >

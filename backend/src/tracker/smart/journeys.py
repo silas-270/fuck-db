@@ -477,7 +477,14 @@ def snapshot(trip: Trip) -> dict:
         "actual_arr": _local(actual[-1].actual_arr),
         "arr_delay_min": trip.delay_min,
         "cause_codes": sorted({c for r in [*planned, *actual] for c in r.cause_codes}),
-        "planned": [{**_leg(r), "cancelled": r.dep_cancelled or r.arr_cancelled} for r in planned],
+        "planned": [
+            {
+                **_leg(r),
+                "actual_dep": _local(r.actual_dep),
+                "cancelled": r.dep_cancelled or r.arr_cancelled,
+            }
+            for r in planned
+        ],
         "legs": legs,
         "hint": trip.hint,
         # Ausgangspunkt fürs Ändern: dieselbe Reise, die in der Liste steht

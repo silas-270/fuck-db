@@ -57,25 +57,52 @@ def test_street_parts():
     assert euform.street_parts("Hauptstr.") == ("Hauptstr.", "")
 
 
+def train(line, no, a, b, dep, arr, **kw):
+    t = {"line": line, "train_number": no, "operator": "SWEG", "from_name": a, "to_name": b}
+    at = {"planned_dep": f"2026-12-07T{dep}:00+01:00", "planned_arr": f"2026-12-07T{arr}:00+01:00"}
+    return {**t, **at, "actual_dep": at["planned_dep"], "actual_arr": at["planned_arr"], **kw}
+
+
+def journey(planned: list[dict], legs: list[dict], delay: int):
+    c = {**legs[0], "id": 1, "service_date": "2026-12-07", "coupled": [], "arr_delay_min": delay}
+    c |= {"planned_dep": planned[0]["planned_dep"], "planned_arr": planned[-1]["planned_arr"]}
+    c |= {"to_name": legs[-1]["to_name"], "actual_arr": legs[-1]["actual_arr"]}
+    return evaluate("2026-12", [c | {"planned": planned, "legs": legs}], P63)
+
+
 def test_journey_with_changes_lists_planned_and_used_trains():
     """Eine Zeile je Reise; bei Umstiegen nennt die Anlage die geplanten Anschlüsse (Bitte der DB)."""
-
-    def train(line, no, a, b, dep, arr, **kw):
-        t = {"line": line, "train_number": no, "operator": "SWEG", "from_name": a, "to_name": b}
-        at = {"planned_dep": f"2026-12-07T{dep}:00+01:00", "planned_arr": f"2026-12-07T{arr}:00+01:00"}
-        return {**t, **at, "actual_dep": at["planned_dep"], "actual_arr": at["planned_arr"], **kw}
-
     mex = train("MEX 12", "120", "Reutlingen", "Wendlingen", "06:00", "06:23")
     late = {**mex, "actual_arr": "2026-12-07T06:33:00+01:00"}
     first = train("RE 200", "200", "Wendlingen", "Ulm", "06:30", "06:57", operator="Arverio")
     second = train("RE 200", "202", "Wendlingen", "Ulm", "07:00", "07:27", operator="Arverio")
-    c = {**mex, "id": 1, "service_date": "2026-12-07", "coupled": [], "to_name": "Ulm", "arr_delay_min": 30}
-    c |= {"planned_arr": first["planned_arr"], "actual_arr": second["actual_arr"]}
-    c |= {"planned": [mex, first], "legs": [late, second]}
-    cl = evaluate("2026-12", [c], P63)
+    cl = journey([mex, first], [late, second], 30)
     row = "01) 07.12.: Reutlingen 06:00 -> Ulm 06:57/07:27 +30"
-    assert row in euform.section6(cl, "a.txt") and "RE 200" not in euform.section6(cl, "a.txt")
+    six = euform.section6(cl, "a.txt")
+    assert row + ", Anschluss RE 200 200 in Wendlingen verpasst" in six and "Anlage a.txt" in six
     text = euform.appendix(cl, PROFILE)
-    assert row in text and "RE 200 200 (Arverio): Wendlingen 06:30 -> Ulm 06:57\n" in text
+    assert row + "\n" in text and "RE 200 200 (Arverio): Wendlingen 06:30 -> Ulm 06:57\n" in text
     assert "RE 200 202 (Arverio): Wendlingen 07:00/07:00 -> Ulm 07:27/07:27" in text
+    assert "Anschluss RE 200 200 in Wendlingen verpasst (Ankunft dort 06:33, Abfahrt des Anschlusses " in text
     assert euform.operators(cl) == "SWEG, Arverio"
+
+    # Der Anschluss fuhr selbst so spät, dass er erreichbar war: nichts behaupten
+    waited = {**first, "actual_dep": "2026-12-07T06:50:00+01:00"}
+    cl = journey([mex, waited], [late, second], 30)
+    assert "verpasst" not in euform.section6(cl, "a.txt") + euform.appendix(cl, PROFILE)
+    # Anschluss ausgefallen, nicht verpasst
+    cl = journey([mex, {**first, "cancelled": True}], [late, second], 30)
+    assert "+30, RE 200 200 ausgefallen" in euform.section6(cl, "a.txt")
+
+
+def test_cancelled_train_row_names_the_planned_train():
+    """Zur geplanten Abfahrt gehört der geplante Zug, nicht der später genutzte"""
+    plan = train("MEX 18", "19021", "Reutlingen", "Wendlingen", "07:04", "07:40", cancelled=True)
+    used = train("MEX 18", "19023", "Reutlingen", "Wendlingen", "08:04", "08:40")
+    cl = journey([plan], [used], 60)
+    row = "MEX 18 19021: Reutlingen 07:04 -> Wendlingen 07:40/08:40 +60, ausgefallen, genutzt MEX 18 19023"
+    six = euform.section6(cl, "a.txt")
+    assert row in six and "Anlage a.txt" in six
+    text = euform.appendix(cl, PROFILE)
+    assert "01) 07.12. MEX 18 19021 (SWEG): Reutlingen 07:04" in text
+    assert "Grund: MEX 18 19021 ab Reutlingen 07:04 ausgefallen" in text

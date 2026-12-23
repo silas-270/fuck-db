@@ -21,6 +21,7 @@ from pypdf import PdfReader, PdfWriter
 
 from tracker.claim import MIN_CASE_MIN, RATE_CENTS, UNIT_MIN, Claim, euro, month_start, next_month
 from tracker.config import Profile
+from tracker.smart.journeys import S
 
 SECTION6_MAX = 2500  # laut Formular
 SEE = "siehe Abschnitt 6"
@@ -42,21 +43,76 @@ def _hm(iso: str | None) -> str:
 
 
 def case_row(i: int, c: dict, operator: bool = True) -> str:
-    """Eine Reise in einer Zeile. Ohne Unternehmen kurz genug für Abschnitt 6 (das steht in 3.1); bei
-    Umstiegen stehen die Züge in der Anlage."""
+    """Eine Reise in einer Zeile: Zug und Zeiten wie geplant, dazu die echte Ankunft. Ohne Unternehmen kurz
+    genug für Abschnitt 6 (das steht in 3.1), dafür mit dem Grund; in der Anlage steht der bei den Zügen."""
     d = datetime.fromisoformat(c["planned_dep"])
     changes = len(legs_of(c)) > 1
-    train = "" if changes else " " + f"{c['line']} {c['train_number']}".strip()
-    op = f" ({c['operator']})" if operator and not changes and c.get("operator") else ""
+    plan = (c.get("planned") or [c])[0]  # fuhr man mit einem anderen Zug, passt nur der geplante zur Abfahrt
+    train = "" if changes else " " + _train(plan)
+    op = f" ({plan['operator']})" if operator and not changes and plan.get("operator") else ""
+    why = "" if operator else short_reason(c)
     return (
         f"{i:02d}) {d:%d.%m.}{train}{op}: {c['from_name']} {_hm(c['planned_dep'])} -> {c['to_name']} "
-        f"{_hm(c['planned_arr'])}/{_hm(c['actual_arr'])} +{c['arr_delay_min']}"
+        f"{_hm(c['planned_arr'])}/{_hm(c['actual_arr'])} +{c['arr_delay_min']}" + (f", {why}" if why else "")
     )
+
+
+def _train(x: dict) -> str:
+    return f"{x['line']} {x['train_number']}".strip()
 
 
 def legs_of(c: dict) -> list[dict]:
     """Genutzte Züge einer Reise; früher einzeln bestätigte Fahrten haben keine"""
     return c.get("legs") or []
+
+
+def deviation(c: dict) -> tuple[str, int] | None:
+    """Wo die Reise zuerst vom Plan abwich und warum: ("ausgefallen" | "verpasst" | "anders", Abschnitt).
+    Verpasst nur, wenn es die Zeiten belegen; sonst steht im Antrag kein Grund."""
+    legs = legs_of(c)
+    for i, (p, x) in enumerate(zip(c.get("planned") or [], legs, strict=False)):
+        if p["train_number"] == x["train_number"]:
+            continue
+        if p.get("cancelled"):
+            return "ausgefallen", i
+        arrived = legs[i - 1].get("actual_arr") if i else None
+        if arrived:
+            # Ältere Einträge kennen die echte Abfahrt des geplanten Zugs nicht, dann zählt der Fahrplan
+            left = datetime.fromisoformat(p.get("actual_dep") or p["planned_dep"])
+            if left - datetime.fromisoformat(arrived) < S.min_catch:
+                return "verpasst", i
+        return "anders", i
+    return None
+
+
+def short_reason(c: dict) -> str:
+    """Für Abschnitt 6: Grund und, ohne Umstieg, der stattdessen genutzte Zug"""
+    dev = deviation(c)
+    if dev is None:
+        return ""
+    kind, i = dev
+    p, single = c["planned"][i], len(legs_of(c)) == 1
+    why = {
+        "ausgefallen": "ausgefallen" if single else f"{_train(p)} ausgefallen",
+        "verpasst": f"Anschluss {_train(p)} in {p['from_name']} verpasst",
+        "anders": "",
+    }[kind]
+    return ", ".join(x for x in (why, f"genutzt {_train(legs_of(c)[0])}" if single else "") if x)
+
+
+def reason_row(c: dict) -> list[str]:
+    """Für die Anlage: der Grund in einem Satz"""
+    kind, i = deviation(c) or ("anders", 0)
+    if kind == "anders":
+        return []
+    p = c["planned"][i]
+    if kind == "ausgefallen":
+        return [f"    Grund: {_train(p)} ab {p['from_name']} {_hm(p['planned_dep'])} ausgefallen"]
+    left = f"/{_hm(p['actual_dep'])}" if p.get("actual_dep") else ""
+    return [
+        f"    Grund: Anschluss {_train(p)} in {p['from_name']} verpasst (Ankunft dort "
+        f"{_hm(legs_of(c)[i - 1]['actual_arr'])}, Abfahrt des Anschlusses {_hm(p['planned_dep'])}{left})"
+    ]
 
 
 def train_rows(c: dict) -> list[str]:
@@ -68,9 +124,10 @@ def train_rows(c: dict) -> list[str]:
 
     def train(x: dict) -> str:
         op = f" ({x['operator']})" if x.get("operator") else ""
-        return f"{x['line']} {x['train_number']}".strip() + op
+        return _train(x) + op
 
     return [
+        *reason_row(c),
         "    geplant:",
         *(
             f"      {train(x)}: {x['from_name']} {_hm(x['planned_dep'])} -> {x['to_name']} "
@@ -103,13 +160,13 @@ def section6(claim: Claim, appendix_name: str) -> str:
         f"x {euro(RATE_CENTS)} = {euro(claim.raw_cents)}, max. 25 % von {euro(claim.price_cents)}: "
         f"beantragt {euro(claim.payable_cents)}"
     )
-    changes = any(len(legs_of(c)) > 1 for c in claim.cases)
+    details = any(train_rows(c) for c in claim.cases)
     head = (
         f"Deutschland-Ticket (Zeitkarte), Geltungsdauer {first:%d.%m.%Y}-{last:%d.%m.%Y}. Gesammelte "
         f"Verspätungsfälle ab {MIN_CASE_MIN} min nach Teil C Nr. 8.1/8.2 der Tarifbedingungen für "
-        f"Zeitkarten im Deutschlandtarif: {sums}. Je Reise: Datum, Zug, Start Abfahrt laut Fahrplan -> "
-        "Ziel Ankunft laut Fahrplan/tatsächlich, Minuten Verspätung am Ziel."
-        + (f" Züge bei Umstiegen: Anlage {appendix_name}." if changes else "")
+        f"Zeitkarten im Deutschlandtarif: {sums}. Je Reise: Datum, geplanter Zug, Start Abfahrt laut "
+        "Fahrplan -> Ziel Ankunft laut Fahrplan/tatsächlich, Minuten Verspätung am Ziel."
+        + (f" Geplante und genutzte Züge: Anlage {appendix_name}." if details else "")
         + "\n"
     )
     rows = [case_row(i, c, operator=False) for i, c in enumerate(claim.cases, 1)]
@@ -135,7 +192,7 @@ def appendix(claim: Claim, profile: Profile) -> str:
         "Rechtsgrundlage: Teil C Nr. 8.1 und 8.2 der Tarifbedingungen für Zeitkarten im Deutschlandtarif "
         "(i. V. m. Nr. 1.6 der Tarifbedingungen für das Deutschland-Ticket)",
         "",
-        "Je Reise: Datum, Zug (Unternehmen): Start Abfahrt laut Fahrplan -> Ziel Ankunft laut "
+        "Je Reise: Datum, geplanter Zug (Unternehmen): Start Abfahrt laut Fahrplan -> Ziel Ankunft laut "
         "Fahrplan/tatsächlich, Minuten Verspätung am Ziel gegenüber der geplanten Verbindung",
         *(line for i, c in enumerate(claim.cases, 1) for line in (case_row(i, c), *train_rows(c))),
         "",

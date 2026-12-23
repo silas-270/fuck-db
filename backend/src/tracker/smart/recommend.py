@@ -35,7 +35,14 @@ def recommend(confirmed: list[Ride], proposed: list[Ride]) -> list[Ride]:
     proposed:  offene Reisen des angezeigten Monats, älteste zuerst; auch mehrere zur selben Zeit
     Rückgabe:  Reisen aus `proposed`, die beste zuerst: Überschneiden sich zwei, bleibt nur die vordere.
     """
-    return []  # TODO
+    from tracker.smart.planner import plan_trips
+
+    by_id = {ride.id: ride for ride in proposed}
+    try:
+        plan = plan_trips(proposed, existing=confirmed)
+    except (ValueError, OverflowError):
+        return []
+    return [by_id[ride.id] for ride in plan.trips if ride.id in by_id]
 
 
 def run(confirmed: list[dict], proposed: list[dict]) -> list[dict]:

@@ -21,7 +21,7 @@ def test_everything_else_needs_login(anon):
         "/api/routes",
         "/api/status",
         "/api/review",
-        "/api/review/routes",
+        "/api/corrections",
         "/api/profile",
     ]:
         r = anon.get(path)
@@ -54,73 +54,59 @@ def test_status_has_clock_and_mode(client, h, line):
     assert st["watches"] == 1 and st["review"] == 1 and "tick" in st["heartbeat"]
 
 
+def _numbers(journeys):
+    return [[leg["train_number"] for leg in j["legs"]] for j in journeys]
+
+
+def _post(client, action, j, **choice):
+    return client.post(f"/api/review/{action}", json={"id": j["id"], **choice})
+
+
 def test_review_accept_reject_and_month(client, h, line):
     h.world.train(line, "101", at(6, 0), delays=[0, 0, 5, 10, 15, 22, 25])
     h.world.train(line, "102", at(7, 0), delays=30)
     h.world.train(line, "103", at(7, 30), delays=1)
     h.watch(line)
     h.run_until(at(10, 0))
-    review = client.get("/api/review").json()
-    assert [c["train_number"] for c in review] == ["102", "101"]  # neueste zuerst
-    assert client.get("/api/delays").json()["cases"] == []  # noch nichts bestätigt
-    second, first = review
-    assert client.post(f"/api/review/{first['id']}/accept").status_code == 200
-    assert client.post(f"/api/review/{second['id']}/reject").status_code == 204
-    assert client.post(f"/api/review/{second['id']}/reject").status_code == 404
-    assert client.post(f"/api/review/{first['id']}/accept").status_code == 404
+    second, first = client.get("/api/review").json()  # neueste zuerst
+    assert _numbers([second, first]) == [["102"], ["101"]]
+    assert client.get("/api/delays").json()["cases"] == []
+    r = _post(client, "accept", first)
+    assert r.status_code == 200 and r.json()["month"] == "2026-12"
+    assert _post(client, "reject", second).status_code == 204
+    assert _post(client, "reject", second).status_code == 404
+    assert _post(client, "accept", first).status_code == 404
+    h.run_until(at(11, 0))  # Verworfenes kommt beim nächsten Rechnen nicht wieder
     assert client.get("/api/review").json() == []
-    r = client.get("/api/delays", params={"month": "2026-12"})
-    (c,) = r.json()["cases"]
+    (c,) = client.get("/api/delays", params={"month": "2026-12"}).json()["cases"]
     assert c["train_number"] == "101" and c["line"] == "RE 99" and c["arr_delay_min"] == 25
     assert c["planned_dep"].startswith("2026-12-07T06:00")
-    assert [s["name"] for s in c["stops"]][0] == "Adorf"
     assert client.get("/api/delays", params={"month": "2027-01"}).json()["cases"] == []
     assert client.get("/api/delays").json()["month"] == "2026-12"  # Default: aktueller Monat
 
 
 def test_delete_confirmed_trip(client, h, line):
     h.world.train(line, "101", at(6, 0), delays=25)
-    h.world.train(line, "102", at(7, 0), delays=30)
+    h.world.train(line, "102", at(8, 0), delays=30)
     h.watch(line)
-    h.run_until(at(10, 0))
-    client.post("/api/review/accept", json={"case_ids": [c["id"] for c in client.get("/api/review").json()]})
-    first, second = client.get("/api/delays").json()["cases"]
-    before = client.get("/api/claim").json()["total_min"]
-    assert client.delete(f"/api/delays/{first['id']}").status_code == 204
-    assert client.delete(f"/api/delays/{first['id']}").status_code == 404
-    assert [c["id"] for c in client.get("/api/delays").json()["cases"]] == [second["id"]]
-    assert client.get("/api/claim").json()["total_min"] == before - first["arr_delay_min"]
-    assert client.get("/api/review").json() == []  # kommt nicht in die Prüfliste zurück
+    h.run_until(at(11, 0))
+    for j in client.get("/api/review").json():
+        assert _post(client, "accept", j).status_code == 200
+    late, early = client.get("/api/delays").json()["cases"]
+    assert client.get("/api/claim").json()["total_min"] == 55
+    assert client.delete(f"/api/delays/{late['id']}").status_code == 204
+    assert client.delete(f"/api/delays/{late['id']}").status_code == 404
+    assert client.get("/api/claim").json()["total_min"] == 25
+    (again,) = client.get("/api/review").json()  # steht wieder zur Prüfung
+    assert _numbers([again]) == [["102"]]
 
-    with h.db.connect() as conn:  # schon beantragt: gesperrt
+    with h.db.connect() as conn:  # schon beantragt: gesperrt, und es kommt nichts mehr dazu
         repo.prepare_claim(conn, h.user_id, "2026-12", "cap", h.clock.now())
         repo.mark_claim_sent(conn, h.user_id, "2026-12", h.clock.now())
-    assert client.delete(f"/api/delays/{second['id']}").status_code == 409
+    assert client.delete(f"/api/delays/{early['id']}").status_code == 409
     assert len(client.get("/api/delays").json()["cases"]) == 1
-
-
-def test_review_routes_lists_chains(client, h, line):
-    """Smarter Modus: dieselben Fälle als Ketten, die Einzelliste bleibt unverändert."""
-    h.world.train(line, "104", at(6, 0), delays=30)
-    h.watch(line)
-    h.run_until(at(10, 0))
-    (case,) = client.get("/api/review").json()
-    (chain,) = client.get("/api/review/routes").json()
-    assert chain["case_ids"] == [case["id"]] and chain["delay_min"] == 30
-    assert chain["route"] == ["Adorf", "Grünau"] and chain["legs"][0]["train_number"] == "104"
-
-
-def test_lists_newest_first(client, h, line):
-    h.world.train(line, "101", at(6, 0), delays=30)
-    h.world.train(line, "102", at(7, 0), delays=30)
-    h.watch(line)
-    h.run_until(at(10, 0))
-    chains = client.get("/api/review/routes").json()
-    assert [c["legs"][0]["train_number"] for c in chains] == ["102", "101"]
-    for c in client.get("/api/review").json():
-        assert client.post(f"/api/review/{c['id']}/accept").status_code == 200
-    cases = client.get("/api/delays", params={"month": "2026-12"}).json()["cases"]
-    assert [c["train_number"] for c in cases] == ["102", "101"]
+    assert client.get("/api/review").json() == []
+    assert client.get("/api/status").json()["review"] == 0
 
 
 def test_month_validation(client):
@@ -234,7 +220,7 @@ def test_bundled_station_list_loads(db):
 
 def _month(client):
     cases = client.get("/api/delays", params={"month": "2026-12"}).json()["cases"]
-    return [(c["train_number"], c["to_name"], c["arr_delay_min"]) for c in cases]
+    return [(c["from_name"], c["to_name"], c["arr_delay_min"]) for c in cases]
 
 
 def _route(client, h, *names):
@@ -243,57 +229,71 @@ def _route(client, h, *names):
 
 
 def _two_legs(client, h, world):
-    """Astadt → Bstadt → Cdorf mit Umstieg, beide Züge verspätet; dazu ein einzelner Fall am Nachmittag."""
+    """Astadt → Bstadt → Cdorf: RE 1 kommt 15 min zu spät, der Anschluss ist weg, am Ziel 60 min."""
     a = world.line("RE 1", ["Astadt", "Mitte", "Bstadt"], [10, 10])
     b = world.line("RE 2", ["Bstadt", "Halt", "Cdorf"], [10, 10])
-    world.train(a, "11", at(6, 0), delays=25)
-    world.train(b, "21", at(6, 55), delays=40)
-    world.train(b, "29", at(8, 55), delays=30)
+    world.train(a, "11", at(6, 0), delays=15)
+    world.train(b, "21", at(6, 30))
+    world.train(b, "22", at(7, 30))
     h.watch(a)
     h.watch(b)
     _route(client, h, "Astadt", "Bstadt", "Cdorf")
-    h.run_until(at(11, 0))
+    h.run_until(at(9, 0))
+    (j,) = client.get("/api/review").json()
+    return j
 
 
-def test_accept_route_confirms_each_late_train(client, h, world):
-    _two_legs(client, h, world)
-    route = next(c for c in client.get("/api/review/routes").json() if len(c["case_ids"]) == 2)
-    r = client.post("/api/review/accept", json={"case_ids": route["case_ids"]})
-    assert r.status_code == 200 and r.json() == {"months": ["2026-12", "2026-12"]}
-    assert _month(client) == [("21", "Cdorf", 40), ("11", "Bstadt", 25)]
-    assert [c["train_number"] for c in client.get("/api/review").json()] == ["29"]  # nicht Teil der Route
-    assert client.post("/api/review/accept", json={"case_ids": route["case_ids"]}).status_code == 404
+def test_accept_confirms_the_whole_journey(client, h, world):
+    j = _two_legs(client, h, world)
+    assert _numbers([j]) == [["11", "22"]] and j["arr_delay_min"] == 60
+    assert _post(client, "accept", j).status_code == 200
+    assert _month(client) == [("Astadt", "Cdorf", 60)]
+    (c,) = client.get("/api/delays").json()["cases"]
+    assert _numbers([c]) == [["11", "22"]] and [p["train_number"] for p in c["planned"]] == ["11", "21"]
+    assert client.get("/api/claim").json()["total_min"] == 60
 
 
-def test_reject_route_drops_its_trains(client, h, world):
-    _two_legs(client, h, world)
-    route = next(c for c in client.get("/api/review/routes").json() if len(c["case_ids"]) == 2)
-    assert client.post("/api/review/reject", json={"case_ids": route["case_ids"]}).status_code == 204
-    assert _month(client) == []
-    assert [c["train_number"] for c in client.get("/api/review").json()] == ["29"]
+def test_edit_before_accept(client, h, world):
+    j = _two_legs(client, h, world)
+    e = _post(client, "edit", j).json()
+    assert e["journey"]["arr_delay_min"] == 60 and e["end"] == 1
+    assert _month(client) == []  # Ansehen speichert nichts
+    later = next(o["run_id"] for o in e["legs"][1]["planned"] if o["train_number"] == "22")
+    calm = _post(client, "edit", j, planned=[None, later]).json()
+    assert calm["journey"]["arr_delay_min"] == 0
+    assert _post(client, "accept", j, planned=[None, later]).status_code == 422
+    assert _post(client, "accept", j, planned=[None, 999]).status_code == 409  # Zug gibt es nicht
+    assert _post(client, "accept", j, end=0).status_code == 422  # in Bstadt nur 15 min
+    r = _post(client, "accept", j, planned=e["planned"], actual=e["actual"], end=1)
+    assert r.status_code == 200 and _month(client) == [("Astadt", "Cdorf", 60)]
 
 
-def test_accept_route_counts_a_through_train_once(client, h, line):
-    """Im selben Zug sitzen geblieben: eine Fahrt, mit der Ankunft am letzten Ausstieg."""
-    h.world.train(line, "101", at(6, 0), delays=25)
-    h.watch(line, "Adorf", "Dornstadt")
-    h.watch(line, "Dornstadt", "Grünau")
-    _route(client, h, "Adorf", "Dornstadt", "Grünau")
-    h.run_until(at(10, 0))
-    (route,) = client.get("/api/review/routes").json()
-    assert len(route["case_ids"]) == 2 and route["legs"][1]["through"]
-    r = client.post("/api/review/accept", json={"case_ids": route["case_ids"]})
-    assert r.json() == {"months": ["2026-12"]}
-    assert _month(client) == [("101", "Grünau", 25)]
-    assert client.get("/api/review").json() == []
+def test_correct_old_single_trains(client, h, world):
+    j = _two_legs(client, h, world)
+    _post(client, "accept", j)
+    old = "UPDATE confirmed_cases SET legs = NULL, to_eva = ?, to_name = 'Bstadt', arr_delay_min = 25"
+    with h.db.connect() as conn:  # so, wie es früher gespeichert wurde
+        conn.execute(old, (_eva(h, "Bstadt"),))
+    (c,) = client.get("/api/corrections").json()
+    assert c["replaces"][0]["arr_delay_min"] == 25 and c["journey"]["arr_delay_min"] == 60
+    body = {"id": c["journey"]["id"]}
+    assert client.post("/api/corrections", json={**body, "accept": True}).status_code == 204
+    assert _month(client) == [("Astadt", "Cdorf", 60)]
+    assert client.get("/api/corrections").json() == []
+    assert client.post("/api/corrections", json={**body, "accept": True}).status_code == 404
+
+    with h.db.connect() as conn:
+        conn.execute(old, (_eva(h, "Bstadt"),))
+    assert client.post("/api/corrections", json={**body, "accept": False}).status_code == 204
+    assert _month(client) == [("Astadt", "Bstadt", 25)]  # behalten und nicht wieder fragen
+    assert client.get("/api/corrections").json() == []
 
 
-def test_routes_of_others_are_untouchable(client, h, line):
+def test_journeys_of_others_are_untouchable(client, h, line):
     h.world.train(line, "101", at(6, 0), delays=25)
     h.watch(line)
     h.run_until(at(10, 0))
-    (case,) = client.get("/api/review").json()
+    (j,) = client.get("/api/review").json()
     with h.db.connect() as conn:
-        assert repo.accept_cases(conn, h.user_id + 1, [case["id"]], at(10)) == []
-        assert repo.reject_case(conn, h.user_id + 1, case["id"]) is False
+        assert repo.reject_journey(conn, h.user_id + 1, j["id"]) is False
     assert len(client.get("/api/review").json()) == 1

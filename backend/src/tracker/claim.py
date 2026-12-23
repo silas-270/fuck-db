@@ -202,11 +202,26 @@ def _numbers(c: dict) -> set[str]:
     return {c["train_number"], *(p["train_number"] for p in c.get("coupled") or [])}
 
 
+def span(c: dict) -> tuple[datetime, datetime]:
+    """Von der echten Abfahrt bis zur echten Ankunft"""
+    return (
+        datetime.fromisoformat(c.get("actual_dep") or c["planned_dep"]),
+        datetime.fromisoformat(c.get("actual_arr") or c["planned_arr"]),
+    )
+
+
+def overlap(a: dict, b: dict) -> bool:
+    """Zwei Reisen zur selben Zeit: Man kann nur auf einer gewesen sein."""
+    (a0, a1), (b0, b1) = span(a), span(b)
+    return a0 < b1 and b0 < a1
+
+
 def evaluate(month: str, confirmed: list[dict], price: Price) -> Claim:
     """Welche bestätigten Fälle zählen und was sie wert sind.
 
-    Zählt: echte Ankunft in B mindestens 20 min zu spät. Derselbe Zug am selben Tag zählt nur einmal
-    (z. B. bei sich überschneidenden Strecken oder Flügelzügen), sonst wäre es ein doppelter Antrag.
+    Zählt: echte Ankunft am Ziel mindestens 20 min zu spät. Eine Reise mit Umstiegen ist ein Fall (Auskunft
+    der DB vom 23.12.2026). Reisen zur selben Zeit zählen nur einmal, ebenso derselbe Zug am selben Tag bei
+    früher einzeln bestätigten Fahrten: sonst wäre es ein doppelter Antrag.
     """
     counted: list[dict] = []
     skipped: list[Skipped] = []
@@ -216,11 +231,20 @@ def evaluate(month: str, confirmed: list[dict], price: Price) -> Claim:
             skipped.append(Skipped(c["id"], f"Ankunft in {c['to_name']} unter {MIN_CASE_MIN} min zu spät"))
             continue
         twin = next(
-            (k for k in counted if k["service_date"] == c["service_date"] and _numbers(k) & _numbers(c)),
+            (
+                k
+                for k in counted
+                if overlap(k, c)
+                or (
+                    not (k.get("legs") and c.get("legs"))
+                    and k["service_date"] == c["service_date"]
+                    and _numbers(k) & _numbers(c)
+                )
+            ),
             None,
         )
         if twin is not None:
-            skipped.append(Skipped(c["id"], "derselbe Zug ist schon gezählt"))
+            skipped.append(Skipped(c["id"], "zur selben Zeit ist schon eine Reise gezählt"))
             continue
         counted.append(c)
     return Claim(month, price, counted, skipped)
@@ -280,15 +304,15 @@ def render(claim: Claim, profile: Profile, receipt_name: str | None = None, mask
         "nach Teil C Nr. 8.1 und 8.2 der Tarifbedingungen für Zeitkarten im Deutschlandtarif (in Verbindung "
         "mit Nr. 1.6 der Tarifbedingungen für das Deutschland-Ticket).",
         "",
-        f"Es geht um {n} {'Fahrt' if n == 1 else 'Fahrten'} im Nahverkehr, die jeweils mindestens "
-        f"{MIN_CASE_MIN} Minuten verspätet an meinem Ausstiegsbahnhof angekommen sind, zusammen "
+        f"Es geht um {n} {'Reise' if n == 1 else 'Reisen'} im Nahverkehr, die jeweils mindestens "
+        f"{MIN_CASE_MIN} Minuten verspätet an meinem Reiseziel angekommen sind, zusammen "
         f"{claim.total_min} Minuten. {amount}",
         f"Ich beantrage daher eine Entschädigung von {euro(claim.payable_cents)} als Überweisung "
         f"auf das Konto von {p.holder}, IBAN {iban}.",
         "",
         "Im Anhang:",
         f"- {files['form']}: das ausgefüllte EU-Antragsformular",
-        f"- {files['appendix']}: die Aufstellung aller Fahrten mit geplanter und tatsächlicher Ankunft",
+        f"- {files['appendix']}: die Aufstellung aller Reisen mit geplanten und genutzten Zügen",
         f"- {files['receipt'] or 'Rechnung (fehlt noch)'}: die Rechnung über den gezahlten Preis von "
         f"{euro(claim.price_cents)}, da das Deutschland-Ticket keinen Preisaufdruck hat",
         "",

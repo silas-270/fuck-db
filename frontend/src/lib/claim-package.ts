@@ -9,6 +9,7 @@ import {
   PDFDocument,
   PDFName,
   PDFTextField,
+  StandardFonts,
 } from "pdf-lib";
 
 import { api, API_URL, getToken } from "@/lib/api";
@@ -126,6 +127,62 @@ export async function buildClaim(
     replyTo: profile.email,
     senderName: `${profile.first_name} ${profile.last_name}`.trim(),
   };
+}
+
+/** Alles in einem PDF, für Post oder Reisezentrum: Formular, Aufstellung und Rechnung */
+export async function printable(
+  b: BuiltClaim,
+): Promise<Uint8Array<ArrayBuffer>> {
+  if (isMock()) throw new Error("Im Mock-Modus gibt es kein Formular");
+  // Seiten kommen ans ausgefüllte Formular; beim Kopieren in ein neues Dokument gingen die Felder verloren
+  const doc = await PDFDocument.load(b.pdf);
+  const font = await doc.embedFont(StandardFonts.Courier);
+  const [w, h, margin, size, lead] = [595, 842, 40, 8, 11];
+  const known = new Set(font.getCharacterSet());
+  const width = Math.floor(
+    (w - 2 * margin) / font.widthOfTextAtSize("m", size),
+  );
+  const lines = b.appendix.split("\n").flatMap((l) => {
+    const t = [...l].map((c) => (known.has(c.codePointAt(0)!) ? c : "?"));
+    const out = [];
+    for (let i = 0; i === 0 || i < t.length; i += width)
+      out.push(t.slice(i, i + width).join(""));
+    return out;
+  });
+  const perPage = Math.floor((h - 2 * margin) / lead);
+  for (let i = 0; i < lines.length; i += perPage) {
+    const page = doc.addPage([w, h]);
+    lines
+      .slice(i, i + perPage)
+      .forEach((l, k) =>
+        page.drawText(l, { x: margin, y: h - margin - k * lead, size, font }),
+      );
+  }
+  if (b.pkg.receipt) await addReceipt(doc, b.pkg.month);
+  return (await doc.save({
+    updateFieldAppearances: false,
+  })) as Uint8Array<ArrayBuffer>;
+}
+
+async function addReceipt(doc: PDFDocument, month: string) {
+  const res = await fetch(`${API_URL}/api/receipts/${month}/file`, {
+    headers: { Authorization: `Bearer ${getToken()}` },
+  });
+  if (!res.ok) throw new Error("Rechnung nicht abrufbar");
+  const type = res.headers.get("content-type") ?? "";
+  const data = await res.arrayBuffer();
+  if (type.includes("pdf")) {
+    const src = await PDFDocument.load(data);
+    for (const p of await doc.copyPages(src, src.getPageIndices()))
+      doc.addPage(p);
+  } else if (type.includes("png") || type.includes("jpeg")) {
+    const img = type.includes("png")
+      ? await doc.embedPng(data)
+      : await doc.embedJpg(data);
+    const page = doc.addPage([595, 842]);
+    const s = img.scaleToFit(515, 762);
+    page.drawImage(img, { x: 40, y: 802 - s.height, ...s });
+  } else throw new Error("Diese Rechnung bitte einzeln drucken (GIF oder TIF)");
 }
 
 async function sha256Hex(

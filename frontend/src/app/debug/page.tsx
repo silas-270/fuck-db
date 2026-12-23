@@ -21,10 +21,10 @@ import {
 } from "lucide-react";
 
 import type {
-  Chain,
-  ChainLeg,
   Claim,
   DelayCase,
+  Journey,
+  JourneyLeg,
   Invite,
   RouteIdea,
   Watch,
@@ -54,9 +54,9 @@ import {
   PendingClaimBanner,
 } from "@/components/claim-meter";
 import { Logo } from "@/components/logo";
-import { CaseRow, MonthRow } from "@/components/case-rows";
+import { MonthRow } from "@/components/case-rows";
 import { InviteRow } from "@/components/invite-row";
-import { ChainRow } from "@/components/route-chains";
+import { CorrectionRow, JourneyRow } from "@/components/journey-rows";
 import {
   ProfileForm,
   RecoveryCode,
@@ -273,7 +273,7 @@ const CASES: DelayCase[] = [
     cause_codes: [],
     exclusion_hints: [],
     coupled: [],
-    stops: [],
+    legs: null,
   },
   {
     id: 2,
@@ -294,7 +294,7 @@ const CASES: DelayCase[] = [
     cause_codes: [],
     exclusion_hints: [],
     coupled: [],
-    stops: [],
+    legs: null,
   },
   {
     id: 3,
@@ -315,7 +315,7 @@ const CASES: DelayCase[] = [
     cause_codes: ["Personen im Gleis"],
     exclusion_hints: ["Personen im Gleis"],
     coupled: [],
-    stops: [],
+    legs: null,
   },
 ];
 
@@ -327,15 +327,15 @@ const Login = dynamic(
 
 function LongCases() {
   const [cases, setCases] = React.useState(() =>
-    Array.from({ length: 120 }, (_, i) => ({ ...CASES[i % 3], id: 1000 + i })),
+    Array.from({ length: 120 }, (_, i) => ({ ...JOURNEYS[i % 3], id: String(i) })),
   );
   return (
     <Board title={<>Zu prüfen <Trips n={cases.length} /></>}>
       <LongList items={cases}>
         {(c) => (
-          <CaseRow
+          <JourneyRow
             key={c.id}
-            c={c}
+            j={c}
             onDecide={() => setCases((l) => l.filter((x) => x.id !== c.id))}
           />
         )}
@@ -344,86 +344,10 @@ function LongCases() {
   );
 }
 
-const CHAINS: Chain[] = [
-  {
-    id: "c1",
-    route: ["Tübingen Hbf", "Stuttgart Hbf", "Heilbronn Hbf"],
-    from_name: "Tübingen Hbf",
-    to_name: "Heilbronn Hbf",
-    status: "done",
-    planned_dep: "2026-12-14T06:42:00+01:00",
-    planned_arr: "2026-12-14T08:30:00+01:00",
-    actual_arr: "2026-12-14T09:22:00+01:00",
-    delay_min: 52,
-    case_ids: [1, 2],
-    legs: [
-      {
-        run_id: 11,
-        case_id: 1,
-        line: "MEX12",
-        train_number: "19201",
-        from_name: "Tübingen Hbf",
-        to_name: "Stuttgart Hbf",
-        planned_dep: "2026-12-14T06:42:00+01:00",
-        actual_dep: "2026-12-14T06:45:00+01:00",
-        planned_arr: "2026-12-14T07:35:00+01:00",
-        actual_arr: "2026-12-14T08:01:00+01:00",
-        arr_delay_min: 26,
-        arrived: true,
-        cancelled: false,
-        through: false,
-      },
-      {
-        run_id: 12,
-        case_id: 2,
-        line: "MEX18",
-        train_number: "19202",
-        from_name: "Stuttgart Hbf",
-        to_name: "Heilbronn Hbf",
-        planned_dep: "2026-12-14T07:45:00+01:00",
-        actual_dep: "2026-12-14T08:15:00+01:00",
-        planned_arr: "2026-12-14T08:30:00+01:00",
-        actual_arr: "2026-12-14T09:22:00+01:00",
-        arr_delay_min: 52,
-        arrived: true,
-        cancelled: false,
-        through: false,
-      },
-    ],
-  },
-  {
-    id: "c2",
-    route: ["Stuttgart Hbf", "Heilbronn Hbf", "Osterburken"],
-    from_name: "Stuttgart Hbf",
-    to_name: "Osterburken",
-    status: "uncertain",
-    planned_dep: "2026-12-14T16:12:00+01:00",
-    planned_arr: "2026-12-14T17:38:00+01:00",
-    actual_arr: null,
-    delay_min: null,
-    case_ids: [3],
-    legs: [
-      {
-        run_id: 13,
-        case_id: null,
-        line: "RE8",
-        train_number: "19203",
-        from_name: "Stuttgart Hbf",
-        to_name: "Heilbronn Hbf",
-        planned_dep: "2026-12-14T16:12:00+01:00",
-        actual_dep: null,
-        planned_arr: "2026-12-14T16:55:00+01:00",
-        actual_arr: null,
-        arr_delay_min: null,
-        arrived: false,
-        cancelled: true,
-        through: false,
-      },
-    ],
-  },
-];
-
-// Zwei Anschlüsse ab demselben Zug, der zweite noch unterwegs
+const RT = "Reutlingen Hbf";
+const WE = "Wendlingen (Neckar)";
+const UL = "Ulm Hbf";
+const MUC = "München Hbf";
 const leg = (
   run_id: number,
   line: string,
@@ -431,10 +355,8 @@ const leg = (
   to_name: string,
   dep: string,
   arr: string,
-  late?: number,
-): ChainLeg => ({
+): JourneyLeg => ({
   run_id,
-  case_id: late ? run_id : null,
   line,
   train_number: String(run_id),
   from_name,
@@ -443,44 +365,31 @@ const leg = (
   actual_dep: null,
   planned_arr: `2026-12-15T${arr}:00+01:00`,
   actual_arr: null,
-  arr_delay_min: late ?? 0,
-  arrived: true,
-  cancelled: false,
+  arr_delay_min: 0,
   through: false,
 });
-const variant = (
-  delay_min: number,
-  status: Chain["status"],
-  legs: ChainLeg[],
-): Chain => ({
+const journey = (arr_delay_min: number, legs: JourneyLeg[]): Journey => ({
   id: legs.map((l) => l.run_id).join("-"),
-  route: [legs[0].from_name, ...legs.map((l) => l.to_name)],
   from_name: legs[0].from_name,
   to_name: legs[legs.length - 1].to_name,
-  status,
+  goal: MUC,
   planned_dep: legs[0].planned_dep,
   planned_arr: legs[legs.length - 1].planned_arr,
-  actual_arr: null,
-  delay_min,
-  case_ids: legs.flatMap((l) => l.case_id ?? []),
+  actual_arr: legs[legs.length - 1].planned_arr,
+  arr_delay_min,
+  planned: [],
   legs,
 });
-const RT = "Reutlingen Hbf";
-const WE = "Wendlingen (Neckar)";
-const UL = "Ulm Hbf";
-const MM = "Memmingen";
-const MUC = "München Hbf";
-const VARIANTS: Chain[] = [
-  variant(9, "done", [
-    leg(21, "MEX12", RT, WE, "05:16", "05:39", 28),
+const JOURNEYS: Journey[] = [
+  journey(24, [leg(20, "MEX18", "Stuttgart Hbf", "Osterburken", "07:12", "08:07")]),
+  journey(60, [
+    leg(21, "MEX12", RT, WE, "05:16", "05:39"),
     leg(22, "RE200", WE, UL, "06:24", "07:13"),
     leg(23, "RE9", UL, MUC, "07:19", "09:23"),
   ]),
-  variant(7, "open", [
-    leg(21, "MEX12", RT, WE, "05:16", "05:39", 28),
-    leg(22, "RE200", WE, UL, "06:24", "07:13"),
-    leg(24, "RE75", UL, MM, "08:17", "08:55"),
-    leg(25, "RE96", MM, MUC, "09:00", "10:08"),
+  journey(47, [
+    leg(31, "MEX12", RT, WE, "06:16", "06:39"),
+    leg(32, "RE200", WE, UL, "07:24", "08:13"),
   ]),
 ];
 
@@ -885,10 +794,10 @@ function DebugShowcase() {
           </div>
         </Variant>
 
-        <Variant label="Prüfliste · CaseRow">
+        <Variant label="Prüfliste · JourneyRow">
           <Board title={<>Zu prüfen <Trips n={3} /></>}>
-            {CASES.map((c) => (
-              <CaseRow key={c.id} c={c} onDecide={() => {}} />
+            {JOURNEYS.map((j) => (
+              <JourneyRow key={j.id} j={j} onDecide={() => {}} />
             ))}
           </Board>
         </Variant>
@@ -905,11 +814,14 @@ function DebugShowcase() {
           </Board>
         </Variant>
 
-        <Variant label="Routen · Varianten, Ausfall, unterwegs">
-          <Board title="Routen">
-            <ChainRow chains={VARIANTS} onDecide={() => {}} />
-            {[...CHAINS, VARIANTS[1]].map((c) => (
-              <ChainRow key={c.id} chains={[c]} onDecide={() => {}} />
+        <Variant label="Umstiege neu berechnet · CorrectionRow">
+          <Board title="Umstiege neu berechnet">
+            {[JOURNEYS[1], { ...JOURNEYS[2], arr_delay_min: 5 }].map((j) => (
+              <CorrectionRow
+                key={j.id}
+                c={{ journey: j, replaces: CASES.slice(0, 1) }}
+                onDecide={() => {}}
+              />
             ))}
           </Board>
         </Variant>

@@ -12,13 +12,13 @@ PROFILE = Profile.demo()
 P63 = Price(6300, "beleg", "2026-12")
 
 
-def case(i: int, delay: int | None, day: int = 2, train: str | None = None, coupled=()) -> dict:
+def case(i: int, delay: int | None, day: int = 2, train: str | None = None, coupled=(), hour=7) -> dict:
     return {
         "id": i,
         "service_date": f"2026-12-{day:02d}",
-        "planned_dep": f"2026-12-{day:02d}T07:{i % 60:02d}:00+01:00",
-        "planned_arr": f"2026-12-{day:02d}T07:40:00+01:00",
-        "actual_arr": f"2026-12-{day:02d}T08:05:00+01:00",
+        "planned_dep": f"2026-12-{day:02d}T{hour:02d}:{i % 60:02d}:00+01:00",
+        "planned_arr": f"2026-12-{day:02d}T{hour:02d}:40:00+01:00",
+        "actual_arr": f"2026-12-{day:02d}T{hour + 1:02d}:05:00+01:00",
         "line": "MEX 18",
         "train_number": train or str(19000 + i),
         "coupled": [{"train_number": n} for n in coupled],
@@ -29,7 +29,7 @@ def case(i: int, delay: int | None, day: int = 2, train: str | None = None, coup
 
 
 def minutes(*delays: int) -> list[dict]:
-    return [case(i, d, day=1 + i % 28) for i, d in enumerate(delays)]
+    return [case(i, d, day=1 + i % 28, hour=7 + i // 28 * 2) for i, d in enumerate(delays)]
 
 
 def test_prices_receipt_then_previous_then_regular():
@@ -127,11 +127,12 @@ def test_exclusion_hints():
     assert claim.exclusion_hints(["21 Warten auf Anschlussreisende", "9 Streik"]) == []
 
 
-def test_different_trains_same_day_all_count():
-    """Umstieg und Rückfahrt am selben Tag sind verschiedene Züge: alle zählen."""
+def test_overlapping_journeys_count_once():
+    """Hin- und Rückfahrt zählen beide, zwei Reisen zur selben Zeit nicht."""
     cases = [
-        case(1, 25, train="19212"),  # Reutlingen -> Wendlingen
-        case(2, 30, train="4205"),  # Wendlingen -> Ulm, Anschluss
-        case(3, 40, train="19237"),  # abends zurück
+        case(1, 25, train="19212"),  # 7:01 bis 8:05
+        case(2, 30, train="4205"),  # 7:02 bis 8:05: gleichzeitig
+        case(3, 40, train="19237", hour=17),  # abends zurück
     ]
-    assert [x["id"] for x in evaluate("2026-12", cases, P63).cases] == [1, 2, 3]
+    c = evaluate("2026-12", cases, P63)
+    assert [x["id"] for x in c.cases] == [1, 3] and [s.id for s in c.skipped] == [2]

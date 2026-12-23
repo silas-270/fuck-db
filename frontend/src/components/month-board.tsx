@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import useSWR from "swr";
+import useSWR, { useSWRConfig } from "swr";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { api } from "@/lib/api";
@@ -29,7 +29,7 @@ import { RemoveButton } from "@/components/remove-button";
 export function MonthBoard() {
   const { month, thisMonth, setMonth } = useMonth();
 
-  const { data, error, mutate } = useSWR<MonthDelays>(
+  const { data, error, mutate: mutateMonth } = useSWR<MonthDelays>(
     `/api/delays?month=${month}`,
     { keepPreviousData: true },
   );
@@ -39,6 +39,8 @@ export function MonthBoard() {
   );
   const sent = !!claim?.sent_at;
   const { mutate: mutateStatus } = useStatus();
+  const { mutate } = useSWRConfig();
+  const mutateReview = () => mutate("/api/review");
   const stale = !!data && data.month !== month; // beim Blättern: alte Liste gedimmt, statt Skeleton-Flackern
   const cases = data?.cases;
   const n = cases?.length ?? 0;
@@ -78,7 +80,7 @@ export function MonthBoard() {
         }
       >
         {error && !data ? (
-          <ErrorNotice error={error} onRetry={() => mutate()} />
+          <ErrorNotice error={error} onRetry={() => mutateMonth()} />
         ) : !cases ? (
           <BoardSkeleton rows={2} />
         ) : n === 0 ? (
@@ -94,14 +96,15 @@ export function MonthBoard() {
                       api(`/api/delays/${c.id}`, { method: "DELETE" })
                     }
                     onRemoved={() => {
-                      mutate();
+                      mutateMonth();
                       mutateClaim();
                       mutateStatus();
+                      mutateReview(); // steht wieder zur Prüfung
                     }}
                   >
-                    {c.line.replace(/\s+/g, "")} am {serviceDate(c.service_date)} um{" "}
+                    Die Fahrt am {serviceDate(c.service_date)} um{" "}
                     {hm(c.planned_dep)}, <Route from={c.from_name} to={c.to_name} />, zählt
-                    dann nicht mehr für den Antrag. Das lässt sich nicht rückgängig machen.
+                    dann nicht mehr für den Antrag.
                   </RemoveButton>
                 )}
               </MonthRow>

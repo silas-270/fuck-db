@@ -1,26 +1,12 @@
 // Formen der Backend-API (backend/src/tracker/repo.py, web/app.py)
 
-export type StopTime = {
-  planned: string;
-  actual: string | null;
-  delay_min: number | null;
-  type: "REAL" | "FORECAST" | "SCHEDULE" | string;
-  cancelled: boolean;
-} | null;
-
-export type StopDetail = {
-  eva: string;
-  name: string;
-  arr: StopTime;
-  dep: StopTime;
-};
-
 export type CoupledPart = {
   line: string;
   train_number: string;
   destination?: string | null;
 };
 
+/** Bestätigte Reise im Monat */
 export type DelayCase = {
   id: number;
   service_date: string;
@@ -36,13 +22,14 @@ export type DelayCase = {
   actual_dep: string | null;
   planned_arr: string | null;
   actual_arr: string | null;
-  /** echte Ankunft in B, Minuten zu spät: maßgeblich für den Antrag */
+  /** echte Ankunft am Ziel, Minuten zu spät: maßgeblich für den Antrag */
   arr_delay_min: number | null;
   cause_codes: string[];
   /** gemeldete Ursachen, für die die Bahn meist nicht zahlt (Teil A Nr. 8.2.6) */
   exclusion_hints: string[];
   coupled: CoupledPart[];
-  stops: StopDetail[];
+  /** genutzte Züge der Reise; null oder leer: einzelner Zug von früher */
+  legs: JourneyLeg[] | null;
 };
 
 export type Heartbeat = {
@@ -169,41 +156,67 @@ export type Claim = {
   sent_at: string | null;
 };
 
-/** Smarter Modus: Abschnitt einer Kette (backend/src/tracker/smart/chains.py) */
-export type ChainLeg = {
+type Train = {
   run_id: number;
-  case_id: number | null;
   line: string;
   train_number: string;
   from_name: string;
   to_name: string;
   planned_dep: string;
-  actual_dep: string | null;
   planned_arr: string;
+};
+export type PlannedLeg = Train & { cancelled: boolean };
+/** Genutzter Zug einer Reise (backend/src/tracker/smart/journeys.py) */
+export type JourneyLeg = Train & {
+  actual_dep: string | null;
   actual_arr: string | null;
   arr_delay_min: number | null;
-  arrived: boolean;
-  cancelled: boolean;
   /** derselbe Zug wie der Abschnitt davor: sitzen bleiben */
   through: boolean;
 };
 
-/** Smarter Modus: Fahrt über eine ganze Route (nur vollständige), ausgehend von offenen Fällen */
-export type Chain = {
+/** Verspätete Reise über eine ganze Route: ein Fall, gezählt am Ziel */
+export type Journey = {
   id: string;
-  route: string[];
   from_name: string;
   to_name: string;
-  status: "done" | "open" | "uncertain";
+  /** Ziel der Route; weicht von to_name ab, wenn die Reise vorher endete */
+  goal: string;
   planned_dep: string;
-  /** null: Soll-Verbindung bis ans Ziel nicht bekannt */
-  planned_arr: string | null;
-  actual_arr: string | null;
-  /** Verspätung am Ziel der Kette gegenüber der Soll-Verbindung */
-  delay_min: number | null;
-  case_ids: number[];
-  legs: ChainLeg[];
+  planned_arr: string;
+  actual_arr: string;
+  /** echte Ankunft am Ziel gegenüber der geplanten Verbindung */
+  arr_delay_min: number;
+  planned: PlannedLeg[];
+  legs: JourneyLeg[];
 };
+
+export type TrainOption = {
+  run_id: number;
+  line: string;
+  train_number: string;
+  planned_dep: string;
+  planned_arr: string;
+  arr_delay_min?: number | null;
+};
+
+/** Reise mit geänderten Zügen; planned/actual: gewählte Fahrt je Abschnitt, end: Abschnitt des Ausstiegs */
+export type JourneyEdit = {
+  journey: Journey;
+  end: number;
+  ends: { end: number; name: string; arr_delay_min: number }[];
+  planned: number[];
+  actual: number[];
+  legs: {
+    from_name: string;
+    to_name: string;
+    planned: TrainOption[];
+    actual: TrainOption[];
+  }[];
+};
+
+/** Früher einzeln bestätigte Züge, die zu einer Reise mit Umstieg gehören */
+export type Correction = { journey: Journey; replaces: DelayCase[] };
 
 export type Me = { id: number; name: string; is_admin: boolean };
 

@@ -6,7 +6,7 @@ import sqlite3
 from datetime import UTC, datetime
 
 from tracker import repo
-from tracker.smart.chains import edges_from, load_runs
+from tracker.smart.journeys import edges_from, load_runs
 from tracker.smart.routes import find_routes
 
 MAX_STOPS = 7  # Start, Ziel und höchstens 5 Umstiege

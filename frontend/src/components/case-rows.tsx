@@ -5,6 +5,7 @@ import type { DelayCase } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { BoardRow } from "@/components/board";
 import { DelayTile, LineBadge, Route } from "@/components/bits";
+import { Legs } from "@/components/journey-legs";
 import { Button } from "@/components/ui/button";
 
 /** Linke Spalte: Abfahrt groß, Tag darunter */
@@ -32,13 +33,17 @@ export function Decide({
   children,
   leaving,
   onDecide,
-  pending,
+  extra,
+  yes = "Mitgefahren",
+  no = "Nicht mitgefahren",
   className,
 }: {
   children: React.ReactNode;
   leaving: boolean;
-  /** noch nichts zu entscheiden: steht statt der Knöpfe in deren Spalte */
-  pending?: string;
+  /** weiterer Knopf vor ✗ und ✓ */
+  extra?: React.ReactNode;
+  yes?: string;
+  no?: string;
   className?: string;
   onDecide: (a: "accept" | "reject") => void;
 }) {
@@ -50,20 +55,16 @@ export function Decide({
       )}
     >
       {children}
-      {pending ? (
-        <span className="w-19.5 text-center text-sm text-muted-foreground sm:w-22">
-          {pending}
-        </span>
-      ) : (
         <div className="flex gap-1.5 sm:gap-2">
+          {extra}
           <Button
             variant="secondary"
             size="icon-row"
             className="text-muted-foreground hover:text-destructive"
             onClick={() => onDecide("reject")}
             disabled={leaving}
-            title="Nicht mitgefahren"
-            aria-label="Nicht mitgefahren"
+            title={no}
+            aria-label={no}
           >
             <X />
           </Button>
@@ -73,42 +74,13 @@ export function Decide({
             className="text-success"
             onClick={() => onDecide("accept")}
             disabled={leaving}
-            title="Mitgefahren"
-            aria-label="Mitgefahren"
+            title={yes}
+            aria-label={yes}
           >
             <Check strokeWidth={3} />
           </Button>
         </div>
-      )}
     </div>
-  );
-}
-
-/** Verspätung zum Prüfen: war ich dabei? */
-export function CaseRow({
-  c,
-  leaving = false,
-  onDecide,
-}: {
-  c: DelayCase;
-  leaving?: boolean;
-  onDecide: (a: "accept" | "reject") => void;
-}) {
-  return (
-    <BoardRow leaving={leaving}>
-      <DepartureCell dep={c.planned_dep} day={c.service_date} />
-      <div className="min-w-0 flex-1 space-y-1">
-        <p className="text-pretty break-words">
-          <Route from={c.from_name} to={c.to_name} />
-        </p>
-        <div className="flex">
-          <LineBadge name={c.line} />
-        </div>
-      </div>
-      <Decide leaving={leaving} onDecide={onDecide}>
-        <DelayTile minutes={c.arr_delay_min ?? 0} />
-      </Decide>
-    </BoardRow>
   );
 }
 
@@ -127,9 +99,13 @@ export function MonthRow({
         <p className="text-pretty break-words">
           <Route from={c.from_name} to={c.to_name} />
         </p>
-        <div className="flex">
-          <LineBadge name={c.line} />
-        </div>
+        {c.legs?.length ? (
+          <Legs legs={c.legs} dep={c.planned_dep} />
+        ) : (
+          <div className="flex">
+            <LineBadge name={c.line} />
+          </div>
+        )}
       </div>
       <div className="flex shrink-0 items-center gap-1 sm:gap-3">
         <DelayTile minutes={c.arr_delay_min ?? 0} />

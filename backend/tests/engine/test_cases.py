@@ -180,8 +180,7 @@ def test_segment_counts_delay_inside(h, line):
     h.run_until(at(9, 0))
     c = h.case("141")
     assert c["arr_delay_min"] == 24
-    assert [s["name"] for s in c["stops"]] == ["Celle-Süd", "Dornstadt", "Eschental"]
-    assert c["stops"][0]["arr"] is None and c["stops"][-1]["dep"] is None
+    assert (c["from_name"], c["to_name"]) == ("Celle-Süd", "Eschental")
 
 
 def test_segment_queries_only_its_stops(h, line):

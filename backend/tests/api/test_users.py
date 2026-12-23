@@ -30,14 +30,14 @@ def test_each_user_sees_only_own_data(client, friend, h, line):
 
     (mine,) = client.get("/api/review").json()
     (theirs,) = friend.get("/api/review").json()
-    assert mine["id"] != theirs["id"] and mine["train_number"] == theirs["train_number"] == "101"
+    assert mine["id"] != theirs["id"]
+    assert mine["legs"][0]["train_number"] == theirs["legs"][0]["train_number"] == "101"
     assert [len(c.get("/api/watches").json()) for c in (client, friend)] == [1, 1]
     assert client.get("/api/status").json()["review"] == 1
-    assert len(friend.get("/api/review/routes").json()) == 1
 
     # fremde Fälle und Strecken: nicht gefunden
-    assert friend.post(f"/api/review/{mine['id']}/accept").status_code == 404
-    assert friend.post(f"/api/review/{mine['id']}/reject").status_code == 404
+    assert friend.post("/api/review/accept", json={"id": mine["id"]}).status_code == 404
+    assert friend.post("/api/review/reject", json={"id": mine["id"]}).status_code == 404
     (s,) = client.get("/api/routes").json()["suggestions"]
     body = {"stops": [x["eva"] for x in s["stops"]], "both": False}
     rid = client.post("/api/routes", json=body).json()["id"]
@@ -45,14 +45,14 @@ def test_each_user_sees_only_own_data(client, friend, h, line):
     assert friend.get("/api/routes").json()["routes"] == []
 
     # ✓ beim Freund: Monatsspeicher nur bei ihm, der Fall des Admins bleibt offen
-    assert friend.post(f"/api/review/{theirs['id']}/accept").status_code == 200
+    assert friend.post("/api/review/accept", json={"id": theirs["id"]}).status_code == 200
     assert len(friend.get("/api/delays").json()["cases"]) == 1
     assert client.get("/api/delays").json()["cases"] == []
     (trip,) = friend.get("/api/delays").json()["cases"]
     assert client.delete(f"/api/delays/{trip['id']}").status_code == 404
     assert len(client.get("/api/review").json()) == 1
     # derselbe Zug ist beim Admin kein Duplikat (eigener Antrag)
-    assert client.post(f"/api/review/{mine['id']}/accept").status_code == 200
+    assert client.post("/api/review/accept", json={"id": mine["id"]}).status_code == 200
 
 
 def test_receipts_and_claims_are_per_user(client, friend):
@@ -85,7 +85,7 @@ def test_delete_account_leaves_nothing(client, friend, h, line):
     watch_for(h, friend.user_id, line)
     h.run_until(at(9, 0))
     (case,) = friend.get("/api/review").json()
-    friend.post(f"/api/review/{case['id']}/accept")
+    friend.post("/api/review/accept", json={"id": case["id"]})
     friend.put(
         "/api/receipts/2026-12?filename=r.pdf", content=b"%PDF", headers={"Content-Type": "application/pdf"}
     )

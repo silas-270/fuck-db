@@ -1,4 +1,4 @@
--- Schema v11. Zeiten immer als ISO-8601 in UTC.
+-- Schema v12. Zeiten immer als ISO-8601 in UTC.
 CREATE TABLE IF NOT EXISTS stations (
     eva TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -107,11 +107,16 @@ CREATE TABLE IF NOT EXISTS stop_obs (
 );
 CREATE INDEX IF NOT EXISTS stop_obs_run ON stop_obs(run_id);
 
--- Prüfliste: jede Zeile ist ein offener Fall, der auf ✓/✗ wartet
-CREATE TABLE IF NOT EXISTS delay_cases (
-    id INTEGER PRIMARY KEY,
-    run_id INTEGER NOT NULL UNIQUE REFERENCES runs(id),
-    created_at TEXT NOT NULL
+-- Prüfliste: verspätete Reisen über ganze Routen (smart/journeys.py). Ein Schnappschuss ohne Verweise auf
+-- runs, damit eine offene Reise das Aufräumen der Zugdaten übersteht. key = Strecken der Route + erster Zug.
+CREATE TABLE IF NOT EXISTS journeys (
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    key TEXT NOT NULL,
+    planned_dep TEXT NOT NULL,
+    data TEXT NOT NULL,                          -- JSON, siehe journeys.snapshot
+    rejected INTEGER NOT NULL DEFAULT 0,         -- ✗: gemerkt, damit sie nicht wiederkommt
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, key)
 );
 
 -- Monatsspeicher: bestätigte Fälle als vollständiger Schnappschuss (keine Verweise auf runs)
@@ -134,11 +139,13 @@ CREATE TABLE IF NOT EXISTS confirmed_cases (
     actual_dep TEXT,
     planned_arr TEXT NOT NULL,
     actual_arr TEXT,
-    arr_delay_min INTEGER,                       -- echte Ankunft in B; zählt ab 20 min (claim.py)
+    arr_delay_min INTEGER,                       -- echte Ankunft am Ziel; zählt ab 20 min (claim.py)
     cause_codes TEXT NOT NULL DEFAULT '[]',
     stops TEXT NOT NULL DEFAULT '[]',            -- JSON: Halte der Teilstrecke mit Soll/Ist
     coupled TEXT NOT NULL DEFAULT '[]',          -- JSON: angekuppelte Zugteile (Flügelzug)
-    claim_id INTEGER
+    claim_id INTEGER,
+    legs TEXT,                                   -- JSON: genutzte Züge der Reise; NULL = einzelner Zug von früher
+    planned TEXT NOT NULL DEFAULT '[]'           -- JSON: geplante Züge der Reise
 );
 CREATE INDEX IF NOT EXISTS confirmed_month ON confirmed_cases(user_id, month);
 

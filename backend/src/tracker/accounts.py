@@ -254,7 +254,7 @@ def create_user(conn: sqlite3.Connection, name: str, now: datetime, *, is_admin:
     return Account(cur.lastrowid, clean_name(name), is_admin)
 
 
-OWNED = ("routes", "watches", "confirmed_cases", "claims", "receipts")  # Tabellen mit user_id
+OWNED = ("routes", "watches", "journeys", "confirmed_cases", "claims", "receipts")  # Tabellen mit user_id
 
 
 def owner_id(conn: sqlite3.Connection) -> int | None:
@@ -277,7 +277,7 @@ def delete_account(conn: sqlite3.Connection, user_id: int) -> None:
     """Konto mit allem, was daran hängt, endgültig löschen: keine Datenreste."""
     watches = "SELECT id FROM watches WHERE user_id = ?"
     runs = f"SELECT id FROM runs WHERE watch_id IN ({watches})"
-    for table in ("delay_cases", "run_stops", "stop_obs"):
+    for table in ("run_stops", "stop_obs"):
         conn.execute(f"DELETE FROM {table} WHERE run_id IN ({runs})", (user_id,))
     conn.execute(f"DELETE FROM runs WHERE watch_id IN ({watches})", (user_id,))
     conn.execute(f"DELETE FROM watch_stops WHERE watch_id IN ({watches})", (user_id,))

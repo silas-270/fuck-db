@@ -42,21 +42,56 @@ def _hm(iso: str | None) -> str:
 
 
 def case_row(i: int, c: dict, operator: bool = True) -> str:
-    """Eine Fahrt in einer Zeile. Ohne Unternehmen kurz genug für Abschnitt 6 (das steht in 3.1)."""
+    """Eine Reise in einer Zeile. Ohne Unternehmen kurz genug für Abschnitt 6 (das steht in 3.1); bei
+    Umstiegen stehen die Züge in der Anlage."""
     d = datetime.fromisoformat(c["planned_dep"])
-    train = f"{c['line']} {c['train_number']}".strip()
-    op = f" ({c['operator']})" if operator and c.get("operator") else ""
+    changes = len(legs_of(c)) > 1
+    train = "" if changes else " " + f"{c['line']} {c['train_number']}".strip()
+    op = f" ({c['operator']})" if operator and not changes and c.get("operator") else ""
     return (
-        f"{i:02d}) {d:%d.%m.} {train}{op}: {c['from_name']} {_hm(c['planned_dep'])} -> {c['to_name']} "
+        f"{i:02d}) {d:%d.%m.}{train}{op}: {c['from_name']} {_hm(c['planned_dep'])} -> {c['to_name']} "
         f"{_hm(c['planned_arr'])}/{_hm(c['actual_arr'])} +{c['arr_delay_min']}"
     )
+
+
+def legs_of(c: dict) -> list[dict]:
+    """Genutzte Züge einer Reise; früher einzeln bestätigte Fahrten haben keine"""
+    return c.get("legs") or []
+
+
+def train_rows(c: dict) -> list[str]:
+    """Geplante und genutzte Züge einer Reise. Nur, wo eine Zeile nicht reicht: bei Umstiegen oder wenn
+    der geplante Zug nicht der genutzte war."""
+    legs, planned = legs_of(c), c.get("planned") or []
+    if len(legs) < 2 and [p["train_number"] for p in planned] == [x["train_number"] for x in legs]:
+        return []
+
+    def train(x: dict) -> str:
+        op = f" ({x['operator']})" if x.get("operator") else ""
+        return f"{x['line']} {x['train_number']}".strip() + op
+
+    return [
+        "    geplant:",
+        *(
+            f"      {train(x)}: {x['from_name']} {_hm(x['planned_dep'])} -> {x['to_name']} "
+            f"{_hm(x['planned_arr'])}" + (" (ausgefallen)" if x.get("cancelled") else "")
+            for x in planned
+        ),
+        "    genutzt (Fahrplan/tatsächlich):",
+        *(
+            f"      {train(x)}: {x['from_name']} {_hm(x['planned_dep'])}/{_hm(x['actual_dep'])} -> "
+            f"{x['to_name']} {_hm(x['planned_arr'])}/{_hm(x['actual_arr'])}"
+            for x in legs
+        ),
+    ]
 
 
 def operators(claim: Claim) -> str:
     seen: list[str] = []
     for c in claim.cases:
-        if c.get("operator") and c["operator"] not in seen:
-            seen.append(c["operator"])
+        for x in legs_of(c) or [c]:
+            if x.get("operator") and x["operator"] not in seen:
+                seen.append(x["operator"])
     return ", ".join(seen)
 
 
@@ -64,21 +99,24 @@ def section6(claim: Claim, appendix_name: str) -> str:
     """Zusätzliche Angaben: Rechtsgrundlage, Summe, Einzelaufstellung (gekürzt, falls zu lang)."""
     first, last = _period(claim.month)
     sums = (
-        f"{len(claim.cases)} Fahrten, zusammen {claim.total_min} min = {claim.units} volle Stunden "
+        f"{len(claim.cases)} Reisen, zusammen {claim.total_min} min = {claim.units} volle Stunden "
         f"x {euro(RATE_CENTS)} = {euro(claim.raw_cents)}, max. 25 % von {euro(claim.price_cents)}: "
         f"beantragt {euro(claim.payable_cents)}"
     )
+    changes = any(len(legs_of(c)) > 1 for c in claim.cases)
     head = (
         f"Deutschland-Ticket (Zeitkarte), Geltungsdauer {first:%d.%m.%Y}-{last:%d.%m.%Y}. Gesammelte "
         f"Verspätungsfälle ab {MIN_CASE_MIN} min nach Teil C Nr. 8.1/8.2 der Tarifbedingungen für "
-        f"Zeitkarten im Deutschlandtarif: {sums}. Je Fahrt: Datum, Zug, Einstieg Abfahrt laut Fahrplan -> "
-        "Ausstieg Ankunft laut Fahrplan/tatsächlich, Minuten Verspätung bei Ankunft.\n"
+        f"Zeitkarten im Deutschlandtarif: {sums}. Je Reise: Datum, Zug, Start Abfahrt laut Fahrplan -> "
+        "Ziel Ankunft laut Fahrplan/tatsächlich, Minuten Verspätung am Ziel."
+        + (f" Züge bei Umstiegen: Anlage {appendix_name}." if changes else "")
+        + "\n"
     )
     rows = [case_row(i, c, operator=False) for i, c in enumerate(claim.cases, 1)]
     text = head + "\n".join(rows)
     if len(text) <= SECTION6_MAX:
         return text
-    tail = f"\n... vollständige Aufstellung aller {len(rows)} Fahrten in der Anlage {appendix_name}"
+    tail = f"\n... vollständige Aufstellung aller {len(rows)} Reisen in der Anlage {appendix_name}"
     keep: list[str] = []
     for r in rows:
         if len(head) + len("\n".join([*keep, r])) + len(tail) > SECTION6_MAX:
@@ -97,9 +135,9 @@ def appendix(claim: Claim, profile: Profile) -> str:
         "Rechtsgrundlage: Teil C Nr. 8.1 und 8.2 der Tarifbedingungen für Zeitkarten im Deutschlandtarif "
         "(i. V. m. Nr. 1.6 der Tarifbedingungen für das Deutschland-Ticket)",
         "",
-        "Je Fahrt: Datum, Zug (Unternehmen): Einstieg Abfahrt laut Fahrplan -> Ausstieg Ankunft laut "
-        "Fahrplan/tatsächlich, Minuten Verspätung bei Ankunft",
-        *(case_row(i, c) for i, c in enumerate(claim.cases, 1)),
+        "Je Reise: Datum, Zug (Unternehmen): Start Abfahrt laut Fahrplan -> Ziel Ankunft laut "
+        "Fahrplan/tatsächlich, Minuten Verspätung am Ziel gegenüber der geplanten Verbindung",
+        *(line for i, c in enumerate(claim.cases, 1) for line in (case_row(i, c), *train_rows(c))),
         "",
         f"Summe: {claim.total_min} Minuten = {claim.units} volle Stunden x {euro(RATE_CENTS)} "
         f"(je volle {UNIT_MIN} Minuten) = {euro(claim.raw_cents)}",

@@ -146,7 +146,7 @@ def test_package_only_when_prepared_and_without_profile(client, h):
     assert p["receipt"] is None  # Rechnung fehlt
     f = p["form"]["fields"]
     assert (
-        f["Selezionare una delle 3 opzioni 3"] == "/Yes" and "11 Fahrten" in f["Informazioni supplementari 1"]
+        f["Selezionare una delle 3 opzioni 3"] == "/Yes" and "11 Reisen" in f["Informazioni supplementari 1"]
     )
     assert f["Estremi del pagamento 1"] == "{{iban}}" and f["Indirizzo 2"] == "{{house_number}}"
     assert "Beantragte Entschädigung: 15,75 €" in p["appendix"]["text"]
@@ -175,34 +175,10 @@ def test_same_train_on_two_routes_is_confirmed_once(client, h, line):
     h.watch(line, "Adorf", "Dornstadt")
     h.run_until(at(9, 0))
     first, second = client.get("/api/review").json()
-    assert client.post(f"/api/review/{first['id']}/accept").status_code == 200
+    assert client.post("/api/review/accept", json={"id": first["id"]}).status_code == 200
     assert client.get("/api/review").json() == []  # die zweite Strecke verschwindet mit
-    assert client.post(f"/api/review/{second['id']}/accept").status_code == 404
+    assert client.post("/api/review/accept", json={"id": second["id"]}).status_code == 404
     assert len(client.get("/api/delays", params={"month": "2026-12"}).json()["cases"]) == 1
-
-
-def test_case_for_already_confirmed_train_is_not_listed(h):
-    """Kommt die zweite Strecke erst nach dem Bestätigen an, landet sie gar nicht erst in der Prüfliste."""
-    from tracker import repo
-
-    confirm(h, 1)  # Zug 19000 am 01.12.
-    with h.db.connect() as conn:
-        conn.execute(
-            "INSERT INTO watches(id, user_id, from_eva, from_name, to_eva, to_name, created_at, "
-            "next_collect_at) VALUES (99, ?, '1', 'A', '2', 'B', 'x', 'x')",
-            (h.user_id,),
-        )
-        conn.execute(
-            "INSERT INTO runs(id, watch_id, run_key, line_name, train_number, origin, destination, from_eva, "
-            "from_name, to_eva, to_name, planned_start, planned_end, first_seen_at, last_seen_at) VALUES "
-            "(1, 99, 'k', 'MEX 18', '19000', 'O', 'D', '1', 'A', '2', 'B', '2026-12-01T06:12:00Z', "
-            "'2026-12-01T07:00:00Z', 'x', 'x')"
-        )
-        repo.create_case(conn, 1, at(9))
-        assert repo.review_count(conn, h.user_id) == 0
-        conn.execute("UPDATE runs SET planned_start = '2026-12-02T06:12:00Z' WHERE id = 1")
-        repo.create_case(conn, 1, at(9))  # anderer Tag: zählt
-        assert repo.review_count(conn, h.user_id) == 1
 
 
 def test_trigger_survives_quiet_days(h):

@@ -71,9 +71,12 @@ class Harness:
 
     # --- Auswertung -------------------------------------------------------------
     def cases(self) -> list[dict]:
-        """Offene Fälle (Prüfliste)."""
+        """Offene Reisen (Prüfliste), dazu die Angaben ihres ersten Zugs."""
         with self.db.connect() as conn:
-            return repo.list_review(conn, self.user_id)
+            return [
+                {**j["legs"][0], **j, "month": j["planned_dep"][:7], "service_date": j["planned_dep"][:10]}
+                for j in repo.list_review(conn, self.user_id)
+            ]
 
     def case(self, train_number: str) -> dict:
         found = [c for c in self.cases() if c["train_number"] == train_number]
@@ -82,11 +85,11 @@ class Harness:
 
     def accept(self, train_number: str) -> None:
         with self.db.connect() as conn:
-            assert repo.accept_case(conn, self.user_id, self.case(train_number)["id"], self.clock.now())
+            assert repo.confirm_journey(conn, self.user_id, self.case(train_number), self.clock.now())
 
     def reject(self, train_number: str) -> None:
         with self.db.connect() as conn:
-            assert repo.reject_case(conn, self.user_id, self.case(train_number)["id"])
+            assert repo.reject_journey(conn, self.user_id, self.case(train_number)["id"])
 
     def confirmed(self, month: str | None = None) -> list[dict]:
         with self.db.connect() as conn:

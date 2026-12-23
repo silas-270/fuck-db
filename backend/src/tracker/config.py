@@ -108,11 +108,10 @@ class Profile:
 class Settings:
     # Engine
     collect_interval: timedelta = timedelta(minutes=5)  # jede Strecke in festem Takt
-    case_threshold_min: int = 20  # Ankunftsverspätung in B, ab der ein Fall entsteht (Teil C Nr. 8.1)
     board_lookback: timedelta = timedelta(minutes=60)  # echte Werte bleiben so lange sichtbar
     board_window_min: int = 120
     close_timeout: timedelta = timedelta(hours=4)  # ohne echte Ankunft: nach Soll-Ende ohne Fall schließen
-    # geschlossene Fahrten ohne offenen Fall löschen; so lange dienen sie als Anschlüsse (smarter Modus)
+    # geschlossene Fahrten löschen; so lange lassen sich Reisen beim Prüfen ändern
     purge_after: timedelta = timedelta(days=40)
     match_window: timedelta = timedelta(hours=6)  # Zuordnung ohne journeyId
     max_requests_per_second: int = 8  # API erlaubt 10/s, etwas Abstand
@@ -155,7 +154,6 @@ class Settings:
             profile = Profile.demo()
         return cls(
             collect_interval=timedelta(minutes=_int("COLLECT_INTERVAL_MIN", 5)),
-            case_threshold_min=_int("CASE_THRESHOLD_MIN", 20),
             data_dir=Path(e.get("DATA_DIR", "data")),
             source=source,
             sim_speed=float(e.get("SIM_SPEED", 60)),

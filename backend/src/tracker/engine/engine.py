@@ -4,10 +4,10 @@ tick():
   1. Abfragen  – fällige Strecken (festes Intervall): alle Halte der Teilstrecke A..B
   2. Ingest    – passende Tafeleinträge (Linie + Fahrtrichtung) in runs/run_stops schreiben
   3. Bewerten  – Soll-Zeiten und Ankunft an B fortschreiben
-  4. Abschluss – Fahrt endet mit echter Ankunft an B; Ankunft >= 20 min zu spät -> Fall in die Prüfliste
-     (Teil C Nr. 8.1 Deutschlandtarif: maßgeblich ist die Verspätung am Zielbahnhof, siehe claim.py)
+  4. Abschluss – Fahrt endet mit echter Ankunft an B; danach Reisen über die Routen durchrechnen: am Ziel
+     >= 20 min zu spät -> Prüfliste (smart/journeys.py)
   5. Anträge   – Monat mit erreichter Obergrenze oder abgelaufener Monat mit Anspruch: Antrag vorbereiten
-  6. Aufräumen – geschlossene Fahrten ohne Fall auf A/B kürzen, nach 40 Tagen löschen
+  6. Aufräumen – geschlossene Fahrten auf A/B kürzen, nach 40 Tagen löschen
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ from tracker.config import Settings
 from tracker.db import Database, dt, ts
 from tracker.engine.claims import update_claims
 from tracker.model import Kind, StopEvent, TimeType, Watch, coupled_through
+from tracker.smart import journeys
 from tracker.source.base import AuthError, Source, SourceError
 
 log = logging.getLogger(__name__)
@@ -67,6 +68,12 @@ class Engine:
             for run_id in touched:
                 self._evaluate(conn, run_id)
             self._finalize(conn, now, rep)
+            journeys.backfill(conn, now)
+            if due or rep.closed:
+                for (uid,) in conn.execute(
+                    "SELECT DISTINCT user_id FROM watches WHERE active = 1 AND user_id IS NOT NULL"
+                ).fetchall():
+                    rep.cases += journeys.refresh(conn, uid, now)
             rep.claims = update_claims(conn, now)
             rep.purged = repo.purge(conn, now - self.s.purge_after)
             if rep.failed or rep.auth_error:
@@ -176,11 +183,7 @@ class Engine:
                 continue
             repo.update_run(conn, run.id, state="closed", closed_at=now, close_reason=reason)
             rep.closed += 1
-            if reason == "arrived" and self._is_case(conn, run):
-                repo.create_case(conn, run.id, now)
-                rep.cases += 1
-            else:
-                repo.trim_run(conn, run.id)
+            repo.trim_run(conn, run.id)
 
     def _close_reason(self, run: repo.RunRow, now: datetime) -> str | None:
         if run.planned_end is None:
@@ -192,21 +195,6 @@ class Engine:
         if now >= run.planned_end + self.s.close_timeout:
             return "timeout"  # nie echt angekommen: unsicher, daher kein Fall
         return None
-
-    def _is_case(self, conn: sqlite3.Connection, run: repo.RunRow) -> bool:
-        """Fall nur, wenn der Zug A wirklich bedient hat und *tatsächlich* mindestens 20 min zu spät in B
-        angekommen ist. Verspätungen unterwegs zählen nicht, Prognosen auch nicht."""
-        dep_a = conn.execute(
-            "SELECT cancelled FROM run_stops WHERE run_id = ? AND eva = ? AND kind = 'dep'",
-            (run.id, run.from_eva),
-        ).fetchone()
-        return (
-            dep_a is not None
-            and not dep_a["cancelled"]
-            and run.end_type == TimeType.REAL.value
-            and run.end_delay_min is not None
-            and run.end_delay_min >= self.s.case_threshold_min
-        )
 
 
 __all__ = ["Engine", "TickReport", "ts"]

@@ -5,11 +5,14 @@
 // langsam, Demo), schaltet das Mock-Feld unten links um.
 
 import type {
-  Chain,
   Claim,
   Connections,
+  Correction,
   DelayCase,
   Invite,
+  Journey,
+  JourneyEdit,
+  JourneyLeg,
   LineGroup,
   Receipt,
   RouteIdea,
@@ -156,7 +159,7 @@ function mkCase(
     cause_codes: hints,
     exclusion_hints: hints,
     coupled: [],
-    stops: [],
+    legs: null,
   };
 }
 
@@ -165,80 +168,143 @@ const O = "8000295";
 const T = "8000141";
 const H = "8000157";
 
-// Zu prüfen: alle drei Schweregrade, verschiedene Linien, Hin- und Rückweg
-let review: DelayCase[] = [
-  mkCase(dayOffset(0), "07:12", S, O, "MEX18", 24),
-  mkCase(dayOffset(-1), "17:48", O, S, "RE8", 47),
-  mkCase(dayOffset(-1), "06:42", S, T, "MEX12", 83, [
-    "Personen im Gleis",
-  ]),
-  // zusammen eine Route mit Umstieg in Stuttgart
-  mkCase(dayOffset(-3), "19:40", S, H, "RE8", 38),
-  mkCase(dayOffset(-3), "18:05", T, S, "RB12", 21),
+/** Reise: je Abschnitt Ziel, Linie, geplante und genutzte Abfahrt; 40 min je Zug */
+function mkJourney(
+  date: string,
+  from: string,
+  legs: [to: string, line: string, plan: string, real: string][],
+  late: number,
+): Journey {
+  const RIDE = 40;
+  let at = from;
+  const trains = legs.map(([to, line, plan, real], i) => {
+    const t = {
+      run_id: nextId++,
+      line,
+      train_number: String(19000 + nextId),
+      from_name: ST[at].name,
+      to_name: ST[to].name,
+    };
+    at = to;
+    const last = i === legs.length - 1;
+    const missed = plan !== real;
+    const own = last && !missed ? late : last ? 0 : 12;
+    const planned = {
+      ...t,
+      planned_dep: iso(date, plan),
+      planned_arr: iso(date, plan, RIDE),
+      cancelled: false,
+    };
+    const leg: JourneyLeg = {
+      ...t,
+      planned_dep: iso(date, real),
+      planned_arr: iso(date, real, RIDE),
+      actual_dep: iso(date, real),
+      actual_arr: iso(date, real, RIDE + own),
+      arr_delay_min: own,
+      through: false,
+    };
+    return { planned, leg };
+  });
+  const end = trains[trains.length - 1];
+  return {
+    id: `1.${nextId++}`,
+    from_name: ST[from].name,
+    to_name: ST[at].name,
+    goal: ST[at].name,
+    planned_dep: trains[0].planned.planned_dep,
+    planned_arr: end.planned.planned_arr,
+    actual_arr: end.leg.actual_arr!,
+    arr_delay_min: late,
+    planned: trains.map((t) => t.planned),
+    legs: trains.map((t) => t.leg),
+  };
+}
+
+// Zu prüfen: alle drei Schweregrade, mit und ohne Umstieg, Hin- und Rückweg
+let review: Journey[] = [
+  mkJourney(dayOffset(0), S, [[O, "MEX18", "07:12", "07:12"]], 24),
+  mkJourney(dayOffset(-1), O, [[S, "RE8", "17:48", "17:48"]], 47),
+  mkJourney(dayOffset(-1), S, [[T, "MEX12", "06:42", "06:42"]], 83),
+  mkJourney(
+    dayOffset(-3),
+    T,
+    [
+      [S, "RB12", "18:05", "18:05"],
+      [H, "RE8", "18:52", "19:52"],
+    ],
+    60,
+  ),
 ];
 
-/** Offene Fälle als Routen: Anschlüsse am selben Tag werden eine Kette */
-function chainsOf(open: DelayCase[]): Chain[] {
-  const chains: DelayCase[][] = [];
-  for (const c of [...open].sort((a, b) =>
-    a.planned_dep!.localeCompare(b.planned_dep!),
-  )) {
-    const before = chains.find((k) => {
-      const last = k[k.length - 1];
-      return (
-        last.to_eva === c.from_eva && last.service_date === c.service_date
-      );
-    });
-    if (before) before.push(c);
-    else chains.push([c]);
-  }
-  const built = chains.reverse().map((k): Chain => {
-    const last = k[k.length - 1];
+/** ✓: die Reise als Eintrag im Monat */
+function confirmedFrom(j: Journey): DelayCase {
+  const eva = (name: string) =>
+    Object.values(ST).find((s) => s.name === name)!.eva;
+  return {
+    id: nextId++,
+    service_date: j.planned_dep.slice(0, 10),
+    line: j.legs[0].line,
+    train_number: j.legs[0].train_number,
+    origin: j.from_name,
+    destination: j.to_name,
+    from_eva: eva(j.from_name),
+    from_name: j.from_name,
+    to_eva: eva(j.to_name),
+    to_name: j.to_name,
+    planned_dep: j.planned_dep,
+    actual_dep: j.legs[0].actual_dep,
+    planned_arr: j.planned_arr,
+    actual_arr: j.actual_arr,
+    arr_delay_min: j.arr_delay_min,
+    cause_codes: [],
+    exclusion_hints: [],
+    coupled: [],
+    legs: j.legs,
+  };
+}
+
+/** Ändern: im Mock gibt es je Abschnitt den geplanten und den genutzten Zug zur Wahl */
+function editFor(
+  j: Journey,
+  choice: { planned?: (number | null)[]; end?: number | null },
+): JourneyEdit {
+  const legs = j.legs.map((l, i) => {
+    const plan = { ...j.planned[i], run_id: l.run_id * 10 };
+    const same = plan.planned_dep === l.planned_dep;
+    return { l, options: same ? [l] : [plan, l] };
+  });
+  const planned = legs.map(
+    (x, i) => choice.planned?.[i] ?? x.options[0].run_id,
+  );
+  const ends = legs.map((x, i) => {
+    const plan = x.options.find((o) => o.run_id === planned[i]) ?? x.l;
+    const ms = Date.parse(x.l.actual_arr!) - Date.parse(plan.planned_arr);
     return {
-      id: k.map((c) => c.id).join("-"),
-      route: [k[0].from_name, ...k.map((c) => c.to_name)],
-      from_name: k[0].from_name,
-      to_name: last.to_name,
-      status: "done",
-      planned_dep: k[0].planned_dep!,
-      planned_arr: last.planned_arr!,
-      actual_arr: last.actual_arr,
-      delay_min: last.arr_delay_min,
-      case_ids: k.map((c) => c.id),
-      legs: k.map((c) => ({
-        run_id: c.id,
-        case_id: c.id,
-        line: c.line,
-        train_number: c.train_number,
-        from_name: c.from_name,
-        to_name: c.to_name,
-        planned_dep: c.planned_dep!,
-        actual_dep: c.actual_dep,
-        planned_arr: c.planned_arr!,
-        actual_arr: c.actual_arr,
-        arr_delay_min: c.arr_delay_min,
-        arrived: true,
-        cancelled: false,
-        through: false,
-      })),
+      end: i,
+      name: x.l.to_name,
+      arr_delay_min: Math.round(ms / 60_000),
     };
   });
-  // dazu ein pünktlicher Anschluss ab demselben Zug: zwei Varianten, von denen man eine gefahren ist
-  return built.flatMap((c) => {
-    if (c.legs.length < 2) return c;
-    const [a, b] = c.legs;
-    const other = { ...b, run_id: 900 + b.run_id, case_id: null, line: "RB18" };
-    return [
-      c,
-      {
-        ...c,
-        id: `${a.run_id}-${other.run_id}`,
-        delay_min: 24,
-        case_ids: [a.case_id!],
-        legs: [a, other],
-      },
-    ];
-  });
+  const end = choice.end ?? legs.length - 1;
+  return {
+    journey: {
+      ...j,
+      to_name: ends[end].name,
+      arr_delay_min: ends[end].arr_delay_min,
+      legs: j.legs.slice(0, end + 1),
+    },
+    end,
+    ends,
+    planned,
+    actual: j.legs.map((l) => l.run_id),
+    legs: legs.map((x) => ({
+      from_name: x.l.from_name,
+      to_name: x.l.to_name,
+      planned: x.options.map((o) => ({ ...o, arr_delay_min: null })),
+      actual: [x.l],
+    })),
+  };
 }
 
 // Bestätigt: dieser Monat knapp unter der Auszahlungsgrenze (✓ in der Prüfliste schiebt ihn drüber),
@@ -254,6 +320,20 @@ let confirmed: DelayCase[] = [
   mkCase(monthOffset(-1, 10), "17:48", O, S, "RE8", 71),
   mkCase(monthOffset(-2, 5), "07:12", S, O, "MEX18", 47),
 ].filter((c) => c.service_date <= dayOffset(0));
+
+// Früher einzeln bestätigt, gehört aber zu einer Reise mit Umstieg
+let corrections: Correction[] = confirmed.slice(0, 1).map((c) => ({
+  replaces: [c],
+  journey: mkJourney(
+    c.service_date,
+    S,
+    [
+      [O, "MEX18", "07:12", "07:12"],
+      [H, "RE8", "08:00", "09:00"],
+    ],
+    60,
+  ),
+}));
 
 // ---------- Antrag (Regeln wie backend/src/tracker/claim.py) ----------
 
@@ -681,29 +761,36 @@ export async function mockApi<T>(
   if (route === "GET /api/status") return status(sc) as T;
   if (route === "GET /api/review") return (sc.leer ? [] : review) as T;
 
-  if (route === "GET /api/review/routes")
-    return (sc.leer ? [] : chainsOf(review)) as T;
+  if (route === "GET /api/corrections")
+    return (sc.leer ? [] : corrections) as T;
 
-  if ((m = route.match(/^POST \/api\/review\/(accept|reject)$/))) {
-    const { case_ids } = JSON.parse(String(init.body)) as {
-      case_ids: number[];
-    };
-    const hit = review.filter((c) => case_ids.includes(c.id));
-    review = review.filter((c) => !case_ids.includes(c.id));
-    if (m[1] === "reject") return undefined as T;
-    if (!hit.length)
-      throw new ApiError(404, "Diese Fahrten sind schon erledigt");
-    confirmed.unshift(...hit);
-    return { months: hit.map((c) => c.service_date.slice(0, 7)) } as T;
+  if (route === "POST /api/corrections") {
+    const b = JSON.parse(String(init.body)) as { id: string; accept: boolean };
+    const c = corrections.find((x) => x.journey.id === b.id);
+    if (!c) throw new ApiError(404, "Schon erledigt");
+    corrections = corrections.filter((x) => x !== c);
+    if (b.accept)
+      confirmed = [
+        confirmedFrom(c.journey),
+        ...confirmed.filter((x) => !c.replaces.includes(x)),
+      ];
+    return undefined as T;
   }
 
-  if ((m = route.match(/^POST \/api\/review\/(\d+)\/(accept|reject)$/))) {
-    const id = Number(m[1]);
-    const c = review.find((x) => x.id === id);
-    if (!c) throw new ApiError(404, "Fall nicht gefunden");
-    review = review.filter((x) => x.id !== id);
-    if (m[2] === "accept") confirmed.unshift(c);
-    return (m[2] === "accept" ? c : undefined) as T;
+  if ((m = route.match(/^POST \/api\/review\/(edit|accept|reject)$/))) {
+    const b = JSON.parse(String(init.body)) as {
+      id: string;
+      planned?: (number | null)[];
+      end?: number | null;
+    };
+    const j = review.find((x) => x.id === b.id);
+    if (!j) throw new ApiError(404, "Diese Reise ist schon erledigt");
+    if (m[1] === "edit") return editFor(j, b) as T;
+    review = review.filter((x) => x !== j);
+    if (m[1] === "reject") return undefined as T;
+    const done = b.planned ? editFor(j, b).journey : j;
+    confirmed.unshift(confirmedFrom(done));
+    return { month: j.planned_dep.slice(0, 7) } as T;
   }
 
   if (route === "GET /api/delays") {

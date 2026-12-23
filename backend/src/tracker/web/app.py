@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
+from itertools import zip_longest
 from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
@@ -19,7 +20,7 @@ from tracker.db import Database, dt
 from tracker.engine.claims import month_claim
 from tracker.mail import GmailMailer, Mailer, OutboxMailer
 from tracker.model import Kind, coupled_through, norm_line
-from tracker.smart.chains import smart_review
+from tracker.smart import journeys
 from tracker.smart.suggest import MAX_STOPS, suggest_routes
 from tracker.source.base import Source, SourceError
 from tracker.web import auth, profile, send
@@ -45,8 +46,23 @@ class PriceIn(BaseModel):
     price_cents: int
 
 
-class CasesIn(BaseModel):
-    case_ids: list[int]
+class JourneyIn(BaseModel):
+    """Reise aus der Prüfliste. planned/actual: gewählte Züge je Abschnitt, end: Abschnitt des Ausstiegs;
+    ohne Angaben so, wie sie in der Liste steht."""
+
+    id: str
+    planned: list[int | None] | None = None
+    actual: list[int | None] | None = None
+    end: int | None = None
+
+    @property
+    def changed(self) -> bool:
+        return self.planned is not None or self.actual is not None or self.end is not None
+
+
+class CorrectionIn(BaseModel):
+    id: str
+    accept: bool
 
 
 class RouteIn(BaseModel):
@@ -286,47 +302,78 @@ def create_app(
 
     @app.get("/api/review")
     def api_review(user: User) -> list[dict]:
-        """Offene Fälle. Alle Listen für die Oberfläche: neueste zuerst, intern bleibt es chronologisch."""
+        """Verspätete Reisen zum Prüfen. Alle Listen für die Oberfläche: neueste zuerst."""
         with db.connect() as conn:
             return repo.list_review(conn, user.id)[::-1]
 
-    @app.get("/api/review/routes")
-    def api_review_routes(user: User) -> list[dict]:
-        """Smarter Modus: offene Fälle als Ketten über ganze Routen (mit Umstiegen)."""
+    def open_journey(conn, uid: int, key: str) -> dict:
+        j = next((j for j in repo.list_review(conn, uid) if j["id"] == key), None)
+        if j is None:
+            raise HTTPException(404, "Diese Reise ist schon erledigt")
+        return j
+
+    def edited(conn, uid: int, body: JourneyIn) -> dict:
+        e = journeys.edit(conn, uid, body.id, body.planned, body.actual, body.end)
+        if e is None:
+            raise HTTPException(410, "Die Zugdaten dieser Reise sind nicht mehr gespeichert")
+        return e
+
+    @app.post("/api/review/edit")
+    def api_edit(user: User, body: JourneyIn) -> dict:
+        """Reise mit anderen Zügen oder anderem Ausstieg durchrechnen, ohne etwas zu speichern."""
         with db.connect() as conn:
-            return smart_review(conn, user.id)[::-1]
+            open_journey(conn, user.id, body.id)
+            return edited(conn, user.id, body)
 
     @app.post("/api/review/accept")
-    def api_accept_route(user: User, body: CasesIn) -> dict:
-        """✓ an einer Route: alle ihre verspäteten Züge auf einmal, jeder als eigene Fahrt."""
+    def api_accept(user: User, body: JourneyIn) -> dict:
+        """✓: Die Reise wird ein Fall im Monat, mit der Verspätung am Ziel."""
         with db.connect() as conn:
-            months = repo.accept_cases(conn, user.id, body.case_ids, clock.now())
-        if not months:
-            raise HTTPException(404, "Diese Fahrten sind schon erledigt")
-        return {"months": months}
+            j = open_journey(conn, user.id, body.id)
+            if body.changed:
+                e = edited(conn, user.id, body)
+                same = all(
+                    want is None or want == got
+                    for wanted, used in ((body.planned, e["planned"]), (body.actual, e["actual"]))
+                    for want, got in zip_longest(wanted or [], used if wanted else [])
+                )
+                if not same or (body.end is not None and body.end != e["end"]):
+                    raise HTTPException(409, "Diese Züge passen nicht zusammen")
+                j = e["journey"]
+                if j["arr_delay_min"] < claim.MIN_CASE_MIN:
+                    raise HTTPException(422, f"Am Ziel unter {claim.MIN_CASE_MIN} min zu spät")
+            return {"confirmed_id": confirm(conn, user.id, j), "month": j["planned_dep"][:7]}
+
+    def confirm(conn, uid: int, j: dict, replaces: list[int] | None = None) -> int:
+        try:
+            return repo.replace_confirmed(conn, uid, replaces or [], j, clock.now())
+        except (repo.DuplicateCase, repo.ClaimSent) as e:
+            raise HTTPException(409, str(e)) from e
 
     @app.post("/api/review/reject", status_code=204)
-    def api_reject_route(user: User, body: CasesIn) -> None:
+    def api_reject(user: User, body: JourneyIn) -> None:
         with db.connect() as conn:
-            for case_id in body.case_ids:
-                repo.reject_case(conn, user.id, case_id)
+            if not repo.reject_journey(conn, user.id, body.id):
+                raise HTTPException(404, "Diese Reise ist schon erledigt")
 
-    @app.post("/api/review/{case_id}/accept")
-    def api_accept(user: User, case_id: int) -> dict:
-        try:
-            with db.connect() as conn:
-                cid = repo.accept_case(conn, user.id, case_id, clock.now())
-        except repo.DuplicateCase as e:
-            raise HTTPException(409, str(e)) from e
-        if cid is None:
-            raise HTTPException(404, "Fall nicht gefunden")
-        return {"confirmed_id": cid}
-
-    @app.post("/api/review/{case_id}/reject", status_code=204)
-    def api_reject(user: User, case_id: int) -> None:
+    @app.get("/api/corrections")
+    def api_corrections(user: User) -> list[dict]:
+        """Früher einzeln bestätigte Züge, die zu einer Reise mit Umstieg gehören: alt und neu."""
         with db.connect() as conn:
-            if not repo.reject_case(conn, user.id, case_id):
-                raise HTTPException(404, "Fall nicht gefunden")
+            return journeys.corrections(conn, user.id, clock.now())
+
+    @app.post("/api/corrections", status_code=204)
+    def api_correct(user: User, body: CorrectionIn) -> None:
+        with db.connect() as conn:
+            found = journeys.corrections(conn, user.id, clock.now())
+            c = next((c for c in found if c["journey"]["id"] == body.id), None)
+            if c is None:
+                raise HTTPException(404, "Schon erledigt")
+            ids = [r["id"] for r in c["replaces"]]
+            if body.accept:
+                confirm(conn, user.id, c["journey"], ids)
+            else:
+                repo.keep_confirmed(conn, user.id, ids)
 
     @app.get("/api/delays")
     def api_delays(user: User, month: str | None = None) -> dict:

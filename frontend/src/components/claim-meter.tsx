@@ -14,7 +14,8 @@ import {
 } from "lucide-react";
 
 import { api, openFile, uploadReceipt } from "@/lib/api";
-import { buildClaim, sendClaim, type BuiltClaim } from "@/lib/claim-package";
+import { buildClaim,
+  printable, sendClaim, type BuiltClaim } from "@/lib/claim-package";
 import { dateTime, dayMonth, euro, monthLabel } from "@/lib/format";
 import { passkeyError } from "@/lib/passkey";
 import { maskIban } from "@/lib/vault";
@@ -710,7 +711,7 @@ function ClaimDetails({
   };
   return (
     <div className="space-y-3">
-      <div className="grid gap-1.5 sm:grid-cols-3">
+      <div className="grid gap-1.5 sm:grid-cols-2">
         <FileButton
           label="Formular"
           onClick={() => openBlob(b.pdf, "application/pdf")}
@@ -718,6 +719,16 @@ function ClaimDetails({
         <FileButton
           label="Fahrten"
           onClick={() => openBlob(b.appendix, "text/plain;charset=utf-8")}
+        />
+        <FileButton
+          label="Alles drucken"
+          onClick={async () => {
+            try {
+              openBlob(await printable(b), "application/pdf");
+            } catch (e) {
+              toast.error((e as Error).message);
+            }
+          }}
         />
         {b.pkg.receipt && (
           <FileButton

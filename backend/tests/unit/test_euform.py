@@ -42,7 +42,7 @@ def test_section6_fits_and_points_to_appendix():
     assert "Anlage" not in short
     long = euform.section6(claim_with(60), "Aufstellung-2026-12.txt")
     assert len(long) <= euform.SECTION6_MAX
-    assert long.endswith("vollständige Aufstellung aller 60 Fahrten in der Anlage Aufstellung-2026-12.txt")
+    assert long.endswith("vollständige Aufstellung aller 60 Reisen in der Anlage Aufstellung-2026-12.txt")
 
 
 def test_appendix_lists_all():
@@ -55,3 +55,27 @@ def test_street_parts():
     assert euform.street_parts("Musterstraße 1a") == ("Musterstraße", "1a")
     assert euform.street_parts("Am Hang 12 - 14") == ("Am Hang", "12-14")
     assert euform.street_parts("Hauptstr.") == ("Hauptstr.", "")
+
+
+def test_journey_with_changes_lists_planned_and_used_trains():
+    """Eine Zeile je Reise; bei Umstiegen nennt die Anlage die geplanten Anschlüsse (Bitte der DB)."""
+
+    def train(line, no, a, b, dep, arr, **kw):
+        t = {"line": line, "train_number": no, "operator": "SWEG", "from_name": a, "to_name": b}
+        at = {"planned_dep": f"2026-12-07T{dep}:00+01:00", "planned_arr": f"2026-12-07T{arr}:00+01:00"}
+        return {**t, **at, "actual_dep": at["planned_dep"], "actual_arr": at["planned_arr"], **kw}
+
+    mex = train("MEX 12", "120", "Reutlingen", "Wendlingen", "06:00", "06:23")
+    late = {**mex, "actual_arr": "2026-12-07T06:33:00+01:00"}
+    first = train("RE 200", "200", "Wendlingen", "Ulm", "06:30", "06:57", operator="Arverio")
+    second = train("RE 200", "202", "Wendlingen", "Ulm", "07:00", "07:27", operator="Arverio")
+    c = {**mex, "id": 1, "service_date": "2026-12-07", "coupled": [], "to_name": "Ulm", "arr_delay_min": 30}
+    c |= {"planned_arr": first["planned_arr"], "actual_arr": second["actual_arr"]}
+    c |= {"planned": [mex, first], "legs": [late, second]}
+    cl = evaluate("2026-12", [c], P63)
+    row = "01) 07.12.: Reutlingen 06:00 -> Ulm 06:57/07:27 +30"
+    assert row in euform.section6(cl, "a.txt") and "RE 200" not in euform.section6(cl, "a.txt")
+    text = euform.appendix(cl, PROFILE)
+    assert row in text and "RE 200 200 (Arverio): Wendlingen 06:30 -> Ulm 06:57\n" in text
+    assert "RE 200 202 (Arverio): Wendlingen 07:00/07:00 -> Ulm 07:27/07:27" in text
+    assert euform.operators(cl) == "SWEG, Arverio"

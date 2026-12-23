@@ -110,10 +110,24 @@ def test_fake_clock_needs_timezone():
         FakeClock(datetime(2026, 1, 1))
 
 
+def _before_journeys(conn) -> None:
+    """Zurück auf v11: Fälle je Zug statt Reisen"""
+    conn.execute("DROP TABLE journeys")
+    conn.execute("ALTER TABLE confirmed_cases DROP COLUMN legs")
+    conn.execute("ALTER TABLE confirmed_cases DROP COLUMN planned")
+    conn.execute(
+        "CREATE TABLE delay_cases (id INTEGER PRIMARY KEY, "
+        "run_id INTEGER NOT NULL UNIQUE REFERENCES runs(id), created_at TEXT NOT NULL)"
+    )
+    conn.execute("PRAGMA user_version = 11")
+
+
 def _without_users(conn) -> None:
     """Schema auf v7 zurückbauen: ohne Konten-Tabellen und ohne user_id (so wie in Produktion vor v8)."""
     import re
 
+    _before_journeys(conn)
+    conn.commit()
     conn.execute("PRAGMA foreign_keys=OFF")
     for idx in ("watches_user", "confirmed_month"):
         conn.execute(f"DROP INDEX {idx}")
@@ -246,6 +260,7 @@ def test_migration_from_v10_keeps_watches(tmp_path):
     d.migrate()
     with d.connect() as conn:
         uid = accounts.create_user(conn, "Silas", berlin(2026, 12, 14, 12), is_admin=True).id
+        _before_journeys(conn)
         conn.execute("DROP TABLE route_stops")
         conn.execute("DROP TABLE routes")
         conn.execute(

@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from tracker.claim import exclusion_hints
+from tracker.claim import exclusion_hints, overlap
 from tracker.clock import to_berlin
 from tracker.db import dt, ts
 from tracker.model import Coupled, StopEvent, StopRef, Watch, norm, norm_line
@@ -91,7 +91,7 @@ def add_watches(
 
 
 def remove_pair(conn: sqlite3.Connection, user_id: int, pair_id: int, now: datetime) -> bool:
-    """Strecke (beide Richtungen) beenden. Offene Fahrten ohne Fall werden sofort gelöscht,
+    """Strecke (beide Richtungen) beenden. Offene Fahrten werden sofort gelöscht,
     der Rest räumt `purge` auf, sobald keine Fahrt mehr daran hängt."""
     ids = [
         r["id"]
@@ -109,8 +109,7 @@ def end_watches(conn: sqlite3.Connection, ids: list[int]) -> None:
     run_ids = [
         r["id"]
         for r in conn.execute(
-            f"SELECT id FROM runs WHERE watch_id IN ({marks}) AND state = 'open' "
-            "AND id NOT IN (SELECT run_id FROM delay_cases)",
+            f"SELECT id FROM runs WHERE watch_id IN ({marks}) AND state = 'open'",
             ids,
         )
     ]
@@ -455,98 +454,55 @@ def open_runs(conn: sqlite3.Connection) -> list[RunRow]:
 
 
 # --- Prüfliste und Monatsspeicher ---------------------------------------------
-def create_case(conn: sqlite3.Connection, run_id: int, now: datetime) -> None:
-    """Fall in die Prüfliste, außer derselbe Zug ist am Tag bestätigt (zweite Strecke, gleiche Fahrt)."""
-    r = conn.execute(
-        "SELECT r.train_number, r.coupled, r.planned_start, w.user_id FROM runs r "
-        "JOIN watches w ON w.id = r.watch_id WHERE r.id = ?",
-        (run_id,),
-    ).fetchone()
-    mine = {"train_number": r["train_number"], "coupled": json.loads(r["coupled"])}
-    if confirmed_twin(conn, r["user_id"], {**mine, "planned_dep": _local(r["planned_start"])}) is not None:
-        return
-    conn.execute("INSERT OR IGNORE INTO delay_cases(run_id, created_at) VALUES (?, ?)", (run_id, ts(now)))
-
-
-def _stop_details(conn: sqlite3.Connection, run_id: int, watch_id: int) -> list[dict]:
-    """Halte der Teilstrecke in Fahrtrichtung mit Soll/Ist je Ankunft und Abfahrt."""
-    rows: dict[str, dict[str, sqlite3.Row]] = {}
-    for s in run_stops(conn, run_id):
-        rows.setdefault(s["eva"], {})[s["kind"]] = s
-    out = []
-    for st in watch_stops(conn, watch_id):
-        ev = rows.get(st["eva"], {})
-        item: dict = {"eva": st["eva"], "name": st["name"]}
-        for kind in ("arr", "dep"):
-            r = ev.get(kind)
-            item[kind] = (
-                None
-                if r is None
-                else {
-                    "planned": to_berlin(dt(r["planned"])).isoformat(),
-                    "actual": to_berlin(dt(r["actual"])).isoformat() if r["actual"] else None,
-                    "delay_min": r["delay_min"],
-                    "type": r["time_type"],
-                    "cancelled": bool(r["cancelled"]),
-                }
-            )
-        out.append(item)
-    if out:  # an A zählt nur die Abfahrt, an B nur die Ankunft
-        out[0]["arr"] = None
-        out[-1]["dep"] = None
-    return out
-
-
 def _local(s: str | None) -> str | None:
     return to_berlin(dt(s)).isoformat() if s else None
 
 
-def _review_item(conn: sqlite3.Connection, r: sqlite3.Row) -> dict:
-    stops = _stop_details(conn, r["id"], r["watch_id"])
-    dep = stops[0]["dep"] if stops else None
-    arr = stops[-1]["arr"] if stops else None
+def save_journey(conn: sqlite3.Connection, user_id: int, j: dict, now: datetime) -> bool:
+    """Reise in die Prüfliste oder ihren Stand auffrischen; Verworfenes bleibt verworfen. True = neu."""
+    data = json.dumps(j, ensure_ascii=False)
+    new = conn.execute(
+        "INSERT OR IGNORE INTO journeys(user_id, key, planned_dep, data, created_at) VALUES (?, ?, ?, ?, ?)",
+        (user_id, j["id"], ts(datetime.fromisoformat(j["planned_dep"])), data, ts(now)),
+    ).rowcount
+    if not new:
+        conn.execute(
+            "UPDATE journeys SET data = ? WHERE user_id = ? AND key = ? AND rejected = 0 AND data <> ?",
+            (data, user_id, j["id"], data),
+        )
+    return new > 0
+
+
+def drop_open_journeys(conn: sqlite3.Connection, user_id: int, keys: Iterable[str]) -> None:
+    """Reisen, die nach neuen Daten doch nicht (mehr) verspätet sind"""
+    conn.executemany(
+        "DELETE FROM journeys WHERE user_id = ? AND key = ? AND rejected = 0", [(user_id, k) for k in keys]
+    )
+
+
+def sent_months(conn: sqlite3.Connection, user_id: int) -> set[str]:
     return {
-        "id": r["case_id"],
-        "month": to_berlin(dt(r["planned_start"])).strftime("%Y-%m"),
-        "service_date": r["service_date"],
-        "line": r["line_name"],
-        "train_number": r["train_number"],
-        "journey_id": r["journey_id"],
-        "origin": r["origin"],
-        "destination": r["destination"],
-        "operator": r["operator"],
-        "from_eva": r["from_eva"],
-        "from_name": r["from_name"],
-        "to_eva": r["to_eva"],
-        "to_name": r["to_name"],
-        "planned_dep": _local(r["planned_start"]),
-        "actual_dep": dep["actual"] if dep else None,
-        "planned_arr": _local(r["planned_end"]),
-        "actual_arr": arr["actual"] if arr else None,
-        "arr_delay_min": r["end_delay_min"],
-        "cause_codes": json.loads(r["cause_codes"]),
-        "exclusion_hints": exclusion_hints(json.loads(r["cause_codes"])),
-        "coupled": json.loads(r["coupled"]),
-        "stops": stops,
+        r[0]
+        for r in conn.execute(
+            "SELECT month FROM claims WHERE user_id = ? AND sent_at IS NOT NULL", (user_id,)
+        )
     }
 
 
-# Offene Fälle eines Nutzers (Parameter: user_id); Fahrten gehören über ihre Strecke einem Nutzer
-_REVIEW_SQL = (
-    "SELECT r.*, c.id AS case_id FROM delay_cases c JOIN runs r ON r.id = c.run_id "
-    "JOIN watches w ON w.id = r.watch_id WHERE w.user_id = ?"
-)
-
-
 def list_review(conn: sqlite3.Connection, user_id: int) -> list[dict]:
-    """Offene Fälle (Prüfliste), älteste zuerst."""
-    return [
-        _review_item(conn, r) for r in conn.execute(_REVIEW_SQL + " ORDER BY r.planned_start", (user_id,))
-    ]
-
-
-def review_count(conn: sqlite3.Connection, user_id: int) -> int:
-    return conn.execute(f"SELECT count(*) FROM ({_REVIEW_SQL})", (user_id,)).fetchone()[0]
+    """Offene Reisen (Prüfliste), älteste zuerst. Was sich mit einer bestätigten überschneidet, ist
+    entschieden: Man kann nur auf einer gewesen sein. Verschickte Monate sind abgeschlossen."""
+    done = list_confirmed(conn, user_id)
+    sent = sent_months(conn, user_id)
+    out = []
+    for r in conn.execute(
+        "SELECT data FROM journeys WHERE user_id = ? AND rejected = 0 ORDER BY planned_dep, key", (user_id,)
+    ):
+        j = json.loads(r["data"])
+        if j["planned_dep"][:7] in sent or any(overlap(j, c) for c in done):
+            continue
+        out.append({**j, "exclusion_hints": exclusion_hints(j["cause_codes"])})
+    return out
 
 
 class ClaimSent(Exception):
@@ -554,98 +510,72 @@ class ClaimSent(Exception):
 
 
 class DuplicateCase(Exception):
-    """Derselbe Zug ist für den Tag schon bestätigt (zwei Strecken, ein Zug): kein doppelter Antrag."""
+    """Zur selben Zeit ist schon eine Reise bestätigt: kein doppelter Antrag."""
 
 
-def _numbers(train_number: str, coupled: list[dict]) -> set[str]:
-    return {train_number, *(p["train_number"] for p in coupled)}
+def confirm_journey(conn: sqlite3.Connection, user_id: int, j: dict, now: datetime) -> int:
+    """✓: Reise als ein Fall in den Monatsspeicher, mit geplanten und genutzten Zügen. Der Eintrag in
+    `journeys` bleibt; wird die Reise wieder aus dem Monat gelöscht, steht sie erneut zur Prüfung."""
+    month = j["planned_dep"][:7]
+    if month in sent_months(conn, user_id):
+        raise ClaimSent("Der Antrag für diesen Monat ist schon verschickt")
+    if any(overlap(j, c) for c in list_confirmed(conn, user_id)):
+        raise DuplicateCase("Für diese Zeit ist schon eine Reise bestätigt")
+    legs = j["legs"]
+    operators = list(dict.fromkeys(x["operator"] for x in legs if x["operator"]))
+    row = {
+        "user_id": user_id,
+        "month": month,
+        "confirmed_at": ts(now),
+        "line": legs[0]["line"],
+        "train_number": legs[0]["train_number"],
+        "journey_id": legs[0]["journey_id"],
+        "origin": legs[0]["origin"],
+        "destination": legs[-1]["destination"],
+        "operator": ", ".join(operators) or None,
+        **{
+            k: j[k]
+            for k in ("from_eva", "from_name", "to_eva", "to_name", "planned_dep", "actual_dep",
+                      "planned_arr", "actual_arr", "arr_delay_min")
+        },
+        "cause_codes": json.dumps(j["cause_codes"], ensure_ascii=False),
+        "coupled": json.dumps(legs[0]["coupled"] if len(legs) == 1 else [], ensure_ascii=False),
+        "legs": json.dumps(legs, ensure_ascii=False),
+        "planned": json.dumps(j["planned"], ensure_ascii=False),
+    }  # fmt: skip
+    return conn.execute(
+        f"INSERT INTO confirmed_cases({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
+        tuple(row.values()),
+    ).lastrowid
 
 
-def confirmed_twin(conn: sqlite3.Connection, user_id: int, c: dict) -> sqlite3.Row | None:
-    """Bestätigter Fall des Nutzers mit demselben Zug (oder einem gekuppelten Teil) am selben Tag."""
-    mine = _numbers(c["train_number"], c["coupled"])
-    for r in conn.execute(
-        "SELECT * FROM confirmed_cases WHERE user_id = ? AND substr(planned_dep, 1, 10) = ?",
-        (user_id, c["planned_dep"][:10]),
-    ):
-        if _numbers(r["train_number"], json.loads(r["coupled"])) & mine:
-            return r
-    return None
-
-
-def accept_case(conn: sqlite3.Connection, user_id: int, case_id: int, now: datetime) -> int | None:
-    """✓: Schnappschuss in den Monatsspeicher, offenen Fall löschen. Gibt die neue id zurück.
-
-    Ist derselbe Zug am selben Tag schon bestätigt, wird nichts gespeichert (DuplicateCase)."""
-    r = conn.execute(_REVIEW_SQL + " AND c.id = ?", (user_id, case_id)).fetchone()
-    if r is None:
-        return None
-    c = _review_item(conn, r)
-    if (twin := confirmed_twin(conn, user_id, c)) is not None:
-        raise DuplicateCase(
-            f"{c['line']} am {to_berlin(dt(r['planned_start'])):%d.%m.} ist schon bestätigt "
-            f"({twin['from_name']} → {twin['to_name']})"
-        )
-    cur = conn.execute(
-        "INSERT INTO confirmed_cases(user_id, month, confirmed_at, line, train_number, journey_id, origin, "
-        "destination, operator, from_eva, from_name, to_eva, to_name, planned_dep, actual_dep, "
-        "planned_arr, actual_arr, arr_delay_min, cause_codes, stops, coupled) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (
-            user_id,
-            c["month"],
-            ts(now),
-            c["line"],
-            c["train_number"],
-            c["journey_id"],
-            c["origin"],
-            c["destination"],
-            c["operator"],
-            c["from_eva"],
-            c["from_name"],
-            c["to_eva"],
-            c["to_name"],
-            c["planned_dep"],
-            c["actual_dep"],
-            c["planned_arr"],
-            c["actual_arr"],
-            c["arr_delay_min"],
-            json.dumps(c["cause_codes"], ensure_ascii=False),
-            json.dumps(c["stops"], ensure_ascii=False),
-            json.dumps(c["coupled"], ensure_ascii=False),
-        ),
+def reject_journey(conn: sqlite3.Connection, user_id: int, key: str) -> bool:
+    """✗: nicht mitgefahren. Bleibt gemerkt, sonst käme die Reise beim nächsten Rechnen wieder."""
+    return (
+        conn.execute(
+            "UPDATE journeys SET rejected = 1 WHERE user_id = ? AND key = ? AND rejected = 0", (user_id, key)
+        ).rowcount
+        > 0
     )
-    conn.execute("DELETE FROM delay_cases WHERE id = ?", (case_id,))
-    # derselbe Zug auf einer anderen Strecke: ist jetzt erledigt, raus aus der Prüfliste
-    mine = _numbers(c["train_number"], c["coupled"])
-    for o in conn.execute(_REVIEW_SQL, (user_id,)).fetchall():
-        same_day = _local(o["planned_start"])[:10] == c["planned_dep"][:10]
-        if same_day and _numbers(o["train_number"], json.loads(o["coupled"])) & mine:
-            conn.execute("DELETE FROM delay_cases WHERE id = ?", (o["case_id"],))
-    return cur.lastrowid
 
 
-def reject_case(conn: sqlite3.Connection, user_id: int, case_id: int) -> bool:
-    """✗: Fall endgültig löschen."""
-    mine = conn.execute(_REVIEW_SQL + " AND c.id = ?", (user_id, case_id)).fetchone()
-    return mine is not None and conn.execute("DELETE FROM delay_cases WHERE id = ?", (case_id,)).rowcount > 0
+def legacy_confirmed(conn: sqlite3.Connection, user_id: int) -> list[dict]:
+    """Einzeln bestätigte Züge von früher, über die noch nicht neu entschieden ist (legs IS NULL)"""
+    sent = sent_months(conn, user_id)
+    return [c for c in list_confirmed(conn, user_id) if c["legs"] is None and c["month"] not in sent]
 
 
-def accept_cases(conn: sqlite3.Connection, user_id: int, case_ids: list[int], now: datetime) -> list[str]:
-    """✓ für eine ganze Route: jeder offene Fall wird eine eigene Fahrt. Gibt den Monat je Fahrt zurück.
+def replace_confirmed(conn: sqlite3.Connection, user_id: int, ids: list[int], j: dict, now: datetime) -> int:
+    """Einzeln bestätigte Züge durch die ganze Reise ersetzen"""
+    conn.executemany("DELETE FROM confirmed_cases WHERE id = ? AND user_id = ?", [(i, user_id) for i in ids])
+    return confirm_journey(conn, user_id, j, now)
 
-    Von hinten nach vorn: Bleibt man im selben Zug sitzen, zählt er nur einmal, und zwar mit der Ankunft
-    am letzten Ausstieg (accept_case räumt den Abschnitt davor weg). Schon Erledigtes wird übergangen."""
-    months = []
-    for c in reversed(list_review(conn, user_id)):
-        if c["id"] not in case_ids:
-            continue
-        try:
-            if accept_case(conn, user_id, c["id"], now) is not None:
-                months.append(c["month"])
-        except DuplicateCase:
-            reject_case(conn, user_id, c["id"])  # Zug ist schon bestätigt: nichts mehr zu entscheiden
-    return months
+
+def keep_confirmed(conn: sqlite3.Connection, user_id: int, ids: list[int]) -> None:
+    """Der einzelne Zug war die ganze Reise: so lassen und nicht wieder fragen"""
+    conn.executemany(
+        "UPDATE confirmed_cases SET legs = '[]' WHERE id = ? AND user_id = ?", [(i, user_id) for i in ids]
+    )
 
 
 def list_confirmed(conn: sqlite3.Connection, user_id: int, month: str | None = None) -> list[dict]:
@@ -659,6 +589,8 @@ def list_confirmed(conn: sqlite3.Connection, user_id: int, month: str | None = N
         d["exclusion_hints"] = exclusion_hints(d["cause_codes"])
         d["stops"] = json.loads(d["stops"])
         d["coupled"] = json.loads(d["coupled"])
+        d["legs"] = None if d["legs"] is None else json.loads(d["legs"])
+        d["planned"] = json.loads(d["planned"])
         d["service_date"] = d["planned_dep"][:10]
         d["claimed"] = d.pop("claim_id") is not None
         del d["user_id"]
@@ -787,8 +719,8 @@ def delete_receipt(conn: sqlite3.Connection, user_id: int, month: str) -> bool:
 
 # --- Aufräumen --------------------------------------------------------------
 def trim_run(conn: sqlite3.Connection, run_id: int) -> None:
-    """Geschlossene Fahrt ohne Fall: nur Abfahrt an A und Ankunft an B bleiben (Anschlüsse im smarten
-    Modus), Zwischenhalte und Verlauf fliegen raus, damit 40 Tage Aufbewahrung klein bleiben."""
+    """Geschlossene Fahrt: nur Abfahrt an A und Ankunft an B bleiben (Anschlüsse der
+    Reisen), Zwischenhalte und Verlauf fliegen raus, damit 40 Tage Aufbewahrung klein bleiben."""
     conn.execute(
         "DELETE FROM run_stops WHERE run_id = ? AND NOT ("
         "(kind = 'dep' AND eva = (SELECT from_eva FROM runs WHERE id = ?)) OR "
@@ -814,19 +746,20 @@ def _delete_orphan_watches(conn: sqlite3.Connection) -> None:
 
 
 def purge(conn: sqlite3.Connection, before: datetime) -> int:
-    """Geschlossene Fahrten ohne offenen Fall (vor `before`, bei entfernten Strecken sofort) und
+    """Geschlossene Fahrten (vor `before`, bei entfernten Strecken sofort) und
     beendete Strecken löschen."""
     run_ids = [
         r["id"]
         for r in conn.execute(
             "SELECT id FROM runs WHERE state = 'closed' "
-            "AND (closed_at < ? OR watch_id IN (SELECT id FROM watches WHERE active = 0)) "
-            "AND id NOT IN (SELECT run_id FROM delay_cases)",
+            "AND (closed_at < ? OR watch_id IN (SELECT id FROM watches WHERE active = 0))",
             (ts(before),),
         )
     ]
     _delete_runs(conn, run_ids)
     _delete_orphan_watches(conn)
+    # Verworfene Reisen nur so lange merken, wie sie aus den Zugdaten wieder entstehen könnten
+    conn.execute("DELETE FROM journeys WHERE rejected = 1 AND planned_dep < ?", (ts(before),))
     return len(run_ids)
 
 
@@ -857,9 +790,7 @@ def status(conn: sqlite3.Connection, user_id: int | None = None) -> dict:
     counts = conn.execute(
         "SELECT (SELECT count(DISTINCT pair_id) FROM watches WHERE active = 1 AND user_id = :u) AS watches, "
         f"(SELECT count(*) FROM runs WHERE state = 'open' AND watch_id IN ({mine})) AS open_runs, "
-        "(SELECT count(*) FROM delay_cases WHERE run_id IN "
-        f"(SELECT id FROM runs WHERE watch_id IN ({mine}))) AS review, "
         "(SELECT count(*) FROM confirmed_cases WHERE user_id = :u) AS confirmed",
         {"u": user_id},
     ).fetchone()
-    return {"heartbeat": hb, **dict(counts)}
+    return {"heartbeat": hb, "review": len(list_review(conn, user_id)), **dict(counts)}

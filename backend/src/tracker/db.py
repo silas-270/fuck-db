@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from importlib import resources
 from pathlib import Path
 
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 
 # Verlustfreie Schritte: Version -> Anweisungen auf die nächste Version
 MIGRATIONS = {
@@ -66,6 +66,12 @@ MIGRATIONS = {
     ],
     9: [],  # verschlüsseltes Profil: nur neue Tabellen (schema.sql)
     10: [],  # Routen: nur neue Tabellen
+    # Eine Reise mit Umstiegen ist ein Fall. delay_cases bleibt stehen, bis journeys.backfill die offenen
+    # Fälle übernommen hat (erster Takt der Engine).
+    11: [
+        "ALTER TABLE confirmed_cases ADD COLUMN legs TEXT",
+        "ALTER TABLE confirmed_cases ADD COLUMN planned TEXT NOT NULL DEFAULT '[]'",
+    ],
 }
 
 

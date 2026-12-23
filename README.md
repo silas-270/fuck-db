@@ -4,20 +4,24 @@
 Tarifbedingungen für das Deutschland-Ticket Nr. 1.6 → **Deutschlandtarif Teil C Nr. 8.1/8.2** (Zeitkarten) und
 Teil A Nr. 8 ([deutschlandtarifverbund.de/tarif](https://www.deutschlandtarifverbund.de/tarif)), umgesetzt in
 `backend/src/tracker/claim.py`:
+- Ein Fall ist eine **Reise**, nicht ein Zug: Es zählt die Ankunft am Ziel gegenüber der geplanten Verbindung,
+  auch bei verpasstem Anschluss (Auskunft DB Regio Baden-Württemberg vom 23.12.2026, Nr. 02697378; die
+  Entscheidung trifft das Servicecenter Fahrgastrechte).
 - Fälle ab 20 min Ankunftsverspätung werden je Kalendermonat zusammengerechnet, **je volle 60 min 1,50 €**.
 - Höchstens **25 % des gezahlten Preises**; ausgezahlt wird erst, wenn der Anspruch **4 € übersteigt**.
 - Eingereicht wird gesammelt **nach Monatsende**, mit Beleg über den gezahlten Preis (das Ticket hat keinen
   Preisaufdruck). Verjährung ein Jahr nach Monatsende.
 - Kein Anspruch bei außergewöhnlichen Umständen oder Verhalten Dritter (Personen im Gleis, Polizei …):
   die Prüfliste weist auf solche gemeldeten Ursachen hin.
-- Derselbe Zug am selben Tag zählt nur einmal.
+- Reisen zur selben Zeit zählen nur einmal.
 
 Monorepo:
 - `backend/`: Python (FastAPI), Takt-Schleife, SQLite, reine JSON-API. Läuft auf Railway.
 - `frontend/`: Next.js + shadcn/ui, statisch exportiert, läuft auf GitHub Pages.
 
 Dashboard, drei Seiten:
-- **Prüfen** (`/`): erkannte Verspätungen; ✓ legt sie in den Monatsspeicher, ✗ löscht sie.
+- **Prüfen** (`/`): Reisen, die am Ziel mindestens 20 min zu spät waren; ✓ legt sie in den Monatsspeicher, ✗ verwirft
+  sie, der Stift ändert geplante und genutzte Züge oder den Ausstieg.
 - **Routen** (`/strecken`): **+** → *Von* und *Nach* eingeben; fährt nichts direkt, fragt der Dialog nach dem
   Umstieg. Hin und zurück oder nur hin. Das Backend leitet daraus die Strecken (Abschnitte) ab, die es überwacht;
   zwei Routen teilen sich gemeinsame Strecken. Strecken von früher ohne Route erscheinen als Vorschlag.
@@ -88,20 +92,20 @@ def test_x(h, line):
     h.world.train(line, "101", at(6, 0), delays=[0, 12, 35, 30, 20, 15, 12])
     h.watch(line, "Bergheim", "Eschental")   # Teilstrecke, Default: ganze Linie
     h.run_until(at(9, 0))
-    assert h.case("101")["max_delay_min"] == 35
+    assert h.cases() == []                   # am Ziel nur 12 min
 ```
 
 ## Aufbau (backend/src/tracker)
 - `engine/engine.py`: ein Takt (alle 30 s): fällige Strecken (alle 5 min) → Tafeln aller Halte A..B
-  abfragen → passende Züge (Nahverkehr, Fahrtrichtung A → B) zuordnen → laufendes Maximum aus echten Werten
-  (sinkt nie, Prognosen zählen nicht) → Abschluss bei echter Ankunft in B → Fall in die Prüfliste.
+  abfragen → passende Züge (Nahverkehr, Fahrtrichtung A → B) zuordnen → Abschluss bei echter
+  Ankunft in B → Reisen über die Routen durchrechnen → ab 20 min am Ziel in die Prüfliste.
   Flügelzüge (z. B. MEX18 + RB10a, je mit eigener journeyId) sind bis zur Trennung **eine** Fahrt,
-  also ein Fall; der zweite Zugteil steht als Hinweis am Fall.
-  Ohne echte Ankunft wird nach 4 h ohne Fall geschlossen. Alte Fahrten werden nach 2 Tagen gelöscht.
+  der zweite Zugteil steht als Hinweis dabei.
+  Ohne echte Ankunft wird nach 4 h geschlossen. Alte Fahrten werden nach 40 Tagen gelöscht.
   Alle Fälligkeiten liegen in SQLite, daher übersteht der Prozess Neustarts.
-- `repo.py`: Prüfliste (`delay_cases`) und Monatsspeicher (`confirmed_cases`, vollständiger Schnappschuss).
-- `smart/`: Ansicht „Routen“ der Prüfliste: setzt zu jedem Fall die Fahrt über die angelegte Route zusammen
-  (`chains.py`); `suggest.py` schlägt Routen für Strecken von früher vor.
+- `repo.py`: Prüfliste (`journeys`) und Monatsspeicher (`confirmed_cases`, vollständiger Schnappschuss).
+- `smart/`: `journeys.py` rechnet je Abfahrt die Soll- und die Ist-Verbindung über die ganze Route durch, das ist die
+  Grundlage des Antrags; `suggest.py` schlägt Routen für Strecken von früher vor.
 - `source/openboards.py`: DB OpenBoards API, Parser gegen echte Antworten geprüft
   (`tests/fixtures/openboards/real_*`). Neue Aufnahmen: `scripts/record_openboards.py <EVA>`.
   Große Bahnhöfe: Die API kürzt auf die ersten 50 Einträge je Verkehrsart; nachgeholt werden nur

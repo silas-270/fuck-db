@@ -130,7 +130,7 @@ def test_accept_moves_case_to_month_store(h, line):
     assert c["train_number"] == "160" and c["line"] == "RE 99"
     assert c["planned_dep"].startswith("2026-12-07T06:00") and c["actual_dep"].startswith("2026-12-07T06:00")
     assert c["arr_delay_min"] == 25 and c["cause_codes"] == ["43 Bauarbeiten"]
-    assert len(c["stops"]) == 7 and c["stops"][-1]["arr"]["type"] == "REAL"
+    assert [x["train_number"] for x in c["legs"]] == [x["train_number"] for x in c["planned"]] == ["160"]
     assert h.confirmed("2027-01") == []
 
 
@@ -143,10 +143,11 @@ def test_purge_removes_old_runs_but_keeps_confirmed(h, line):
     h.run_until(at(10, 0))
     h.accept("170")
     h.run_until(at(10, 0, day=10), step=timedelta(minutes=30))
-    assert [r["train_number"] for r in h.runs()] == ["171"]  # offener Fall hält seine Fahrt
-    h.reject("171")
-    h.run_for(timedelta(days=3), step=timedelta(minutes=30))
     assert h.runs() == []
+    assert h.case("171")["arr_delay_min"] == 30  # die offene Reise braucht ihre Fahrt nicht mehr
+    h.reject("171")
+    h.run_for(timedelta(hours=1), step=timedelta(minutes=30))
+    assert h.cases() == []
     with h.db.connect() as conn:
         assert conn.execute("SELECT count(*) FROM run_stops").fetchone()[0] == 0
         assert conn.execute("SELECT count(*) FROM stop_obs").fetchone()[0] == 0
@@ -154,7 +155,7 @@ def test_purge_removes_old_runs_but_keeps_confirmed(h, line):
 
 
 def test_punctual_runs_are_kept_trimmed_to_a_and_b(h, line):
-    """Pünktliche Fahrten bleiben 40 Tage als Anschlüsse (smarter Modus), aber nur mit A und B."""
+    """Pünktliche Fahrten bleiben 40 Tage als Anschlüsse, aber nur mit A und B."""
     h.world.train(line, "175", at(6, 0), delays=2)
     h.world.train(line, "176", at(7, 0), delays=30)
     h.watch(line)
@@ -172,7 +173,7 @@ def test_punctual_runs_are_kept_trimmed_to_a_and_b(h, line):
         assert conn.execute(sql).fetchone()[0] == 0
     a, b = line.stations[0].eva, line.stations[-1].eva
     assert kept["175"] == sorted([(a, "dep"), (b, "arr")])
-    assert len(kept["176"]) > 2  # Fall: alle Halte bleiben für die Prüfliste
+    assert kept["176"] == kept["175"]
 
 
 def test_closed_run_is_not_recreated_within_lookback(h, line):

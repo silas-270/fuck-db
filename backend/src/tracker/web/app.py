@@ -22,7 +22,7 @@ from tracker.db import Database, dt
 from tracker.engine.claims import month_claim
 from tracker.mail import GmailMailer, Mailer, OutboxMailer
 from tracker.model import Kind, coupled_through, norm_line
-from tracker.smart import journeys, recommend
+from tracker.smart import checkins, journeys, live, recommend
 from tracker.smart.suggest import MAX_STOPS, suggest_routes
 from tracker.source.base import Source, SourceError
 from tracker.web import auth, profile, send
@@ -65,6 +65,17 @@ class JourneyIn(BaseModel):
     @property
     def changed(self) -> bool:
         return self.planned is not None or self.actual is not None or self.end is not None or self.start > 0
+
+
+class CheckinIn(BaseModel):
+    """Fahrt aus /api/live mit den Antworten auf ihre Fragen (Frage-id -> Antwort-id)"""
+
+    trip: str
+    answers: dict[str, str] = {}
+
+
+class ArrivalIn(BaseModel):
+    arrival: int
 
 
 class CorrectionIn(BaseModel):
@@ -384,6 +395,66 @@ def create_app(
         with db.connect() as conn:
             if not repo.reject_journey(conn, user.id, body.id):
                 raise HTTPException(404, "Diese Reise ist schon erledigt")
+
+    # --- Einchecken ---
+    def live_group(conn, uid: int, trip_id: str) -> live.Group:
+        g = live.find(conn, uid, trip_id, clock.now())
+        if g is None:
+            raise HTTPException(404, "Diese Fahrt gibt es nicht mehr")
+        return g
+
+    @app.get("/api/live")
+    def api_live(user: User, a: Annotated[str, Query(alias="from")], b: Annotated[str, Query(alias="to")]):
+        """Verbindungen von Start bis Ziel (EVA), die gerade unterwegs sind, früheste Abfahrt zuerst"""
+        now = clock.now()
+        with db.connect() as conn:
+            return [live.row(g, now) for g in live.groups(conn, user.id, a, b, now)]
+
+    @app.get("/api/live/trip")
+    def api_live_trip(user: User, id: str) -> dict:
+        """Eine Verbindung mit den Fragen, die vor dem Einchecken noch offen sind"""
+        with db.connect() as conn:
+            g = live_group(conn, user.id, id)
+        first, last = g.trips[0].route.edges[0], g.trips[0].route.edges[-1]
+        return {
+            "trip": live.row(g, clock.now()),
+            "from": {"eva": first.from_eva, "name": first.from_name},
+            "to": {"eva": last.to_eva, "name": last.to_name},
+            "questions": live.questions(g.trips),
+        }
+
+    @app.get("/api/checkins")
+    def api_checkins(user: User) -> list[dict]:
+        with db.connect() as conn:
+            return checkins.listing(conn, user.id, clock.now())
+
+    @app.post("/api/checkins")
+    def api_check_in(user: User, body: CheckinIn) -> dict:
+        now = clock.now()
+        with db.connect() as conn:
+            trip = live.choose(live_group(conn, user.id, body.trip).trips, body.answers)
+            if trip is None:
+                raise HTTPException(422, "Da ist noch eine Frage offen")
+            try:
+                new = checkins.check_in(conn, user.id, trip, now)
+            except checkins.Overlap as e:
+                raise HTTPException(409, str(e)) from e
+            return next(c for c in checkins.listing(conn, user.id, now) if c["id"] == new)
+
+    @app.delete("/api/checkins/{checkin_id}", status_code=204)
+    def api_check_out(user: User, checkin_id: int) -> None:
+        """Doch nicht gefahren, oder die Meldung über den Eintrag ist gelesen"""
+        with db.connect() as conn:
+            if not checkins.remove(conn, user.id, checkin_id):
+                raise HTTPException(404, "Diese Fahrt ist schon erledigt")
+
+    @app.post("/api/checkins/{checkin_id}/arrival")
+    def api_arrival(user: User, checkin_id: int, body: ArrivalIn) -> dict:
+        with db.connect() as conn:
+            r = checkins.answer(conn, user.id, checkin_id, body.arrival, clock.now())
+            if r is None:
+                raise HTTPException(404, "Diese Fahrt ist schon erledigt")
+            return r
 
     @app.get("/api/corrections")
     def api_corrections(user: User) -> list[dict]:

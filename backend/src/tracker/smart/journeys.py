@@ -448,11 +448,15 @@ def trip_key(route: Route, first: Run) -> str:
     return "-".join(map(str, route.key)) + f".{first.id}"
 
 
-def snapshot(trip: Trip) -> dict:
-    """Alles, was Prüfliste, Monat und Antrag brauchen, ohne Verweise auf Fahrten"""
-    assert trip.end is not None
-    n = trip.end + 1
-    planned, actual = trip.planned[:n], trip.actual[:n]
+def snapshot(trip: Trip, used: list[Run] | None = None) -> dict:
+    """Alles, was Prüfliste, Monat und Antrag brauchen, ohne Verweise auf Fahrten. `used`: die Züge, mit denen
+    man nach eigener Angabe bis zum Ziel kam, auch über einen anderen Weg."""
+    if used is None:
+        assert trip.end is not None
+        n = trip.end + 1
+        planned, actual = trip.planned[:n], trip.actual[:n]
+    else:
+        planned, actual = trip.planned, used
     legs = []
     for i, r in enumerate(actual):
         legs.append(
@@ -475,7 +479,7 @@ def snapshot(trip: Trip) -> dict:
         "actual_dep": _local(actual[0].actual_dep),
         "planned_arr": _local(planned[-1].planned_arr),
         "actual_arr": _local(actual[-1].actual_arr),
-        "arr_delay_min": trip.delay_min,
+        "arr_delay_min": delay_minutes(planned[-1].planned_arr, actual[-1].actual_arr),
         "cause_codes": sorted({c for r in [*planned, *actual] for c in r.cause_codes}),
         "planned": [
             {

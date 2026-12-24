@@ -95,8 +95,8 @@ export type Checkin = {
   to: Station;
   trip: LiveTrip;
   state: "active" | "ask" | "done";
-  /** bei "ask": Züge, mit denen man angekommen sein kann */
-  arrivals: { id: string; line: string; actual_arr: string }[];
+  /** bei "ask": womit man angekommen sein kann, je die ganze Zugkette (so steht sie dann im Antrag) */
+  arrivals: { id: string; lines: string[]; actual_arr: string }[];
 };
 
 /** Was die App nicht selbst wissen kann. Eine Antwort kann weitere Fragen eröffnen; ids sind je Fahrt eindeutig. */

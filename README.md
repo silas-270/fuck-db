@@ -20,7 +20,13 @@ Monorepo:
 - `frontend/`: Next.js + shadcn/ui, statisch exportiert, läuft auf GitHub Pages.
 
 Dashboard, drei Seiten:
-- **Prüfen** (`/`): Reisen, die am Ziel mindestens 20 min zu spät waren; ✓ legt sie in den Monatsspeicher, ✗ verwirft
+- **Tafel** (`/`): einchecken, während man fährt. Verbindung antippen, dann den Zug, in dem man sitzt; gefragt wird nur,
+  wenn mehrere Wege offen sind (`smart/live.py`). Darunter stehen die laufenden Fahrten mit erwarteter Verspätung.
+  Am Ziel (`smart/checkins.py`): ab 20 min automatisch in den Monat, darunter gelöscht. Fiel ein Zug aus oder ist ein
+  Anschluss verpasst oder knapp, fragt die Tafel, womit man angekommen ist. Was noch nicht auf der Tafel der Bahn steht
+  (über eine Stunde voraus), nimmt die App aus den letzten Wochen an; für eine neue Route mit Umstieg braucht sie dafür
+  einen Tag Vorlauf.
+- **Prüfliste** (nur noch im Backend, `/api/review`, bis es die Suche gibt): Reisen, die am Ziel mindestens 20 min zu spät waren; ✓ legt sie in den Monatsspeicher, ✗ verwirft
   sie, der Stift ändert geplante und genutzte Züge, Ein- oder Ausstieg. Eine Liste, neueste zuerst; was nur vielleicht
   so war (knappen Anschluss verpasst, auf den Zug gewartet …), kommt ganz am Ende hinter „Fahrt nicht dabei?“.
   Der KI-Knopf schlägt eine Auswahl daraus vor (`smart/recommend.py`).

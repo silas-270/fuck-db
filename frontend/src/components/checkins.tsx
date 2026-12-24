@@ -4,12 +4,13 @@ import * as React from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { X } from "lucide-react";
 
 import { api } from "@/lib/api";
 import { hm } from "@/lib/format";
 import type { Checkin } from "@/lib/types";
 import { shortName } from "@/components/connection-list";
-import { COUNTS, TripLine } from "@/components/live-trips";
+import { TripLine } from "@/components/live-trips";
 import { QuestionCard } from "@/components/trip-questions";
 import { Button } from "@/components/ui/button";
 
@@ -51,7 +52,7 @@ function useAction() {
   return { busy, run };
 }
 
-/** Einchecken und zurück zur Startseite, die dann die Fahrt zeigt */
+/** Einchecken und zurück zur Startseite, wo die Fahrt dann läuft */
 export function useCheckIn() {
   const router = useRouter();
   const { busy, run } = useAction();
@@ -62,20 +63,19 @@ export function useCheckIn() {
         method: "POST",
         body: JSON.stringify({ trip, answers }),
       });
-      // schon im Cache, bevor die Startseite aufgeht: sonst blitzt dort kurz die Auswahl auf
-      await mutate<Checkin[]>(
-        KEY,
-        (old) => [...(old ?? []).filter((x) => x.state !== "active"), c],
-        { revalidate: false },
-      );
+      // schon im Cache, bevor die Startseite aufgeht: sonst fehlt sie dort kurz
+      await mutate<Checkin[]>(KEY, (old) => [...(old ?? []), c], {
+        revalidate: false,
+      });
       router.push("/");
+      toast.success("Eingecheckt");
     });
   return { checkIn, busy };
 }
 
 /** Laufende Fahrt und offene Fragen. Was am Ziel von selbst eingetragen wurde, wird hier einmal gemeldet. */
 export function useCheckins() {
-  const { data, error } = useSWR<Checkin[]>(KEY, { refreshInterval: 30_000 });
+  const { data } = useSWR<Checkin[]>(KEY, { refreshInterval: 30_000 });
   const refresh = useRefresh();
   const told = React.useRef(new Set<number>());
 
@@ -94,50 +94,48 @@ export function useCheckins() {
   }, [data, refresh]);
 
   return {
-    loading: !data && !error,
-    active: data?.find((c) => c.state === "active"),
+    running: data?.filter((c) => c.state === "active") ?? [],
     open: data?.filter((c) => c.state === "ask") ?? [],
   };
+}
+
+/** Laufende Fahrten unter der Auswahl, mit der erwarteten Verspätung. Zu tun gibt es nichts: Am Ziel
+    werden sie eingetragen oder verschwinden. */
+export function RunningTrips({ items }: { items: Checkin[] }) {
+  if (!items.length) return null;
+  return (
+    <section className="pt-4">
+      <h2 className="mb-3 text-lg font-semibold">Eingecheckt</h2>
+      <ul className="grid gap-3 lg:grid-cols-2">
+        {items.map((c) => (
+          <li key={c.id} className="animate-flap rounded-xl bg-tafel pt-2">
+            <div className="flex items-center justify-between pr-1.5 pl-4 text-sm font-medium text-tafel-foreground/70 sm:pl-5">
+              nach {city(c.to.name)}
+              <Discard c={c} />
+            </div>
+            <div className="-mt-1">
+              <TripLine t={c.trip} />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
 function Discard({ c }: { c: Checkin }) {
   const { busy, run } = useAction();
   return (
-    <Button
-      variant="ghost"
-      className="text-muted-foreground"
-      busy={busy}
+    <button
+      type="button"
+      title="Doch nicht gefahren"
+      aria-label={`Doch nicht nach ${city(c.to.name)} gefahren`}
+      disabled={busy}
       onClick={() => run(() => api(`${KEY}/${c.id}`, { method: "DELETE" }))}
+      className="flex size-10 items-center justify-center rounded-lg text-current outline-none hover:text-tafel-foreground focus-visible:ring-[3px] focus-visible:ring-ring disabled:opacity-50"
     >
-      Doch nicht gefahren
-    </Button>
-  );
-}
-
-/** Eingecheckt: ersetzt die Startseite, bis man am Ziel ist. Zu tun gibt es nichts. */
-export function ActiveTrip({ c }: { c: Checkin }) {
-  const counts = (c.trip.delay_min ?? 0) >= COUNTS;
-  return (
-    <section className="mx-auto max-w-xl sm:pt-4">
-      <h1 className="mt-1 mb-6 text-3xl font-bold tracking-tight text-balance sm:mb-8 sm:text-4xl">
-        Du bist eingecheckt
-      </h1>
-      <div className="animate-flap rounded-2xl bg-tafel pt-5 pb-3 text-tafel-foreground">
-        <p className="px-4 text-[1.375rem] leading-tight font-semibold tracking-tight sm:px-5">
-          <span className="text-tafel-foreground/60">nach</span>{" "}
-          {city(c.to.name)}
-        </p>
-        <TripLine t={c.trip} />
-        {counts && (
-          <p className="px-4 pb-2 text-sm font-medium text-gelb sm:px-5">
-            Zählt voraussichtlich
-          </p>
-        )}
-      </div>
-      <div className="mt-3 flex justify-center">
-        <Discard c={c} />
-      </div>
-    </section>
+      <X className="size-4" />
+    </button>
   );
 }
 
@@ -171,16 +169,21 @@ function ArrivalQuestion({ c }: { c: Checkin }) {
           options: c.arrivals.map((a) => ({
             id: a.id,
             label: `an ${hm(a.actual_arr)}`,
-            lines: [a.line],
+            lines: a.lines,
           })),
         }}
         value={busy ? picked : undefined}
         disabled={busy}
         onPick={pick}
       >
-        <div className="mt-2 -mb-2 flex justify-center">
-          <Discard c={c} />
-        </div>
+        <Button
+          variant="ghost"
+          className="mx-auto mt-2 -mb-2 flex text-muted-foreground"
+          disabled={busy}
+          onClick={() => run(() => api(`${KEY}/${c.id}`, { method: "DELETE" }))}
+        >
+          Doch nicht gefahren
+        </Button>
       </QuestionCard>
     </div>
   );

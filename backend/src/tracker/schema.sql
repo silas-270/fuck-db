@@ -119,6 +119,22 @@ CREATE TABLE IF NOT EXISTS journeys (
     PRIMARY KEY (user_id, key)
 );
 
+-- Eingecheckte Fahrten (smart/checkins.py). route = Strecken der Route, planned = geplante Fahrten je Abschnitt
+-- (null: steht noch nicht auf der Tafel), stations = Start und Ziel, shown = letzter Stand für die Anzeige
+CREATE TABLE IF NOT EXISTS checkins (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    route TEXT NOT NULL,
+    first_run INTEGER NOT NULL,                  -- bewusst ohne Verweis: überlebt das Aufräumen
+    planned TEXT NOT NULL,
+    planned_dep TEXT NOT NULL,
+    stations TEXT NOT NULL,
+    shown TEXT NOT NULL,
+    state TEXT NOT NULL,                         -- active | ask (Frage am Ziel) | done (eingetragen, noch nicht gemeldet)
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS checkins_user ON checkins(user_id, state);
+
 -- Monatsspeicher: bestätigte Fälle als vollständiger Schnappschuss (keine Verweise auf runs)
 CREATE TABLE IF NOT EXISTS confirmed_cases (
     id INTEGER PRIMARY KEY,

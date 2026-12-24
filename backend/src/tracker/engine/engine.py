@@ -5,7 +5,8 @@ tick():
   2. Ingest    – passende Tafeleinträge (Linie + Fahrtrichtung) in runs/run_stops schreiben
   3. Bewerten  – Soll-Zeiten und Ankunft an B fortschreiben
   4. Abschluss – Fahrt endet mit echter Ankunft an B; danach Reisen über die Routen durchrechnen: am Ziel
-     >= 20 min zu spät -> Prüfliste (smart/journeys.py)
+     >= 20 min zu spät -> Prüfliste (smart/journeys.py). Eingecheckte Fahrten werden eingetragen oder
+     nachgefragt (smart/checkins.py)
   5. Anträge   – Monat mit erreichter Obergrenze oder abgelaufener Monat mit Anspruch: Antrag vorbereiten
   6. Aufräumen – geschlossene Fahrten auf A/B kürzen, nach 40 Tagen löschen
 """
@@ -23,7 +24,7 @@ from tracker.config import Settings
 from tracker.db import Database, dt, ts
 from tracker.engine.claims import update_claims
 from tracker.model import Kind, StopEvent, TimeType, Watch, coupled_through
-from tracker.smart import journeys
+from tracker.smart import checkins, journeys
 from tracker.source.base import AuthError, Source, SourceError
 
 log = logging.getLogger(__name__)
@@ -74,6 +75,7 @@ class Engine:
                     "SELECT DISTINCT user_id FROM watches WHERE active = 1 AND user_id IS NOT NULL"
                 ).fetchall():
                     rep.cases += journeys.refresh(conn, uid, now)
+                checkins.advance(conn, now)
             rep.claims = update_claims(conn, now)
             rep.purged = repo.purge(conn, now - self.s.purge_after)
             if rep.failed or rep.auth_error:

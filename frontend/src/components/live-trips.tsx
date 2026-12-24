@@ -7,8 +7,8 @@ import { useRouter } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 
 import { hm } from "@/lib/format";
-import { lineColor } from "@/lib/look";
 import { cn } from "@/lib/utils";
+import { lineColor } from "@/lib/look";
 import type { LiveTrip, Routes, Station } from "@/lib/types";
 import { ErrorNotice } from "@/components/board";
 import { useCheckIn } from "@/components/checkins";
@@ -121,7 +121,7 @@ function Direction({
   );
 }
 
-export const COUNTS = 20; // ab so vielen Minuten am Ziel zählt die Fahrt (claim.py: MIN_CASE_MIN)
+const COUNTS = 20; // ab so vielen Minuten am Ziel zählt die Fahrt (claim.py: MIN_CASE_MIN)
 
 function TripRow({
   t,
@@ -162,9 +162,9 @@ export function TripLine({ t }: { t: LiveTrip }) {
           className="absolute top-0 flex h-7 gap-1"
           style={{ left: at, transform: `translateX(-${at})` }}
         >
-          {t.trains.map((x) => (
+          {t.trains.map((x, i) => (
             <span
-              key={x.line}
+              key={i}
               className={cn(
                 "flex items-center rounded-md px-1.5 text-xs text-white sm:px-2 sm:text-sm",
                 x.cancelled && "line-through decoration-2",
@@ -175,7 +175,7 @@ export function TripLine({ t }: { t: LiveTrip }) {
                   : lineColor(x.line),
               }}
             >
-              {x.line}
+              {x.line.replace(/\s+/g, "")}
               {x.cancelled && <span className="sr-only"> fällt aus</span>}
             </span>
           ))}

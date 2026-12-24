@@ -752,19 +752,19 @@ function arrive(c: Checkin, delay: number, line: string): Checkin | null {
   return { ...c, state: "done", arrivals: [], trip: { ...c.trip, delay_min: delay } };
 }
 
-/** Der Zug, der am Ziel ankommt */
-const lastLine = (c: Checkin) =>
-  waysBetween(c.from.eva, c.to.eva)[0]?.lines.at(-1)?.[0] ?? "RE";
+/** Züge bis zum Ziel, je Abschnitt einer */
+const chainOf = (c: Checkin) =>
+  waysBetween(c.from.eva, c.to.eva)[0]?.lines.map((l) => l[0] ?? "RE") ?? ["RE"];
+const lastLine = (c: Checkin) => chainOf(c).at(-1)!;
 
 /** Anschluss verpasst oder Zug ausgefallen: Die App weiß nicht, womit man angekommen ist */
 function askArrival(c: Checkin): Checkin {
-  const line = lastLine(c);
   return {
     ...c,
     state: "ask",
     arrivals: [6, 60].map((min) => ({
       id: String(min),
-      line,
+      lines: chainOf(c),
       actual_arr: later(c.trip.planned_arr, min),
     })),
   };
@@ -1114,7 +1114,14 @@ export async function mockApi<T>(
       state: "active",
       arrivals: [],
     };
-    saveCheckins([...loadCheckins().filter((x) => x.state !== "active"), c]);
+    const clash = loadCheckins().some(
+      (x) =>
+        x.state === "active" &&
+        x.trip.planned_dep < c.trip.planned_arr &&
+        c.trip.planned_dep < x.trip.planned_arr,
+    );
+    if (clash) throw new ApiError(409, "Für diese Zeit läuft schon eine Fahrt");
+    saveCheckins([...loadCheckins(), c]);
     return c as T;
   }
   if ((m = route.match(/^DELETE \/api\/checkins\/(\d+)$/))) {
@@ -1130,7 +1137,7 @@ export async function mockApi<T>(
     const delay = Math.round(
       (Date.parse(a.actual_arr) - Date.parse(c.trip.planned_arr)) / MIN,
     );
-    arrive(c, delay, a.line);
+    arrive(c, delay, lastLine(c));
     saveCheckins(loadCheckins().filter((x) => x.id !== id));
     return { delay_min: delay, counts: delay >= 20 } as T;
   }

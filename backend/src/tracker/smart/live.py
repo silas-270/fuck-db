@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 
@@ -235,15 +235,18 @@ def _common(trips: list[Trip]) -> int:
     return n
 
 
-def _split(trips: list[Trip], now: datetime, minor: bool) -> list[Group]:
+Late = Callable[[Trip], bool]
+
+
+def _split(trips: list[Trip], now: datetime, late: Late) -> list[Group]:
     """Solange man auf dem gemeinsamen Stück ist, eine Zeile; danach sitzt man je Weg in einem anderen Zug"""
     n = _common(trips)
     if len(trips) == 1 or all(max(_position(t, now)) < n for t in trips):
-        return [Group(trips, n, minor)]
+        return [Group(trips, n, all(late(t) for t in trips))]
     by_next: dict[int, list[Trip]] = {}
     for t in trips:
         by_next.setdefault(t.route.key[n], []).append(t)
-    return [g for part in by_next.values() for g in _split(part, now, minor)]
+    return [g for part in by_next.values() for g in _split(part, now, late)]
 
 
 def groups(conn: sqlite3.Connection, user_id: int, a: str, b: str, now: datetime) -> list[Group]:
@@ -252,32 +255,34 @@ def groups(conn: sqlite3.Connection, user_id: int, a: str, b: str, now: datetime
     if not routes:
         return []
     tt = timetable(conn, user_id, now - BACK, now)
+    starts, late = _starts(tt, routes, now - BACK, now + BEFORE)
     out = []
-    for trips, minor in _starts(tt, routes, now - BACK, now + BEFORE):
+    for trips in starts:
         under_way = [t for t in trips if now <= _end(t) + AFTER]
-        if under_way and not (minor and trips[0].first.dep > now):
-            out += _split(under_way, now, minor)
-    return _sorted(out)
+        if under_way:
+            out += _split(under_way, now, late)
+    return _sorted([g for g in out if not (g.minor and g.trips[0].first.dep > now)])
 
 
-def groups_on(
+def trips_on(
     conn: sqlite3.Connection, user_id: int, a: str, b: str, day: date, now: datetime
 ) -> tuple[Timetable, list[Group]]:
-    """Alles, was an diesem Tag losfuhr"""
+    """Alles, was an diesem Tag losfuhr, je Weg einzeln"""
     routes = ways(conn, user_id, a, b)
     start = to_berlin(now).replace(year=day.year, month=day.month, day=day.day, hour=0, minute=0, second=0)
     start = start.replace(microsecond=0)
     until = min(now, start + timedelta(days=1) - timedelta(seconds=1))
     tt = timetable(conn, user_id, start, now, timedelta(days=1) + BACK)
-    return tt, _sorted([Group(t, _common(t), minor) for t, minor in _starts(tt, routes, start, until)])
+    starts, late = _starts(tt, routes, start, until)
+    return tt, _sorted([Group([t], len(t.route.key), late(t)) for trips in starts for t in trips])
 
 
 def _sorted(out: list[Group]) -> list[Group]:
     return sorted(out, key=lambda g: (g.trips[0].first.planned_dep, min(_arr(t) for t in g.trips)))
 
 
-def _starts(tt: Timetable, routes: list[Route], lo: datetime, hi: datetime) -> list[tuple[list[Trip], bool]]:
-    """Je erstem Zug alle Wege, dazu ob ein späterer Zug auf jedem davon mindestens so gut war"""
+def _starts(tt: Timetable, routes: list[Route], lo: datetime, hi: datetime) -> tuple[list[list[Trip]], Late]:
+    """Je erstem Zug alle Wege, dazu die Frage, ob ein späterer Zug mindestens so gut war"""
     trips = []
     for route in routes:
         for first in tt.window(route.edges[0].watch_id, lo, hi):
@@ -286,7 +291,7 @@ def _starts(tt: Timetable, routes: list[Route], lo: datetime, hi: datetime) -> l
                 if _full(trip):
                     trips.append(trip)
 
-    def worse(t: Trip) -> bool:
+    def late(t: Trip) -> bool:
         return any(
             not _same_start(t, o) and o.first.planned_dep > t.first.planned_dep and _arr(o) <= _arr(t)
             for o in trips
@@ -300,7 +305,7 @@ def _starts(tt: Timetable, routes: list[Route], lo: datetime, hi: datetime) -> l
                 break
         else:
             by_first.append([t])
-    return [(g, all(worse(t) for t in g)) for g in by_first]
+    return by_first, late
 
 
 def _same_start(a: Trip, b: Trip) -> bool:
@@ -384,4 +389,4 @@ def find(conn: sqlite3.Connection, user_id: int, trip_id: str, now: datetime) ->
     r = conn.execute("SELECT planned_start FROM runs WHERE id = ?", (run,)).fetchone()
     if r is None or r["planned_start"] is None:
         return None
-    return pick(groups_on(conn, user_id, a, b, to_berlin(dt(r["planned_start"])).date(), now)[1])
+    return pick(trips_on(conn, user_id, a, b, to_berlin(dt(r["planned_start"])).date(), now)[1])

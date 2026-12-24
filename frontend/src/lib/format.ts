@@ -34,6 +34,20 @@ export const dateTime = (s?: string | null) =>
 export const serviceDate = (d: string) =>
   dateFmt.format(new Date(`${d}T12:00:00Z`)).replace("., ", " ");
 
+/** Heute in Berlin als "2026-12-07" */
+export const today = () =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(new Date());
+
+export function shiftDay(d: string, by: number): string {
+  const x = new Date(`${d}T12:00:00Z`);
+  x.setUTCDate(x.getUTCDate() + by);
+  return x.toISOString().slice(0, 10);
+}
+
+/** "Heute", "Gestern", sonst wie serviceDate */
+export const dayLabel = (d: string, now: string) =>
+  d === now ? "Heute" : d === shiftDay(now, -1) ? "Gestern" : serviceDate(d);
+
 /** "2026-12" -> "Dezember 2026" */
 export const monthLabel = (m: string) =>
   monthFmt.format(new Date(`${m}-01T00:00:00Z`));

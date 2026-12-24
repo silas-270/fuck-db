@@ -2,13 +2,14 @@
 
 import * as React from "react";
 import useSWR, { useSWRConfig } from "swr";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { X } from "lucide-react";
 
 import { api } from "@/lib/api";
-import { hm } from "@/lib/format";
-import type { Checkin } from "@/lib/types";
+import { dayLabel, hm, today } from "@/lib/format";
+import type { CheckedIn, Checkin } from "@/lib/types";
 import { shortName } from "@/components/connection-list";
 import { TripLine } from "@/components/live-trips";
 import { QuestionCard } from "@/components/trip-questions";
@@ -20,6 +21,11 @@ const city = (name: string) => shortName(name, []);
 const failed = (e: unknown) =>
   toast.error("Hat nicht geklappt", { description: (e as Error).message });
 
+function tell(r: { delay_min: number; counts: boolean }) {
+  if (r.counts) toast.success(`+${r.delay_min} eingetragen`);
+  else toast(`Nur ${r.delay_min} min zu spät, das zählt nicht`);
+}
+
 /** Alles neu laden, was an einer Fahrt hängt: sie selbst, Monat und Antrag */
 function useRefresh() {
   const { mutate } = useSWRConfig();
@@ -28,7 +34,7 @@ function useRefresh() {
       mutate(
         (k) =>
           typeof k === "string" &&
-          /^\/api\/(checkins|delays|claim|status)/.test(k),
+          /^\/api\/(checkins|delays|claim|status|past|live)/.test(k),
       ),
     [mutate],
   );
@@ -52,23 +58,32 @@ function useAction() {
   return { busy, run };
 }
 
-/** Einchecken und zurück zur Startseite, wo die Fahrt dann läuft */
+/** Einchecken und zurück zur Startseite, wo die Fahrt dann läuft oder noch eine Frage hat. Eine vergangene
+    Fahrt, bei der alles klar ist, steht gleich im Monat. */
 export function useCheckIn() {
   const router = useRouter();
+  const pathname = usePathname();
   const { busy, run } = useAction();
   const { mutate } = useSWRConfig();
   const checkIn = (trip: string, answers: Record<string, string> = {}) =>
     run(async () => {
-      const c = await api<Checkin>(KEY, {
+      const { checkin: c, result } = await api<CheckedIn>(KEY, {
         method: "POST",
         body: JSON.stringify({ trip, answers }),
       });
+      if (result) {
+        tell(result);
+        // In der Suche bleibt man: Vielleicht fehlt noch eine
+        if (!pathname.startsWith("/suche")) router.push("/");
+        return;
+      }
+      if (!c) return;
       // schon im Cache, bevor die Startseite aufgeht: sonst fehlt sie dort kurz
       await mutate<Checkin[]>(KEY, (old) => [...(old ?? []), c], {
         revalidate: false,
       });
       router.push("/");
-      toast.success("Eingecheckt");
+      if (c.state === "active") toast.success("Eingecheckt");
     });
   return { checkIn, busy };
 }
@@ -147,6 +162,7 @@ export function ArrivalQuestions({ items }: { items: Checkin[] }) {
 function ArrivalQuestion({ c }: { c: Checkin }) {
   const { busy, run } = useAction();
   const [picked, setPicked] = React.useState<string>();
+  const day = c.trip.planned_dep.slice(0, 10);
   const pick = (arrival: string) => {
     setPicked(arrival);
     return run(async () => {
@@ -154,9 +170,7 @@ function ArrivalQuestion({ c }: { c: Checkin }) {
         `${KEY}/${c.id}/arrival`,
         { method: "POST", body: JSON.stringify({ arrival }) },
       );
-      if (r.counts)
-        toast.success(`+${r.delay_min} nach ${city(c.to.name)} eingetragen`);
-      else toast(`Nur ${r.delay_min} min zu spät, das zählt nicht`);
+      tell(r);
     });
   };
   return (
@@ -165,7 +179,7 @@ function ArrivalQuestion({ c }: { c: Checkin }) {
         q={{
           id: String(c.id),
           text: `Mit welchem Zug warst du in ${city(c.to.name)}?`,
-          note: `Geplant ${hm(c.trip.planned_dep)} – ${hm(c.trip.planned_arr)}`,
+          note: `${day === today() ? "" : `${dayLabel(day, today())}, `}geplant ${hm(c.trip.planned_dep)} – ${hm(c.trip.planned_arr)}`,
           options: c.arrivals.map((a) => ({
             id: a.id,
             label: `an ${hm(a.actual_arr)}`,
@@ -176,14 +190,21 @@ function ArrivalQuestion({ c }: { c: Checkin }) {
         disabled={busy}
         onPick={pick}
       >
-        <Button
-          variant="ghost"
-          className="mx-auto mt-2 -mb-2 flex text-muted-foreground"
-          disabled={busy}
-          onClick={() => run(() => api(`${KEY}/${c.id}`, { method: "DELETE" }))}
-        >
-          Doch nicht gefahren
-        </Button>
+        <div className="mt-2 -mb-2 flex flex-wrap justify-center gap-x-2">
+          <Button asChild variant="ghost" className="text-muted-foreground">
+            <Link href={`/eintragen/?checkin=${c.id}`}>Anders</Link>
+          </Button>
+          <Button
+            variant="ghost"
+            className="text-muted-foreground"
+            disabled={busy}
+            onClick={() =>
+              run(() => api(`${KEY}/${c.id}`, { method: "DELETE" }))
+            }
+          >
+            Doch nicht gefahren
+          </Button>
+        </div>
       </QuestionCard>
     </div>
   );

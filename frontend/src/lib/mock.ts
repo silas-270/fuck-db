@@ -17,6 +17,7 @@ import type {
   LineGroup,
   LiveTrip,
   LiveTripDetail,
+  PastTrip,
   Question,
   Receipt,
   RouteIdea,
@@ -707,6 +708,7 @@ function liveTrip(from: string, to: string, dep: number): LiveTripDetail | null 
       delay_min: progress > 0 ? [0, 24, 63, 6][hour % 4] : null,
       progress,
       ask: questions.length > 0,
+      minor: false,
     },
   };
 }
@@ -718,11 +720,18 @@ const loadCheckins = (): Checkin[] =>
 const saveCheckins = (cs: Checkin[]) =>
   window.localStorage.setItem(CHECKIN_KEY, JSON.stringify(cs));
 
+const dayIn = (ms: number) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin" }).format(ms);
 const later = (iso: string, min: number) =>
   new Date(Date.parse(iso) + min * MIN).toISOString();
 
 /** Am Ziel: ab 20 min in den Monat, darunter ist die Fahrt vergessen (null) */
-function arrive(c: Checkin, delay: number, line: string): Checkin | null {
+function arrive(
+  c: Checkin,
+  delay: number,
+  line: string,
+  legs: JourneyLeg[] | null = null,
+): Checkin | null {
   if (delay < 20) return null;
   const { planned_dep, planned_arr } = c.trip;
   confirmed = [
@@ -745,7 +754,7 @@ function arrive(c: Checkin, delay: number, line: string): Checkin | null {
       cause_codes: [],
       exclusion_hints: [],
       coupled: [],
-      legs: null,
+      legs,
     },
     ...confirmed,
   ];
@@ -816,6 +825,31 @@ function live(from: string, to: string): LiveTrip[] {
       out.push(trip);
   }
   return out;
+}
+
+/** Suche: jede dritte Stunde des Tages eine Verspätung, dazwischen etwas, das nur vielleicht so war */
+function past(from: string, to: string, day: string): PastTrip[] {
+  const taken = confirmed.map((c) => c.planned_dep);
+  return waysBetween(from, to).flatMap((way, w) =>
+    [6, 9, 12, 15, 18].flatMap((hour, i) => {
+      const dep = iso(day, `${String(hour).padStart(2, "0")}:${from < to ? 20 : 42}`);
+      const planned_arr = later(dep, 200 + w * 30);
+      if (Date.parse(planned_arr) > Date.now() || (i + w) % 2) return [];
+      const planned_dep = new Date(dep).toISOString();
+      if (taken.includes(planned_dep)) return [];
+      return {
+        id: `past_${from}_${to}_${Date.parse(dep)}_${w}`,
+        planned_dep,
+        planned_arr,
+        trains: way.lines.map((l, k) => ({
+          line: l[0] ?? "RE",
+          cancelled: hour === 12 && k === 1,
+        })),
+        delay_min: hour === 18 ? null : 24 + hour * 3,
+        minor: hour === 18,
+      };
+    }),
+  );
 }
 
 // ---------- „Server“ ----------
@@ -1095,12 +1129,97 @@ export async function mockApi<T>(
       url.searchParams.get("to") ?? "",
     ) as T;
 
+  if (route === "GET /api/past")
+    return past(
+      url.searchParams.get("from") ?? "",
+      url.searchParams.get("to") ?? "",
+      url.searchParams.get("day") ?? "",
+    ) as T;
+
+  if (route === "POST /api/manual") {
+    const b = JSON.parse(String(init.body)) as {
+      day: string;
+      start: string;
+      steps: { line: string; dep: string; to: string; arr: string; delay_min: number | null }[];
+      planned_arr: string | null;
+      checkin: number | null;
+    };
+    const last = b.steps[b.steps.length - 1];
+    const planned_arr = iso(b.day, b.planned_arr ?? last.arr);
+    const at = later(iso(b.day, last.arr), last.delay_min ?? 0);
+    const delay = Math.round((Date.parse(at) - Date.parse(planned_arr)) / MIN);
+    if (/^IC/i.test(last.line))
+      throw new ApiError(
+        422,
+        `${last.line}: Im Fernverkehr gilt das Deutschlandticket nicht`,
+      );
+    let here = ST[b.start];
+    const legs = b.steps.map((s, i) => {
+      const leg: JourneyLeg = {
+        run_id: -(i + 1),
+        line: s.line,
+        train_number: "",
+        from_name: here.name,
+        to_name: ST[s.to].name,
+        planned_dep: iso(b.day, s.dep),
+        planned_arr: iso(b.day, s.arr),
+        actual_dep: null,
+        actual_arr: later(iso(b.day, s.arr), s.delay_min ?? 0),
+        arr_delay_min: s.delay_min,
+        through: false,
+      };
+      here = ST[s.to];
+      return leg;
+    });
+    const trip = {
+      id: "",
+      planned_dep: iso(b.day, b.steps[0].dep),
+      planned_arr,
+      trains: [],
+      delay_min: delay,
+      progress: 1,
+      ask: false,
+      minor: false,
+    };
+    arrive(
+      { id: 0, from: ST[b.start], to: here, trip, state: "active", arrivals: [] },
+      delay,
+      last.line,
+      legs,
+    );
+    saveCheckins(loadCheckins().filter((c) => c.id !== b.checkin));
+    return { delay_min: delay, month: b.day.slice(0, 7) } as T;
+  }
+
   if (route === "GET /api/checkins") return checkins() as T;
   if (route === "POST /api/checkins") {
     const b = JSON.parse(String(init.body)) as {
       trip: string;
       answers: Record<string, string>;
     };
+    if (b.trip.startsWith("past_")) {
+      const [, a, z, at] = b.trip.split("_");
+      const t = past(a, z, dayIn(Number(at))).find((x) => x.id === b.trip);
+      if (!t) throw new ApiError(404, "Diese Fahrt gibt es nicht mehr");
+      const c: Checkin = {
+        id: Date.now(),
+        from: ST[a],
+        to: ST[z],
+        trip: { ...t, progress: 1, ask: false },
+        state: "active",
+        arrivals: [],
+      };
+      if (t.delay_min === null || t.trains.some((x) => x.cancelled)) {
+        const asked = askArrival(c);
+        saveCheckins([...loadCheckins(), asked]);
+        return { checkin: asked, result: null } as T;
+      }
+      arrive(c, t.delay_min, lastLine(c));
+      return {
+        checkin: null,
+        result: { delay_min: t.delay_min, counts: true },
+      } as T;
+    }
     const [from, to, dep] = b.trip.split("-");
     const d = liveTrip(from, to, Number(dep));
     if (!d) throw new ApiError(404, "Diese Fahrt gibt es nicht mehr");
@@ -1122,7 +1241,7 @@ export async function mockApi<T>(
     );
     if (clash) throw new ApiError(409, "Für diese Zeit läuft schon eine Fahrt");
     saveCheckins([...loadCheckins(), c]);
-    return c as T;
+    return { checkin: c, result: null } as T;
   }
   if ((m = route.match(/^DELETE \/api\/checkins\/(\d+)$/))) {
     saveCheckins(loadCheckins().filter((c) => c.id !== Number(m![1])));

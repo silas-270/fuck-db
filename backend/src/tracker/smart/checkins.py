@@ -291,9 +291,10 @@ def past(conn: sqlite3.Connection, user_id: int, a: str, b: str, day: date, now:
     je Weg eine. `minor`: nur vielleicht (knappen Anschluss verpasst), oder kurz danach fuhr eine bessere."""
     routes = live.ways(conn, user_id, a, b)
     confirmed = [span(c) for c in repo.list_confirmed(conn, user_id)]
-    tt, found = live.groups_on(conn, user_id, a, b, day, now)
+    tt, found = live.trips_on(conn, user_id, a, b, day, now)
     out = []
-    for t, minor in ((t, g.minor) for g in found for t in g.trips):
+    for g in found:
+        (t,) = g.trips
         dep, due = t.first.planned_dep, t.planned[-1].planned_arr
         if not _over(t, now) or any(dep < hi and lo < due for lo, hi in confirmed):
             continue
@@ -306,12 +307,12 @@ def past(conn: sqlite3.Connection, user_id: int, a: str, b: str, day: date, now:
         trains = [r for i, r in enumerate(t.planned) if not i or not same_train(t.planned[i - 1], r)]
         out.append(
             {
-                "id": live.Group([t], len(t.route.key)).id,
+                "id": g.id,
                 "planned_dep": to_berlin(dep).isoformat(),
                 "planned_arr": to_berlin(due).isoformat(),
                 "trains": [{"line": r.line, "cancelled": r.dep_cancelled or r.arr_cancelled} for r in trains],
                 "delay_min": likely if likely >= MIN_CASE_MIN else None,
-                "minor": minor or likely < MIN_CASE_MIN,
+                "minor": g.minor or likely < MIN_CASE_MIN,
             }
         )
     return out

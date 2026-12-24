@@ -85,6 +85,20 @@ export type LiveTrip = {
   progress: number;
   /** Vor dem Einchecken ist noch etwas offen (LiveTripDetail.questions) */
   ask: boolean;
+  /** Schon abgefahren, aber ein späterer Zug war genauso früh da: steht hinten */
+  minor: boolean;
+};
+
+/** Vergangene Verbindung, die 20 min oder mehr zu spät gewesen sein kann */
+export type PastTrip = Pick<
+  LiveTrip,
+  "id" | "planned_dep" | "planned_arr" | "trains" | "delay_min" | "minor"
+>;
+
+/** Antwort aufs Einchecken. Ist die Fahrt schon vorbei und alles klar, gleich das Ergebnis. */
+export type CheckedIn = {
+  checkin: Checkin | null;
+  result: { delay_min: number; counts: boolean } | null;
 };
 
 /** Eingecheckte Fahrt: unterwegs, am Ziel mit offener Frage, oder eingetragen und noch nicht gesehen.

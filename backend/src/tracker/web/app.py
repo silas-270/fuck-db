@@ -423,10 +423,18 @@ def create_app(
 
     @app.get("/api/live")
     def api_live(user: User, a: Annotated[str, Query(alias="from")], b: Annotated[str, Query(alias="to")]):
-        """Verbindungen von Start bis Ziel (EVA), die gerade unterwegs sind, früheste Abfahrt zuerst"""
+        """Verbindungen von Start bis Ziel (EVA), die gerade unterwegs sind, früheste Abfahrt zuerst.
+        Ohne die, für deren Zeit schon eine Fahrt im Monat steht."""
         now = clock.now()
         with db.connect() as conn:
-            return [live.row(g, now) for g in live.groups(conn, user.id, a, b, now)]
+            rows = [live.row(g, now) for g in live.groups(conn, user.id, a, b, now)]
+            done = [claim.span(c) for c in repo.list_confirmed(conn, user.id)]
+        times = datetime.fromisoformat
+        return [
+            r
+            for r in rows
+            if not any(times(r["planned_dep"]) < hi and lo < times(r["planned_arr"]) for lo, hi in done)
+        ]
 
     @app.get("/api/live/trip")
     def api_live_trip(user: User, id: str) -> dict:

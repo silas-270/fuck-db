@@ -13,6 +13,7 @@ import type { LiveTrip, Routes, Station } from "@/lib/types";
 import { ErrorNotice } from "@/components/board";
 import { useCheckIn } from "@/components/checkins";
 import { connections, shortName } from "@/components/connection-list";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export function BackTitle({
@@ -62,6 +63,11 @@ export function LiveTrips({ from, to }: { from: string; to: string }) {
           {c.both && (
             <Direction from={c.to} to={c.from} name={shortName(c.from.name, names)} />
           )}
+          <Button asChild variant="outline" className="w-full sm:w-auto lg:justify-self-start">
+            <Link href={`/suche/?from=${c.from.eva}&to=${c.to.eva}`}>
+              Frühere Fahrt suchen
+            </Link>
+          </Button>
         </div>
       )}
     </section>
@@ -83,6 +89,9 @@ function Direction({
     `/api/live?from=${from.eva}&to=${to.eva}`,
     { refreshInterval: 30_000 },
   );
+  const [more, setMore] = React.useState(false);
+  const main = data?.filter((t) => !t.minor) ?? [];
+  const rest = (data?.length ?? 0) - main.length;
   return (
     <div>
       <h2 className="mb-3 text-lg font-semibold">
@@ -98,7 +107,7 @@ function Direction({
         <p className="text-sm text-muted-foreground">Gerade keiner unterwegs</p>
       ) : (
         <ul className="space-y-2.5">
-          {data.map((t, i) => (
+          {(more ? data : main).map((t, i) => (
             <li
               key={t.id}
               className="animate-flap"
@@ -115,6 +124,17 @@ function Direction({
               />
             </li>
           ))}
+          {rest > 0 && !more && (
+            <li>
+              <Button
+                variant="ghost"
+                className="w-full text-muted-foreground"
+                onClick={() => setMore(true)}
+              >
+                Nicht dabei? {rest} weitere
+              </Button>
+            </li>
+          )}
         </ul>
       )}
     </div>

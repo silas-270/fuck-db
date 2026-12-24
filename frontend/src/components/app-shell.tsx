@@ -84,7 +84,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {NAV.map((n) => {
             const active =
               norm(pathname) === norm(n.href) ||
-              (n.href === "/" && norm(pathname).startsWith("/unterwegs"));
+              (n.href === "/" &&
+                /^\/(unterwegs|suche|eintragen)/.test(norm(pathname)));
             return (
               <Link
                 key={n.href}

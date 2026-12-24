@@ -14,12 +14,12 @@ import {
 import type { LiveTripDetail, Question, Routes } from "@/lib/types";
 import { LineBadge } from "@/components/bits";
 import { ErrorNotice } from "@/components/board";
+import { useCheckIn } from "@/components/checkins";
 import { connections } from "@/components/connection-list";
 import { BackTitle, Loading, TripLine } from "@/components/live-trips";
 import { Button } from "@/components/ui/button";
 
-/** Je offene Frage eine Karte; eine Antwort kann darunter weitere eröffnen. „Weiter“ erst, wenn alles klar ist.
-    Gibt es nichts zu fragen, ist man sofort eingecheckt. */
+/** Je offene Frage eine Karte; eine Antwort kann darunter weitere eröffnen. „Weiter“ erst, wenn alles klar ist. */
 export function TripQuestions({ id }: { id: string }) {
   // Beim Antworten bleibt alles stehen: kein Neuladen im Hintergrund
   const { data, error, mutate } = useSWR<LiveTripDetail>(
@@ -28,8 +28,7 @@ export function TripQuestions({ id }: { id: string }) {
   );
   const { data: saved } = useSWR<Routes>("/api/routes");
   const [answers, setAnswers] = React.useState<Answers>({});
-  const [confirmed, setConfirmed] = React.useState(false);
-  const done = !!data && (confirmed || data.questions.length === 0);
+  const { checkIn, busy } = useCheckIn();
 
   // zurück zur Verbindung, so wie sie auf der Startseite steht
   const ends = data && [data.from.eva, data.to.eva];
@@ -44,7 +43,7 @@ export function TripQuestions({ id }: { id: string }) {
       <BackTitle
         href={c ? `/unterwegs/?from=${c.from.eva}&to=${c.to.eva}` : "/"}
       >
-        {done ? "Eingecheckt" : "Deine Fahrt"}
+        Deine Fahrt
       </BackTitle>
       {error && !data ? (
         <ul className="rounded-xl bg-card">
@@ -57,23 +56,20 @@ export function TripQuestions({ id }: { id: string }) {
           <div className="rounded-xl bg-tafel">
             <TripLine t={data.trip} />
           </div>
-          {/* TODO: eigener Screen nach dem Einchecken; gespeichert wird noch nichts */}
-          {!done &&
-            openQuestions(data.questions, answers).map((q) => (
-              <QuestionCard
-                key={q.id}
-                q={q}
-                value={answers[q.id]}
-                onPick={(o) =>
-                  setAnswers((a) => answer(data.questions, a, q, o))
-                }
-              />
-            ))}
-          {!done && allAnswered(data.questions, answers) && (
+          {openQuestions(data.questions, answers).map((q) => (
+            <QuestionCard
+              key={q.id}
+              q={q}
+              value={answers[q.id]}
+              onPick={(o) => setAnswers((a) => answer(data.questions, a, q, o))}
+            />
+          ))}
+          {allAnswered(data.questions, answers) && (
             <Button
               size="lg"
               className="w-full animate-flap"
-              onClick={() => setConfirmed(true)}
+              busy={busy}
+              onClick={() => checkIn(id, answers)}
             >
               Weiter
             </Button>
@@ -84,14 +80,18 @@ export function TripQuestions({ id }: { id: string }) {
   );
 }
 
-function QuestionCard({
+export function QuestionCard({
   q,
   value,
   onPick,
+  disabled,
+  children,
 }: {
   q: Question;
   value: string | undefined;
   onPick: (option: string) => void;
+  disabled?: boolean;
+  children?: React.ReactNode;
 }) {
   const title = React.useId();
   return (
@@ -102,12 +102,18 @@ function QuestionCard({
     >
       <h2 id={title} className="mb-3 text-lg font-semibold text-pretty">
         {q.text}
+        {q.note && (
+          <span className="block text-sm font-normal text-muted-foreground tabular-nums">
+            {q.note}
+          </span>
+        )}
       </h2>
       <div className="grid grid-cols-2 gap-2.5">
         {q.options.map((o) => (
           <button
             key={o.id}
             type="button"
+            disabled={disabled}
             aria-pressed={value === o.id}
             onClick={() => onPick(o.id)}
             className={cn(
@@ -133,6 +139,7 @@ function QuestionCard({
           </button>
         ))}
       </div>
+      {children}
     </div>
   );
 }

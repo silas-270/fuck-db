@@ -6,10 +6,12 @@ import { AlertTriangle } from "lucide-react";
 import { dateTime } from "@/lib/format";
 import { health, useStatus } from "@/components/app-shell";
 import { Banner } from "@/components/banner";
+import { ActiveTrip, ArrivalQuestions, useCheckins } from "@/components/checkins";
 import { ConnectionList } from "@/components/connection-list";
 
 export default function BoardPage() {
   const router = useRouter();
+  const { active, open, loading } = useCheckins();
   const { data: status } = useStatus();
   const h = status && health(status);
 
@@ -27,11 +29,17 @@ export default function BoardPage() {
         </Banner>
       )}
 
-      <ConnectionList
-        onPick={(c) =>
-          router.push(`/unterwegs/?from=${c.from.eva}&to=${c.to.eva}`)
-        }
-      />
+      <ArrivalQuestions items={open} />
+
+      {loading ? null : active ? (
+        <ActiveTrip c={active} />
+      ) : (
+        <ConnectionList
+          onPick={(c) =>
+            router.push(`/unterwegs/?from=${c.from.eva}&to=${c.to.eva}`)
+          }
+        />
+      )}
     </div>
   );
 }

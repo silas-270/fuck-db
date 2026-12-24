@@ -4,7 +4,13 @@ import * as React from "react";
 import { useSWRConfig } from "swr";
 import { FlaskConical, X } from "lucide-react";
 
-import { getScenario, isMock, setScenario, type Scenario } from "@/lib/mock";
+import {
+  getScenario,
+  isMock,
+  mockArrival,
+  setScenario,
+  type Scenario,
+} from "@/lib/mock";
 import { cn } from "@/lib/utils";
 
 /** Nur im Mock-Modus: Zustände umschalten, die sich gegenseitig ausschließen */
@@ -86,6 +92,29 @@ export function MockPanel() {
                 ? "bg-primary text-primary-foreground"
                 : "text-muted-foreground hover:text-foreground",
             )}
+          >
+            {l}
+          </button>
+        ))}
+      </div>
+      <p className="mb-1 text-xs text-muted-foreground">
+        Fahrt ans Ziel bringen
+      </p>
+      <div className="mb-3 grid grid-cols-3 gap-1 rounded-lg bg-field p-1">
+        {(
+          [
+            ["puenktlich", "+3"],
+            ["verspaetet", "+24"],
+            ["unklar", "Unklar"],
+          ] as const
+        ).map(([v, l]) => (
+          <button
+            key={v}
+            onClick={() => {
+              mockArrival(v);
+              mutate(() => true);
+            }}
+            className="h-7 rounded-md text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
           >
             {l}
           </button>

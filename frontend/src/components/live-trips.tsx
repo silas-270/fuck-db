@@ -11,6 +11,7 @@ import { lineColor } from "@/lib/look";
 import { cn } from "@/lib/utils";
 import type { LiveTrip, Routes, Station } from "@/lib/types";
 import { ErrorNotice } from "@/components/board";
+import { useCheckIn } from "@/components/checkins";
 import { connections, shortName } from "@/components/connection-list";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -77,6 +78,7 @@ function Direction({
   name: string;
 }) {
   const router = useRouter();
+  const { checkIn, busy } = useCheckIn();
   const { data, error, mutate } = useSWR<LiveTrip[]>(
     `/api/live?from=${from.eva}&to=${to.eva}`,
     { refreshInterval: 30_000 },
@@ -104,7 +106,12 @@ function Direction({
             >
               <TripRow
                 t={t}
-                onClick={() => router.push(`/unterwegs/fahrt/?id=${t.id}`)}
+                disabled={busy}
+                onClick={() =>
+                  t.ask
+                    ? router.push(`/unterwegs/fahrt/?id=${t.id}`)
+                    : checkIn(t.id)
+                }
               />
             </li>
           ))}
@@ -114,12 +121,21 @@ function Direction({
   );
 }
 
-const COUNTS = 20; // ab so vielen Minuten am Ziel zählt die Fahrt (claim.py: MIN_CASE_MIN)
+export const COUNTS = 20; // ab so vielen Minuten am Ziel zählt die Fahrt (claim.py: MIN_CASE_MIN)
 
-function TripRow({ t, onClick }: { t: LiveTrip; onClick: () => void }) {
+function TripRow({
+  t,
+  disabled,
+  onClick,
+}: {
+  t: LiveTrip;
+  disabled: boolean;
+  onClick: () => void;
+}) {
   return (
     <button
       type="button"
+      disabled={disabled}
       onClick={onClick}
       className="block w-full rounded-xl bg-tafel text-left outline-none transition hover:bg-[oklch(from_var(--tafel)_calc(l+0.04)_calc(c+0.01)_h)] focus-visible:ring-[3px] focus-visible:ring-ring active:scale-[0.98]"
     >

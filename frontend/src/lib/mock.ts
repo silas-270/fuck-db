@@ -5,6 +5,7 @@
 // langsam, Demo), schaltet das Mock-Feld unten links um.
 
 import type {
+  Checkin,
   Claim,
   Connections,
   Correction,
@@ -677,45 +678,23 @@ function liveTrip(from: string, to: string, dep: number): LiveTripDetail | null 
   let fork = 0;
   while (ways.every((w) => w.stops[fork + 1]?.eva === way.stops[fork + 1]?.eva) && fork < n) fork++;
   const open = ways.length > 1 && k < fork;
-  const forked = (id: string, later = 0): Question[] =>
-    !open
-      ? []
-      : [
-          {
-            id: `${id}weg`,
-            text: `Wie weiter ab ${way.stops[fork].name.replace(/ Hbf$/, "")}?`,
-            options: ways.map((w, i) => {
-              const via = w.stops.slice(fork + 1, -1).map((s) => s.name);
-              return {
-                id: String(i),
-                label: via.length ? `über ${via.join(", ")}` : "direkt",
-                lines: w.lines.slice(fork).map(lineOf),
-                planned_arr: new Date(arrOf(w) + later * MIN).toISOString(),
-              };
-            }),
-          },
-        ];
-  const legDep = dep + (k / n) * (arr - dep);
-  const at = (min: number) =>
-    new Date(legDep + min * MIN).toLocaleTimeString("de-DE", {
-      hour: "2-digit",
-      minute: "2-digit",
-      timeZone: "Europe/Berlin",
-    });
-  const questions: Question[] = cancelled
-    ? [
+  const questions: Question[] = !open
+    ? []
+    : [
         {
-          id: "ersatz",
-          text: `${trains[0].line} fällt aus. Womit bist du gefahren?`,
-          options: [30, 60].map((min, i) => ({
-            id: String(i),
-            label: `${at(min)} Uhr`,
-            lines: [way.lines[k][(hour + i) % way.lines[k].length]],
-            next: forked(`ersatz${i}-`, min),
-          })),
+          id: "weg",
+          text: `Wie weiter ab ${way.stops[fork].name.replace(/ Hbf$/, "")}?`,
+          options: ways.map((w, i) => {
+            const via = w.stops.slice(fork + 1, -1).map((s) => s.name);
+            return {
+              id: String(i),
+              label: via.length ? `über ${via.join(", ")}` : "direkt",
+              lines: w.lines.slice(fork).map(lineOf),
+              planned_arr: new Date(arrOf(w)).toISOString(),
+            };
+          }),
         },
-      ]
-    : forked("");
+      ];
   return {
     from: ST[from],
     to: ST[to],
@@ -727,8 +706,97 @@ function liveTrip(from: string, to: string, dep: number): LiveTripDetail | null 
       trains,
       delay_min: progress > 0 ? [0, 24, 63, 6][hour % 4] : null,
       progress,
+      ask: questions.length > 0,
     },
   };
+}
+
+// Eingecheckte Fahrten überstehen im Mock das Neuladen der Seite
+const CHECKIN_KEY = "tracker.mock.checkins";
+const loadCheckins = (): Checkin[] =>
+  JSON.parse(window.localStorage.getItem(CHECKIN_KEY) ?? "[]");
+const saveCheckins = (cs: Checkin[]) =>
+  window.localStorage.setItem(CHECKIN_KEY, JSON.stringify(cs));
+
+const later = (iso: string, min: number) =>
+  new Date(Date.parse(iso) + min * MIN).toISOString();
+
+/** Am Ziel: ab 20 min in den Monat, darunter ist die Fahrt vergessen (null) */
+function arrive(c: Checkin, delay: number, line: string): Checkin | null {
+  if (delay < 20) return null;
+  const { planned_dep, planned_arr } = c.trip;
+  confirmed = [
+    {
+      id: nextId++,
+      service_date: planned_dep.slice(0, 10),
+      line,
+      train_number: String(19000 + nextId),
+      origin: c.from.name,
+      destination: c.to.name,
+      from_eva: c.from.eva,
+      from_name: c.from.name,
+      to_eva: c.to.eva,
+      to_name: c.to.name,
+      planned_dep,
+      actual_dep: planned_dep,
+      planned_arr,
+      actual_arr: later(planned_arr, delay),
+      arr_delay_min: delay,
+      cause_codes: [],
+      exclusion_hints: [],
+      coupled: [],
+      legs: null,
+    },
+    ...confirmed,
+  ];
+  return { ...c, state: "done", arrivals: [], trip: { ...c.trip, delay_min: delay } };
+}
+
+/** Der Zug, der am Ziel ankommt */
+const lastLine = (c: Checkin) =>
+  waysBetween(c.from.eva, c.to.eva)[0]?.lines.at(-1)?.[0] ?? "RE";
+
+/** Anschluss verpasst oder Zug ausgefallen: Die App weiß nicht, womit man angekommen ist */
+function askArrival(c: Checkin): Checkin {
+  const line = lastLine(c);
+  return {
+    ...c,
+    state: "ask",
+    arrivals: [6, 60].map((min) => ({
+      id: String(min),
+      line,
+      actual_arr: later(c.trip.planned_arr, min),
+    })),
+  };
+}
+
+/** Mock-Feld: die laufende Fahrt sofort ans Ziel bringen */
+export function mockArrival(how: "puenktlich" | "verspaetet" | "unklar") {
+  saveCheckins(
+    loadCheckins().flatMap((c) =>
+      c.state !== "active"
+        ? [c]
+        : how === "unklar"
+          ? [askArrival(c)]
+          : (arrive(c, how === "verspaetet" ? 24 : 3, lastLine(c)) ?? []),
+    ),
+  );
+}
+
+function checkins(): Checkin[] {
+  const cs = loadCheckins().flatMap((c) => {
+    if (c.state !== "active") return [c];
+    const now = liveTrip(c.from.eva, c.to.eva, Date.parse(c.trip.planned_dep));
+    if (!now) return [];
+    const trip = { ...now.trip, planned_arr: c.trip.planned_arr };
+    const delay = trip.delay_min ?? 0;
+    if (Date.now() < Date.parse(later(trip.planned_arr, delay)))
+      return [{ ...c, trip }];
+    if (trip.trains.some((x) => x.cancelled)) return [askArrival({ ...c, trip })];
+    return arrive({ ...c, trip }, delay, lastLine(c)) ?? [];
+  });
+  saveCheckins(cs);
+  return cs;
 }
 
 /** Verbindungen, die gerade unterwegs sind: jede Stunde eine, von 10 min vor Abfahrt bis 30 min nach Ankunft */
@@ -1026,6 +1094,46 @@ export async function mockApi<T>(
       url.searchParams.get("from") ?? "",
       url.searchParams.get("to") ?? "",
     ) as T;
+
+  if (route === "GET /api/checkins") return checkins() as T;
+  if (route === "POST /api/checkins") {
+    const b = JSON.parse(String(init.body)) as {
+      trip: string;
+      answers: Record<string, string>;
+    };
+    const [from, to, dep] = b.trip.split("-");
+    const d = liveTrip(from, to, Number(dep));
+    if (!d) throw new ApiError(404, "Diese Fahrt gibt es nicht mehr");
+    const way = d.questions[0]?.options.find((o) => o.id === b.answers.weg);
+    const planned_arr = way?.planned_arr ?? d.trip.planned_arr;
+    const c: Checkin = {
+      id: Date.now(),
+      from: d.from,
+      to: d.to,
+      trip: { ...d.trip, planned_arr },
+      state: "active",
+      arrivals: [],
+    };
+    saveCheckins([...loadCheckins().filter((x) => x.state !== "active"), c]);
+    return c as T;
+  }
+  if ((m = route.match(/^DELETE \/api\/checkins\/(\d+)$/))) {
+    saveCheckins(loadCheckins().filter((c) => c.id !== Number(m![1])));
+    return undefined as T;
+  }
+  if ((m = route.match(/^POST \/api\/checkins\/(\d+)\/arrival$/))) {
+    const id = Number(m[1]);
+    const { arrival } = JSON.parse(String(init.body)) as { arrival: string };
+    const c = loadCheckins().find((x) => x.id === id);
+    const a = c?.arrivals.find((x) => x.id === arrival);
+    if (!c || !a) throw new ApiError(404, "Diese Fahrt ist schon erledigt");
+    const delay = Math.round(
+      (Date.parse(a.actual_arr) - Date.parse(c.trip.planned_arr)) / MIN,
+    );
+    arrive(c, delay, a.line);
+    saveCheckins(loadCheckins().filter((x) => x.id !== id));
+    return { delay_min: delay, counts: delay >= 20 } as T;
+  }
 
   if (route === "GET /api/live/trip") {
     const [from, to, dep] = (url.searchParams.get("id") ?? "").split("-");

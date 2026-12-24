@@ -83,12 +83,28 @@ export type LiveTrip = {
   delay_min: number | null;
   /** wie weit die Verbindung ist, 0 bis 1 */
   progress: number;
+  /** Vor dem Einchecken ist noch etwas offen (LiveTripDetail.questions) */
+  ask: boolean;
+};
+
+/** Eingecheckte Fahrt: unterwegs, am Ziel mit offener Frage, oder eingetragen und noch nicht gesehen.
+    Unter 20 min am Ziel verschwindet sie von selbst. */
+export type Checkin = {
+  id: number;
+  from: Station;
+  to: Station;
+  trip: LiveTrip;
+  state: "active" | "ask" | "done";
+  /** bei "ask": Züge, mit denen man angekommen sein kann */
+  arrivals: { id: string; line: string; actual_arr: string }[];
 };
 
 /** Was die App nicht selbst wissen kann. Eine Antwort kann weitere Fragen eröffnen; ids sind je Fahrt eindeutig. */
 export type Question = {
   id: string;
   text: string;
+  /** kleine Zeile unter der Frage */
+  note?: string;
   options: {
     id: string;
     label: string;

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { AlertTriangle } from "lucide-react";
 
 import { dateTime } from "@/lib/format";
@@ -8,6 +9,7 @@ import { Banner } from "@/components/banner";
 import { ConnectionList } from "@/components/connection-list";
 
 export default function BoardPage() {
+  const router = useRouter();
   const { data: status } = useStatus();
   const h = status && health(status);
 
@@ -25,7 +27,11 @@ export default function BoardPage() {
         </Banner>
       )}
 
-      <ConnectionList />
+      <ConnectionList
+        onPick={(c) =>
+          router.push(`/unterwegs/?from=${c.from.eva}&to=${c.to.eva}`)
+        }
+      />
     </div>
   );
 }

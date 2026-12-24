@@ -71,6 +71,41 @@ export type Routes = { routes: SavedRoute[]; suggestions: RouteIdea[] };
 
 export type Station = { eva: string; name: string };
 
+/** Eine Verbindung vom Start bis zum Ziel, die gerade unterwegs ist */
+export type LiveTrip = {
+  id: string;
+  planned_dep: string;
+  /** Sind noch mehrere Wege möglich: die früheste */
+  planned_arr: string;
+  /** Zug, in dem man auf dieser Verbindung gerade sitzt; am Umstieg der davor und der danach */
+  trains: { line: string; cancelled: boolean }[];
+  /** voraussichtliche Verspätung am Ziel; null = noch nicht bekannt */
+  delay_min: number | null;
+  /** wie weit die Verbindung ist, 0 bis 1 */
+  progress: number;
+};
+
+/** Was die App nicht selbst wissen kann. Eine Antwort kann weitere Fragen eröffnen; ids sind je Fahrt eindeutig. */
+export type Question = {
+  id: string;
+  text: string;
+  options: {
+    id: string;
+    label: string;
+    lines: string[];
+    /** Ankunft am Ziel, wenn sie von der Antwort abhängt */
+    planned_arr?: string;
+    next?: Question[];
+  }[];
+};
+
+export type LiveTripDetail = {
+  trip: LiveTrip;
+  from: Station;
+  to: Station;
+  questions: Question[];
+};
+
 export type LineGroup = {
   line_name: string;
   towards: string[];

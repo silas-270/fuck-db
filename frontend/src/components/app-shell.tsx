@@ -82,7 +82,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <TopBar>
         <nav className="flex items-center gap-0.5 sm:gap-1">
           {NAV.map((n) => {
-            const active = norm(pathname) === norm(n.href);
+            const active =
+              norm(pathname) === norm(n.href) ||
+              (n.href === "/" && norm(pathname).startsWith("/unterwegs"));
             return (
               <Link
                 key={n.href}

@@ -38,7 +38,7 @@ export function connections(routes: SavedRoute[]): Connection[] {
 }
 
 /** „Hbf“ nur, wenn die Liste noch einen anderen Bahnhof derselben Stadt hat (München Hbf und München Ost) */
-function shortName(name: string, all: string[]): string {
+export function shortName(name: string, all: string[]): string {
   const city = name.replace(/ Hbf$/, "");
   return all.some((n) => n !== name && n.startsWith(`${city} `)) ? name : city;
 }

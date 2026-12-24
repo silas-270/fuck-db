@@ -14,6 +14,9 @@ import type {
   JourneyEdit,
   JourneyLeg,
   LineGroup,
+  LiveTrip,
+  LiveTripDetail,
+  Question,
   Receipt,
   RouteIdea,
   SavedRoute,
@@ -634,6 +637,119 @@ function mkWatch(
   };
 }
 
+const MIN = 60_000;
+
+/** Wege von `from` nach `to`, in Fahrtrichtung */
+function waysBetween(from: string, to: string) {
+  return routes.flatMap((r) => {
+    const [a, b] = [r.stops[0].eva, r.stops[r.stops.length - 1].eva];
+    if (a === from && b === to) return [{ stops: r.stops, lines: r.lines }];
+    if (r.both && a === to && b === from)
+      return [{ stops: [...r.stops].reverse(), lines: [...r.lines].reverse() }];
+    return [];
+  });
+}
+
+/** Eine Verbindung mit Abfahrt `dep`. Die Stunde entscheidet, welcher Fall sie zeigt: Umstieg, Ausfall, normal. */
+function liveTrip(from: string, to: string, dep: number): LiveTripDetail | null {
+  const ways = waysBetween(from, to);
+  if (!ways.length) return null;
+  const now = Date.now();
+  const hour = Math.floor(dep / (60 * MIN));
+  const way = ways[hour % ways.length];
+  const n = way.lines.length;
+  const arrOf = (w: typeof way) =>
+    dep + ([0, 85, 130, 220, 206][w.lines.length] ?? 240) * MIN;
+  const arr = arrOf(way);
+  const progress = Math.min(1, Math.max(0, (now - dep) / (arr - dep)));
+  const lineOf = (lines: string[]) => lines[hour % lines.length] ?? "RE";
+  const cancelled = hour % 4 === 2;
+  const change = hour % 4 === 1 && n > 1 && progress > 0 && progress < 1;
+  const k = change // am Umstieg: der Zug danach
+    ? Math.min(n - 1, Math.max(1, Math.round(progress * n)))
+    : Math.min(n - 1, Math.floor(progress * n));
+  const trains = (change ? [k - 1, k] : [k]).map((i) => ({
+    line: lineOf(way.lines[i]),
+    cancelled,
+  }));
+
+  // Solange man noch auf dem gemeinsamen Stück ist, sind beide Wege möglich
+  let fork = 0;
+  while (ways.every((w) => w.stops[fork + 1]?.eva === way.stops[fork + 1]?.eva) && fork < n) fork++;
+  const open = ways.length > 1 && k < fork;
+  const forked = (id: string, later = 0): Question[] =>
+    !open
+      ? []
+      : [
+          {
+            id: `${id}weg`,
+            text: `Wie weiter ab ${way.stops[fork].name.replace(/ Hbf$/, "")}?`,
+            options: ways.map((w, i) => {
+              const via = w.stops.slice(fork + 1, -1).map((s) => s.name);
+              return {
+                id: String(i),
+                label: via.length ? `über ${via.join(", ")}` : "direkt",
+                lines: w.lines.slice(fork).map(lineOf),
+                planned_arr: new Date(arrOf(w) + later * MIN).toISOString(),
+              };
+            }),
+          },
+        ];
+  const legDep = dep + (k / n) * (arr - dep);
+  const at = (min: number) =>
+    new Date(legDep + min * MIN).toLocaleTimeString("de-DE", {
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "Europe/Berlin",
+    });
+  const questions: Question[] = cancelled
+    ? [
+        {
+          id: "ersatz",
+          text: `${trains[0].line} fällt aus. Womit bist du gefahren?`,
+          options: [30, 60].map((min, i) => ({
+            id: String(i),
+            label: `${at(min)} Uhr`,
+            lines: [way.lines[k][(hour + i) % way.lines[k].length]],
+            next: forked(`ersatz${i}-`, min),
+          })),
+        },
+      ]
+    : forked("");
+  return {
+    from: ST[from],
+    to: ST[to],
+    questions,
+    trip: {
+      id: `${from}-${to}-${dep}`,
+      planned_dep: new Date(dep).toISOString(),
+      planned_arr: new Date(open ? Math.min(...ways.map(arrOf)) : arr).toISOString(),
+      trains,
+      delay_min: progress > 0 ? [0, 24, 63, 6][hour % 4] : null,
+      progress,
+    },
+  };
+}
+
+/** Verbindungen, die gerade unterwegs sind: jede Stunde eine, von 10 min vor Abfahrt bis 30 min nach Ankunft */
+function live(from: string, to: string): LiveTrip[] {
+  const now = Date.now();
+  const out: LiveTrip[] = [];
+  for (let back = 6; back >= -1; back--) {
+    const d = new Date(now);
+    // Hin und zurück fahren nicht zur selben Minute
+    d.setHours(d.getHours() - back, from < to ? 20 : 42, 0, 0);
+    const trip = liveTrip(from, to, d.getTime())?.trip;
+    if (
+      trip &&
+      Date.parse(trip.planned_dep) <= now + 10 * MIN &&
+      Date.parse(trip.planned_arr) >= now - 30 * MIN
+    )
+      out.push(trip);
+  }
+  return out;
+}
+
 // ---------- „Server“ ----------
 
 function linesBetween(from: string, to: string): string[] | null {
@@ -903,6 +1019,19 @@ export async function mockApi<T>(
       JSON.parse(String(init.body)) as { price_cents: number }
     ).price_cents;
     return r as T;
+  }
+
+  if (route === "GET /api/live")
+    return live(
+      url.searchParams.get("from") ?? "",
+      url.searchParams.get("to") ?? "",
+    ) as T;
+
+  if (route === "GET /api/live/trip") {
+    const [from, to, dep] = (url.searchParams.get("id") ?? "").split("-");
+    const trip = liveTrip(from, to, Number(dep));
+    if (!trip) throw new ApiError(404, "Diese Fahrt gibt es nicht mehr");
+    return trip as T;
   }
 
   if (route === "GET /api/watches") return (sc.leer ? [] : watches()) as T;

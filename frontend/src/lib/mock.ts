@@ -90,6 +90,10 @@ const ST: Record<string, Station> = Object.fromEntries(
       ["8006024", "Murrhardt"],
       ["8000207", "Waiblingen"],
       ["8098096", "Stuttgart-Bad Cannstatt"],
+      ["8006331", "Wendlingen (Neckar)"],
+      ["8000170", "Ulm Hbf"],
+      ["8000249", "Memmingen"],
+      ["8000261", "München Hbf"],
     ] as const
   ).map(([eva, name]) => [eva, { eva, name }]),
 );
@@ -104,6 +108,11 @@ const NET: { a: string; b: string; lines: string[]; oneWay?: boolean }[] = [
   { a: "8000096", b: "8000085", lines: ["S1", "MEX16"] },
   { a: "8000141", b: "8000314", lines: ["MEX12", "RB12"] },
   { a: "8000157", b: "8004128", lines: ["S41", "RE8"] },
+  { a: "8000314", b: "8006331", lines: ["MEX12", "MEX18"] },
+  { a: "8006331", b: "8000170", lines: ["RE200"] },
+  { a: "8000170", b: "8000261", lines: ["RE9"] },
+  { a: "8000170", b: "8000249", lines: ["RE75"] },
+  { a: "8000249", b: "8000261", lines: ["RE96"] },
   // nur Richtung a -> b: zeigt beim Anlegen „kein direkter Nahverkehrszug“ für die Gegenrichtung
   { a: "8000096", b: "8006024", lines: ["MEX19"], oneWay: true },
 ];
@@ -571,6 +580,12 @@ export function mockFileUrl(path: string): string {
 }
 
 let routes: SavedRoute[] = [
+  // Reutlingen – München: direkt ab Ulm und über Memmingen
+  { id: 4, ...mkRoute(["8000314", "8006331", "8000170", "8000261"], true) },
+  {
+    id: 5,
+    ...mkRoute(["8000314", "8006331", "8000170", "8000249", "8000261"], true),
+  },
   { id: 1, ...mkRoute([S, O], true) },
   { id: 2, ...mkRoute([T, S, H], true) },
   { id: 3, ...mkRoute([T, "8000314", S, H], true) },

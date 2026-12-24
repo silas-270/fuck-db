@@ -9,7 +9,7 @@ import { CircleUserRound } from "lucide-react";
 import { minutesSince } from "@/lib/format";
 import type { Status } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { Board, BoardSkeleton, Count } from "@/components/board";
+import { Board, BoardSkeleton } from "@/components/board";
 import { LogoMark, Wordmark } from "@/components/logo";
 
 /** Seitenbreite: nutzt auch ein halbes Browserfenster ganz aus, bleibt auf großen Schirmen lesbar */
@@ -17,6 +17,7 @@ export const WIDTH = "mx-auto max-w-6xl px-4 sm:px-6 lg:px-8";
 
 const NAV = [
   { href: "/", label: "Tafel" },
+  { href: "/monat/", label: "Monat" },
   { href: "/strecken/", label: "Routen" },
 ];
 
@@ -95,9 +96,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 )}
               >
                 <span className="trim-caps">{n.label}</span>
-                {n.href === "/" && !!status?.review && (
-                  <Count n={status.review} />
-                )}
               </Link>
             );
           })}

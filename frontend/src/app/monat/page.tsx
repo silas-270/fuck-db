@@ -1,20 +1,28 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
 
-import { BoardSkeleton, Board } from "@/components/board";
+import { Board, BoardSkeleton } from "@/components/board";
+import { ClaimSection } from "@/components/claim-meter";
+import { MonthBoard } from "@/components/month-board";
 
-/** Die Monatsansicht ist jetzt Teil der Tafel; alte Links leiten weiter. */
-export default function MonthRedirect() {
-  const router = useRouter();
-  React.useEffect(() => {
-    const m = new URLSearchParams(window.location.search).get("month");
-    router.replace(m ? `/?month=${m}` : "/");
-  }, [router]);
+/** Der Monat: Stand des Antrags und die bestätigten Fahrten */
+export default function MonthPage() {
   return (
-    <Board title="Monat">
-      <BoardSkeleton rows={2} />
-    </Board>
+    <div className="space-y-6">
+      <h1 className="sr-only">Monat</h1>
+      <React.Suspense fallback={null}>
+        <ClaimSection />
+      </React.Suspense>
+      <React.Suspense
+        fallback={
+          <Board title="Bestätigt">
+            <BoardSkeleton rows={2} />
+          </Board>
+        }
+      >
+        <MonthBoard />
+      </React.Suspense>
+    </div>
   );
 }

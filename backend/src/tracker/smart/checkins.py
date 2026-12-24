@@ -122,12 +122,9 @@ def _still_planned(tt: Timetable, key: tuple[int, ...], ids: list[int | None]) -
     return ids
 
 
-def _clear(trip: Trip, transfer: timedelta = S.min_transfer) -> bool:
-    """Genau wie geplant gefahren, ohne dass man es anders hätte erleben können. `transfer`: so viel Zeit
-    muss an jedem Umstieg wirklich geblieben sein."""
+def _smooth(trip: Trip, transfer: timedelta) -> bool:
+    """Bis ans Ziel gekommen, und an jedem Umstieg blieb wirklich so viel Zeit"""
     if len(trip.actual) != len(trip.planned) or not trip.actual[-1].arrived:
-        return False
-    if any(a.id != p.id for a, p in zip(trip.actual, trip.planned, strict=True)):
         return False
     for before, after in zip(trip.actual, trip.actual[1:], strict=False):
         if same_train(before, after):
@@ -140,18 +137,25 @@ def _clear(trip: Trip, transfer: timedelta = S.min_transfer) -> bool:
     return True
 
 
+def _clear(trip: Trip) -> bool:
+    """Genau wie geplant gefahren, ohne dass man es anders hätte erleben können"""
+    same = [r.id for r in trip.actual] == [r.id for r in trip.planned]
+    return same and _smooth(trip, S.min_transfer)
+
+
 def _over(trip: Trip, now: datetime) -> bool:
     return trip.complete or now >= trip.planned[-1].planned_arr + GIVE_UP
 
 
 def _worth_asking(trip: Trip, chains: Iterable[list[Run]]) -> bool:
-    """Nur fragen, wenn die Antwort etwas ändert: Irgendeine muss 20 min bringen. Knapp, aber vermutlich
-    geklappt und pünktlich: auch nicht; wer doch hängen blieb, findet die Fahrt in der Suche."""
-    if _clear(trip, TIGHT) and trip.delay_min < MIN_CASE_MIN:
+    """Nur fragen, wenn die Antwort etwas ändert: Irgendeine muss 20 min bringen. War man mit dem jeweils
+    nächsten Zug vermutlich pünktlich, auch nicht; wer doch hängen blieb, findet die Fahrt in der Suche."""
+    if _smooth(trip, TIGHT) and trip.delay_min < MIN_CASE_MIN:
         return False
     due = trip.planned[-1].planned_arr
     late = [delay_minutes(due, c[-1].arr) >= MIN_CASE_MIN for c in chains]
-    return not late or any(late)
+    # Ohne Auswahl nur fragen, wenn auch die Ankunft fehlt: Dann hilft „Anders“
+    return any(late) or (not late and not trip.complete)
 
 
 def settle(conn: sqlite3.Connection, user_id: int, checkin_id: int, now: datetime) -> dict | None:
@@ -327,7 +331,10 @@ def listing(conn: sqlite3.Connection, user_id: int, now: datetime) -> list[dict]
             trip = _trip(conn, row, _timetable(conn, row, now))
             shown = live.view(trip, now) if trip else shown
         elif row["state"] == "ask":
-            for run_id, chain in _arrivals(conn, row, now)[1].items():
+            trip, found = _arrivals(conn, row, now)
+            if trip:  # der Plan kann sich noch geändert haben (`_still_planned`), gerechnet wird mit diesem
+                shown["planned_arr"] = to_berlin(trip.planned[-1].planned_arr).isoformat()
+            for run_id, chain in found.items():
                 lines = [r.line for i, r in enumerate(chain) if not i or not same_train(chain[i - 1], r)]
                 arrivals.append(
                     {"id": str(run_id), "lines": lines, "actual_arr": to_berlin(chain[-1].arr).isoformat()}

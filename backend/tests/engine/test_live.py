@@ -2,6 +2,7 @@
 
 Netz wie in test_journeys."""
 
+import json
 from datetime import timedelta
 
 import pytest
@@ -244,6 +245,30 @@ def test_tight_but_punctual_is_not_worth_a_question(h, net, week):  # noqa: F811
     # Wer doch hängen blieb, findet sie in der Suche
     (r,) = [r for r in past(h, net) if r["planned_dep"][11:16] == "06:00"]
     assert r["minor"] and r["delay_min"] is None
+
+
+def test_next_train_still_punctual_is_not_worth_a_question(h, net, week):  # noqa: F811
+    """Der RE 9 fällt aus, ein Ersatz fährt 10 min später: 10 min zu spät, egal womit man fuhr."""
+    week(cancelled=["900"])
+    h.world.train(net["re9"], "9001", on(7, 15))
+    night(h)
+    h.run_until(on(6, 10))
+    check_in(h, net)
+    h.run_until(on(9, 0))
+    assert mine(h) == [] and h.confirmed() == []
+
+
+def test_question_shows_the_plan_it_counts_with(h, net, week):  # noqa: F811
+    week(cancelled=["900"])
+    night(h)
+    h.run_until(on(6, 10))
+    cid = check_in(h, net)
+    h.run_until(on(9, 45))
+    with h.db.connect() as conn:
+        old = json.loads(conn.execute("SELECT shown FROM checkins").fetchone()[0])
+        conn.execute("UPDATE checkins SET shown = ?", (json.dumps({**old, "planned_arr": "x"}),))
+    (c,) = mine(h)
+    assert c["id"] == cid and c["trip"]["planned_arr"][11:16] == "08:31"
 
 
 def past(h, net, day=1):  # noqa: F811

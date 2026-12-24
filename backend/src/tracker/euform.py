@@ -126,9 +126,13 @@ def train_rows(c: dict) -> list[str]:
         op = f" ({x['operator']})" if x.get("operator") else ""
         return _train(x) + op
 
+    if not planned:  # von Hand eingetragen und anders gefahren als geplant
+        planned_rows = [f"    geplant: {c['to_name']} an {_hm(c['planned_arr'])}"]
+    else:
+        planned_rows = ["    geplant:"]
     return [
         *reason_row(c),
-        "    geplant:",
+        *planned_rows,
         *(
             f"      {train(x)}: {x['from_name']} {_hm(x['planned_dep'])} -> {x['to_name']} "
             f"{_hm(x['planned_arr'])}" + (" (ausgefallen)" if x.get("cancelled") else "")

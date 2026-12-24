@@ -2,7 +2,11 @@
 
 Beim Einchecken steht die geplante Verbindung fest, gegen ihre Ankunft zählt die Verspätung. Am Ziel:
   * alles nach Plan gefahren und jeder Umstieg klar geklappt: ab 20 min in den Monat, sonst vergessen
-  * unklar (Zug ausgefallen, Anschluss verpasst oder knapp, keine Meldung vom Ziel): fragen, nie raten
+  * unklar (Zug ausgefallen, Anschluss verpasst oder knapp, keine Meldung vom Ziel): fragen, nie raten. Aber
+    nur, wenn die Antwort etwas ändert (`_worth_asking`)
+
+Wer das Einchecken vergessen hat, sucht die Fahrt hinterher (`past`) und checkt nachträglich ein:
+derselbe Weg, nur steht das Ergebnis sofort fest (`settle`).
 """
 
 from __future__ import annotations
@@ -10,10 +14,11 @@ from __future__ import annotations
 import json
 import logging
 import sqlite3
-from datetime import datetime, timedelta
+from collections.abc import Iterable
+from datetime import date, datetime, timedelta
 
 from tracker import repo
-from tracker.claim import MIN_CASE_MIN
+from tracker.claim import MIN_CASE_MIN, span
 from tracker.clock import to_berlin
 from tracker.db import dt, ts
 from tracker.model import delay_minutes
@@ -25,6 +30,8 @@ log = logging.getLogger(__name__)
 
 GIVE_UP = timedelta(hours=3)  # so lange nach der geplanten Ankunft ohne Ergebnis: fragen
 MAX_ARRIVALS = 4
+TIGHT = timedelta(minutes=3)  # so ein Umstieg klappt meistens
+FORECAST = timedelta(minutes=5)  # so ungenau kann eine Prognose sein
 
 
 class Overlap(Exception):
@@ -101,12 +108,23 @@ def _trip(conn: sqlite3.Connection, row: sqlite3.Row, tt: Timetable) -> Trip | N
     first = next((r for r in near if r.id == row["first_run"]), None)
     if first is None:
         return None
-    trip = plan_trip(tt, route, first, planned=json.loads(row["planned"]))
+    trip = plan_trip(tt, route, first, planned=_still_planned(tt, key, json.loads(row["planned"])))
     return trip if len(trip.planned) == len(route.edges) else None
 
 
-def _clear(trip: Trip) -> bool:
-    """Genau wie geplant gefahren, ohne dass man es anders hätte erleben können"""
+def _still_planned(tt: Timetable, key: tuple[int, ...], ids: list[int | None]) -> list[int | None]:
+    """Fällt ein Zug seit Tagen aus (Baustelle), war er nie der Plan: ab dort neu planen. Sonst stünde eine
+    Ankunft im Antrag, die es laut Auskunft gar nicht mehr gab."""
+    for i, (watch_id, run_id) in enumerate(zip(key, ids, strict=False)):
+        run = next((r for r in tt.by_watch[watch_id] if r.id == run_id), None)
+        if run is not None and run.dropped:
+            return ids[:i]
+    return ids
+
+
+def _clear(trip: Trip, transfer: timedelta = S.min_transfer) -> bool:
+    """Genau wie geplant gefahren, ohne dass man es anders hätte erleben können. `transfer`: so viel Zeit
+    muss an jedem Umstieg wirklich geblieben sein."""
     if len(trip.actual) != len(trip.planned) or not trip.actual[-1].arrived:
         return False
     if any(a.id != p.id for a, p in zip(trip.actual, trip.planned, strict=True)):
@@ -114,9 +132,44 @@ def _clear(trip: Trip) -> bool:
     for before, after in zip(trip.actual, trip.actual[1:], strict=False):
         if same_train(before, after):
             continue
-        if not before.arrived or after.actual_dep is None or after.dep - before.arr < S.min_transfer:
+        # Manche Bahnhöfe melden nur eine Prognose: Die reicht, wenn reichlich Zeit war
+        need = transfer if before.arrived else transfer + FORECAST
+        # Ohne gemeldete Abfahrt gilt der Fahrplan: Früher fährt kein Zug los
+        if before.actual_arr is None or after.dep - before.arr < need:
             return False
     return True
+
+
+def _over(trip: Trip, now: datetime) -> bool:
+    return trip.complete or now >= trip.planned[-1].planned_arr + GIVE_UP
+
+
+def _worth_asking(trip: Trip, chains: Iterable[list[Run]]) -> bool:
+    """Nur fragen, wenn die Antwort etwas ändert: Irgendeine muss 20 min bringen. Knapp, aber vermutlich
+    geklappt und pünktlich: auch nicht; wer doch hängen blieb, findet die Fahrt in der Suche."""
+    if _clear(trip, TIGHT) and trip.delay_min < MIN_CASE_MIN:
+        return False
+    due = trip.planned[-1].planned_arr
+    late = [delay_minutes(due, c[-1].arr) >= MIN_CASE_MIN for c in chains]
+    return not late or any(late)
+
+
+def settle(conn: sqlite3.Connection, user_id: int, checkin_id: int, now: datetime) -> dict | None:
+    """Nachträglich eingecheckt: gleich auswerten. None: Die Fahrt läuft noch oder hat eine Frage offen,
+    sonst die Verspätung und ob sie zählt. Geht das Eintragen nicht, erfährt es der Nutzer."""
+    row = _get(conn, user_id, checkin_id)
+    trip = _trip(conn, row, _timetable(conn, row, now))
+    if trip is None or not _over(trip, now):
+        return None
+    if not _clear(trip):
+        _set(conn, checkin_id, state="ask")
+        return None
+    journey = snapshot(trip)
+    delay = journey["arr_delay_min"]
+    if delay >= MIN_CASE_MIN:
+        repo.confirm_journey(conn, user_id, journey, now)
+    remove(conn, user_id, checkin_id)
+    return {"delay_min": delay, "counts": delay >= MIN_CASE_MIN}
 
 
 def advance(conn: sqlite3.Connection, now: datetime) -> int:
@@ -148,8 +201,11 @@ def _advance(conn: sqlite3.Connection, row: sqlite3.Row, now: datetime) -> bool:
     if _clear(trip):
         _finish(conn, row, snapshot(trip), now)
         return True
-    if trip.complete or now >= trip.planned[-1].planned_arr + GIVE_UP:
-        _set(conn, row["id"], state="ask")
+    if _over(trip, now):
+        if _worth_asking(trip, _arrivals(conn, row, now)[1].values()):
+            _set(conn, row["id"], state="ask")
+        else:
+            remove(conn, row["user_id"], row["id"])
         return True
     return False
 
@@ -183,11 +239,13 @@ def _arrivals(
     zum selben Ziel. Was früher ankam als geplant oder viel zu spät, steht nicht zur Wahl."""
     tt = _timetable(conn, row, now)
     trip = _trip(conn, row, tt)
-    if trip is None:
-        return None, {}
+    return trip, _reached(tt, _routes(conn, row), trip) if trip else {}
+
+
+def _reached(tt: Timetable, routes: list[Route], trip: Trip) -> dict[int, list[Run]]:
     due = trip.planned[-1].planned_arr
     found: dict[int, list[Run]] = {}
-    for route in sorted(_routes(conn, row), key=lambda r: r.key != trip.route.key):
+    for route in sorted(routes, key=lambda r: r.key != trip.route.key):
         own = route.key == trip.route.key
         dep = trip.first.planned_dep
         starts = tt.window(route.key[0], dep, dep)
@@ -207,8 +265,7 @@ def _arrivals(
             chain = plan_trip(tt, route, first, planned=ids, actual=[None] * (n - 1) + [last.id]).actual
             if len(chain) == n and chain[-1].id == last.id and all(r.id > 0 for r in chain):
                 found[last.id] = chain
-    best = sorted(found.items(), key=lambda kv: kv[1][-1].arr)[:MAX_ARRIVALS]
-    return trip, dict(best)
+    return dict(sorted(found.items(), key=lambda kv: kv[1][-1].arr)[:MAX_ARRIVALS])
 
 
 def answer(
@@ -226,6 +283,38 @@ def answer(
     counts = _finish(conn, row, journey, now)
     remove(conn, user_id, checkin_id)  # beantwortet: keine Meldung mehr nötig
     return {"delay_min": delay_minutes(trip.planned[-1].planned_arr, chain[-1].arr), "counts": counts}
+
+
+# --- Suche ----------------------------------------------------------------------------------------
+def past(conn: sqlite3.Connection, user_id: int, a: str, b: str, day: date, now: datetime) -> list[dict]:
+    """Vergessene Fahrten eines Tages: Verbindungen, mit denen man 20 min oder mehr zu spät gewesen sein kann,
+    je Weg eine. `minor`: nur vielleicht (knappen Anschluss verpasst), oder kurz danach fuhr eine bessere."""
+    routes = live.ways(conn, user_id, a, b)
+    confirmed = [span(c) for c in repo.list_confirmed(conn, user_id)]
+    tt, found = live.groups_on(conn, user_id, a, b, day, now)
+    out = []
+    for t, minor in ((t, g.minor) for g in found for t in g.trips):
+        dep, due = t.first.planned_dep, t.planned[-1].planned_arr
+        if not _over(t, now) or any(dep < hi and lo < due for lo, hi in confirmed):
+            continue
+        likely = t.delay_min if t.complete and t.delay_min <= S.max_delay_min else 0
+        late = [likely]
+        if not _clear(t):
+            late += [delay_minutes(due, c[-1].arr) for c in _reached(tt, routes, t).values()]
+        if max(late) < MIN_CASE_MIN:
+            continue
+        trains = [r for i, r in enumerate(t.planned) if not i or not same_train(t.planned[i - 1], r)]
+        out.append(
+            {
+                "id": live.Group([t], len(t.route.key)).id,
+                "planned_dep": to_berlin(dep).isoformat(),
+                "planned_arr": to_berlin(due).isoformat(),
+                "trains": [{"line": r.line, "cancelled": r.dep_cancelled or r.arr_cancelled} for r in trains],
+                "delay_min": likely if likely >= MIN_CASE_MIN else None,
+                "minor": minor or likely < MIN_CASE_MIN,
+            }
+        )
+    return out
 
 
 # --- Anzeige --------------------------------------------------------------------------------------
@@ -248,7 +337,7 @@ def listing(conn: sqlite3.Connection, user_id: int, now: datetime) -> list[dict]
                 "id": row["id"],
                 "from": a,
                 "to": b,
-                "trip": {"id": str(row["id"]), "ask": False, **shown},
+                "trip": {"id": str(row["id"]), "ask": False, "minor": False, **shown},
                 "state": row["state"],
                 "arrivals": arrivals,
             }

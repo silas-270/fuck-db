@@ -1,10 +1,11 @@
 """Verbindungen, die gerade unterwegs sind: Auswahl beim Einchecken.
 
 Eine Verbindung ist die ganze Reise vom Start bis zum Ziel, wie in der Auskunft: ab jedem ersten Zug immer
-der nächste Anschluss. Wer später losfährt und nicht später ankommt, hat die bessere; die andere fällt weg.
+der nächste Anschluss. Wer später losfährt und nicht später ankommt, hat die bessere. Die andere steht erst
+zur Wahl, wenn sie abgefahren ist (es kann ja jemand drinsitzen), und dann nachrangig (`minor`).
 
-Die Tafeln reichen nur etwa eine Stunde voraus. Was danach fährt, wird aus den letzten Wochen übernommen
-(gleicher Wochentag, sonst ein Tag derselben Art). Solche angenommenen Züge haben eine negative id. Steht der
+Die Tafeln reichen nur etwa eine Stunde voraus. Was danach fährt, wird vom letzten Tag derselben Art
+(Werktag, Samstag, Sonntag) übernommen. Solche angenommenen Züge haben eine negative id. Steht der
 echte Zug auf der Tafel, ersetzt er die Annahme; fehlt er dort, gibt es ihn heute nicht. In einen Antrag
 kommen nur echte Fahrten.
 """
@@ -12,11 +13,13 @@ kommen nur echte Fahrten.
 from __future__ import annotations
 
 import sqlite3
+from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 
 from tracker.clock import to_berlin
+from tracker.db import dt
 from tracker.smart.journeys import (
     Run,
     S,
@@ -39,18 +42,35 @@ SAME = timedelta(minutes=30)  # derselbe Zug kann an verschiedenen Tagen etwas a
 
 
 # --- Fahrplan --------------------------------------------------------------------------------------------
+def _easter(year: int) -> date:
+    """Ostersonntag (Gauß/Butcher)"""
+    a, b, c = year % 19, year // 100, year % 100
+    h = (19 * a + b - b // 4 - (b - (b + 8) // 25 + 1) // 3 + 15) % 30
+    k = (32 + 2 * (b % 4) + 2 * (c // 4) - h - c % 4) % 7
+    m = (a + 11 * h + 22 * k) // 451
+    month, day = divmod(h + k - 7 * m + 114, 31)
+    return date(year, month, day + 1)
+
+
+def _kind(day: date) -> int:
+    """Mo–Fr 0, Sa 1, So 2. An bundesweiten Feiertagen fährt der Sonntagsfahrplan."""
+    if (day.month, day.day) in ((1, 1), (5, 1), (10, 3), (12, 25), (12, 26)):
+        return 2
+    if (day - _easter(day.year)).days in (
+        -2,
+        1,
+        39,
+        50,
+    ):  # Karfreitag, Ostermontag, Himmelfahrt, Pfingstmontag
+        return 2
+    return max(0, day.weekday() - 4)
+
+
 def _sources(day: date) -> list[date]:
-    """Tage, deren Fahrplan für `day` gelten dürfte, der beste zuerst"""
-
-    def kind(d: date) -> int:
-        return max(0, d.weekday() - 4)  # Mo–Fr, Sa, So
-
-    week = [day - timedelta(days=n) for n in range(1, 8)]
-    return [
-        *(day - timedelta(weeks=n) for n in range(1, 5)),
-        *(d for d in week if kind(d) == kind(day)),
-        *(d for d in week if kind(d) != kind(day)),
-    ]
+    """Tage, deren Fahrplan für `day` gelten dürfte, der beste zuerst: der jüngste derselben Art. Mit echten
+    Daten gemessen besser als derselbe Wochentag der Vorwoche, weil Baustellen den Fahrplan laufend ändern."""
+    before = [day - timedelta(days=n) for n in range(1, 15)]
+    return sorted(before, key=lambda d: _kind(d) != _kind(day))
 
 
 def _assumed(conn: sqlite3.Connection, user_id: int, days: Iterable[date], now: datetime) -> list[Run]:
@@ -101,32 +121,46 @@ def _assumed(conn: sqlite3.Connection, user_id: int, days: Iterable[date], now: 
     return out
 
 
-def _match(r: Run, assumed: list[Run]) -> Run | None:
-    near = [a for a in assumed if a.watch_id == r.watch_id and abs(a.planned_dep - r.planned_dep) <= SAME]
-    return next((a for a in near if a.numbers & r.numbers), None) or next(
-        (a for a in near if a.planned_dep == r.planned_dep and a.line == r.line), None
+def _match(r: Run, others: list[Run]) -> Run | None:
+    """Derselbe Zug auf derselben Strecke, einmal echt und einmal angenommen"""
+    near = [o for o in others if abs(o.planned_dep - r.planned_dep) <= SAME]
+    return next((o for o in near if o.numbers & r.numbers), None) or next(
+        (o for o in near if o.planned_dep == r.planned_dep and o.line == r.line), None
     )
 
 
-def timetable(conn: sqlite3.Connection, user_id: int, since: datetime, now: datetime) -> Timetable:
-    """Echte Fahrten ab `since` (höchstens einen Tag lang), dahinter der angenommene Fahrplan"""
-    until = min(now + AHEAD, since + S.longest)
+def _by_watch(runs: list[Run]) -> dict[int, list[Run]]:
+    out: dict[int, list[Run]] = defaultdict(list)
+    for r in runs:
+        out[r.watch_id].append(r)
+    return out
+
+
+def timetable(
+    conn: sqlite3.Connection,
+    user_id: int,
+    since: datetime,
+    now: datetime,
+    span: timedelta = S.longest,
+) -> Timetable:
+    """Echte Fahrten ab `since` (höchstens `span` lang), dahinter der angenommene Fahrplan"""
+    until = min(now + AHEAD, since + span)
     real = load_runs(conn, user_id, since, until)
     first, last = to_berlin(since).date(), to_berlin(until).date()
     days = [first + timedelta(days=n) for n in range((last - first).days + 1)]
     assumed = _assumed(conn, user_id, days, now)
-    runs = []
+    plan, there, runs = _by_watch(assumed), _by_watch(real), []
     for r in real:
         if r.has_dep and not r.has_arr:
             # Die Ankunft steht noch nicht auf der Tafel: planned_arr ist dann nur der letzte bekannte Halt
-            a = _match(r, assumed)
+            a = _match(r, plan[r.watch_id])
             if a is not None:
                 planned = r.planned_dep + (a.planned_arr - a.planned_dep)
                 late = max(timedelta(), r.dep - r.planned_dep)
                 r = replace(r, has_arr=True, planned_arr=planned, actual_arr=planned + late, arr_type=None)
         runs.append(r)
     ahead = [
-        a for a in assumed if now + BOARD < a.planned_dep <= until and not any(_match(r, [a]) for r in real)
+        a for a in assumed if now + BOARD < a.planned_dep <= until and _match(a, there[a.watch_id]) is None
     ]
     return Timetable(runs + ahead)
 
@@ -184,6 +218,7 @@ class Group:
 
     trips: list[Trip]
     depth: int  # so viele Abschnitte haben alle gemeinsam
+    minor: bool = False  # wer später losfuhr, war auch nicht später da
 
     @property
     def id(self) -> str:
@@ -200,25 +235,52 @@ def _common(trips: list[Trip]) -> int:
     return n
 
 
-def _split(trips: list[Trip], now: datetime) -> list[Group]:
+def _split(trips: list[Trip], now: datetime, minor: bool) -> list[Group]:
     """Solange man auf dem gemeinsamen Stück ist, eine Zeile; danach sitzt man je Weg in einem anderen Zug"""
     n = _common(trips)
     if len(trips) == 1 or all(max(_position(t, now)) < n for t in trips):
-        return [Group(trips, n)]
+        return [Group(trips, n, minor)]
     by_next: dict[int, list[Trip]] = {}
     for t in trips:
         by_next.setdefault(t.route.key[n], []).append(t)
-    return [g for part in by_next.values() for g in _split(part, now)]
+    return [g for part in by_next.values() for g in _split(part, now, minor)]
 
 
 def groups(conn: sqlite3.Connection, user_id: int, a: str, b: str, now: datetime) -> list[Group]:
+    """Was gerade unterwegs ist oder gleich losfährt"""
     routes = ways(conn, user_id, a, b)
     if not routes:
         return []
     tt = timetable(conn, user_id, now - BACK, now)
+    out = []
+    for trips, minor in _starts(tt, routes, now - BACK, now + BEFORE):
+        under_way = [t for t in trips if now <= _end(t) + AFTER]
+        if under_way and not (minor and trips[0].first.dep > now):
+            out += _split(under_way, now, minor)
+    return _sorted(out)
+
+
+def groups_on(
+    conn: sqlite3.Connection, user_id: int, a: str, b: str, day: date, now: datetime
+) -> tuple[Timetable, list[Group]]:
+    """Alles, was an diesem Tag losfuhr"""
+    routes = ways(conn, user_id, a, b)
+    start = to_berlin(now).replace(year=day.year, month=day.month, day=day.day, hour=0, minute=0, second=0)
+    start = start.replace(microsecond=0)
+    until = min(now, start + timedelta(days=1) - timedelta(seconds=1))
+    tt = timetable(conn, user_id, start, now, timedelta(days=1) + BACK)
+    return tt, _sorted([Group(t, _common(t), minor) for t, minor in _starts(tt, routes, start, until)])
+
+
+def _sorted(out: list[Group]) -> list[Group]:
+    return sorted(out, key=lambda g: (g.trips[0].first.planned_dep, min(_arr(t) for t in g.trips)))
+
+
+def _starts(tt: Timetable, routes: list[Route], lo: datetime, hi: datetime) -> list[tuple[list[Trip], bool]]:
+    """Je erstem Zug alle Wege, dazu ob ein späterer Zug auf jedem davon mindestens so gut war"""
     trips = []
     for route in routes:
-        for first in tt.window(route.edges[0].watch_id, now - BACK, now + BEFORE):
+        for first in tt.window(route.edges[0].watch_id, lo, hi):
             if first.id > 0 and first.serves and not first.dropped:
                 trip = plan_trip(tt, route, first)
                 if _full(trip):
@@ -232,16 +294,13 @@ def groups(conn: sqlite3.Connection, user_id: int, a: str, b: str, now: datetime
 
     by_first: list[list[Trip]] = []
     for t in trips:
-        if worse(t) or now > _end(t) + AFTER:
-            continue
         for g in by_first:
             if _same_start(g[0], t):
                 g.append(t)
                 break
         else:
             by_first.append([t])
-    out = [g for trips_ in by_first for g in _split(trips_, now)]
-    return sorted(out, key=lambda g: (g.trips[0].first.planned_dep, min(_arr(t) for t in g.trips)))
+    return [(g, all(worse(t) for t in g)) for g in by_first]
 
 
 def _same_start(a: Trip, b: Trip) -> bool:
@@ -258,7 +317,7 @@ def _end(trip: Trip) -> datetime:
 def row(g: Group, now: datetime) -> dict:
     best = min(g.trips, key=_arr)
     ask = len(g.trips) > 1
-    out = {"id": g.id, **view(best, now), "ask": ask}
+    out = {"id": g.id, **view(best, now), "ask": ask, "minor": g.minor}
     return out | {"delay_min": None} if ask else out  # hängt noch am Weg
 
 
@@ -304,16 +363,25 @@ def choose(trips: list[Trip], answers: dict[str, str]) -> Trip | None:
 
 
 def find(conn: sqlite3.Connection, user_id: int, trip_id: str, now: datetime) -> Group | None:
-    """Zeile zu einer id aus der Auswahl. Inzwischen kann man am Abzweig vorbei sein: dann alle Wege, die
-    zur alten Zeile gehören."""
+    """Zeile zu einer id aus der Auswahl oder der Suche. Inzwischen kann man am Abzweig vorbei sein: dann alle
+    Wege, die zur alten Zeile gehören."""
     a, _, rest = trip_id.partition("-")
     b, _, rest = rest.partition("-")
     run, _, prefix = rest.partition("-")
     key = prefix.split("_")
-    trips = [
-        t
-        for g in groups(conn, user_id, a, b, now)
-        for t in g.trips
-        if str(g.trips[0].first.id) == run and [str(w) for w in t.route.key[: len(key)]] == key
-    ]
-    return Group(trips, _common(trips)) if trips else None
+
+    def pick(found: list[Group]) -> Group | None:
+        trips = [
+            t
+            for g in found
+            for t in g.trips
+            if str(g.trips[0].first.id) == run and [str(w) for w in t.route.key[: len(key)]] == key
+        ]
+        return Group(trips, _common(trips)) if trips else None
+
+    if g := pick(groups(conn, user_id, a, b, now)):
+        return g
+    r = conn.execute("SELECT planned_start FROM runs WHERE id = ?", (run,)).fetchone()
+    if r is None or r["planned_start"] is None:
+        return None
+    return pick(groups_on(conn, user_id, a, b, to_berlin(dt(r["planned_start"])).date(), now)[1])

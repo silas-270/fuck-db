@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import re
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from itertools import zip_longest
 from typing import Annotated, Literal
 
@@ -22,7 +22,7 @@ from tracker.db import Database, dt
 from tracker.engine.claims import month_claim
 from tracker.mail import GmailMailer, Mailer, OutboxMailer
 from tracker.model import Kind, coupled_through, norm_line
-from tracker.smart import checkins, journeys, live, recommend
+from tracker.smart import checkins, journeys, live, manual, recommend
 from tracker.smart.suggest import MAX_STOPS, suggest_routes
 from tracker.source.base import Source, SourceError
 from tracker.web import auth, profile, send
@@ -76,6 +76,24 @@ class CheckinIn(BaseModel):
 
 class ArrivalIn(BaseModel):
     arrival: int
+
+
+class StepIn(BaseModel):
+    """Ein Zug: Linie, Zeiten laut Fahrplan (Ortszeit), Ausstieg (EVA), Verspätung bei der Ankunft"""
+
+    line: str = Field(min_length=1, max_length=20, pattern=r"\w")
+    dep: time
+    to: str
+    arr: time
+    delay_min: int | None = Field(default=None, ge=0, le=24 * 60)
+
+
+class ManualIn(BaseModel):
+    day: date
+    start: str  # EVA
+    steps: list[StepIn] = Field(min_length=1, max_length=10)
+    planned_arr: time | None = None  # nur, wenn man anders fuhr als geplant
+    checkin: int | None = None  # ersetzt diese eingecheckte Fahrt
 
 
 class CorrectionIn(BaseModel):
@@ -437,9 +455,50 @@ def create_app(
                 raise HTTPException(422, "Da ist noch eine Frage offen")
             try:
                 new = checkins.check_in(conn, user.id, trip, now)
-            except checkins.Overlap as e:
+                result = checkins.settle(conn, user.id, new, now)
+            except (checkins.Overlap, repo.DuplicateCase, repo.ClaimSent) as e:
                 raise HTTPException(409, str(e)) from e
-            return next(c for c in checkins.listing(conn, user.id, now) if c["id"] == new)
+            if result:
+                return {"checkin": None, "result": result}
+            c = next(c for c in checkins.listing(conn, user.id, now) if c["id"] == new)
+            return {"checkin": c, "result": None}
+
+    @app.get("/api/past")
+    def api_past(
+        user: User, a: Annotated[str, Query(alias="from")], b: Annotated[str, Query(alias="to")], day: date
+    ) -> list[dict]:
+        """Suche: verspätete Verbindungen eines Tages, die noch nicht im Monat stehen"""
+        now = clock.now()
+        with db.connect() as conn:
+            check_open(conn, user.id, day)
+            return checkins.past(conn, user.id, a, b, day, now)
+
+    def check_open(conn, uid: int, day: date) -> None:
+        if f"{day:%Y-%m}" in repo.sent_months(conn, uid):
+            raise HTTPException(409, "Der Antrag für diesen Monat ist schon verschickt")
+
+    @app.post("/api/manual")
+    def api_manual(user: User, body: ManualIn) -> dict:
+        """Fahrt von Hand eintragen, Zug für Zug"""
+        now = clock.now()
+        with db.connect() as conn:
+            check_open(conn, user.id, body.day)
+
+            def station(eva: str) -> tuple[str, str]:
+                name = repo.station_name(conn, eva)
+                if name is None:
+                    raise HTTPException(422, "Diesen Bahnhof gibt es nicht")
+                return eva, name
+
+            steps = [manual.Step(s.line, s.dep, station(s.to), s.arr, s.delay_min) for s in body.steps]
+            try:
+                j = manual.journey(body.day, station(body.start), steps, body.planned_arr, now)
+            except manual.Invalid as e:
+                raise HTTPException(422, str(e)) from e
+            confirm(conn, user.id, j)
+            if body.checkin is not None:
+                checkins.remove(conn, user.id, body.checkin)
+            return {"delay_min": j["arr_delay_min"], "month": j["planned_dep"][:7]}
 
     @app.delete("/api/checkins/{checkin_id}", status_code=204)
     def api_check_out(user: User, checkin_id: int) -> None:

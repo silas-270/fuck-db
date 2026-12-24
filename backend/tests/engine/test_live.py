@@ -217,7 +217,7 @@ def test_better_later_start_wins(h, net, week):  # noqa: F811
     h.run_until(on(5, 48))
     assert [g.trips[0].first.train_number for g in rows(h, net)] == ["118"]
     h.run_until(on(6, 5))
-    assert [g.trips[0].first.train_number for g in rows(h, net)] == ["120"]
+    assert [(g.trips[0].first.train_number, g.minor) for g in rows(h, net)] == [("118", True), ("120", False)]
 
 
 def test_no_two_trips_at_the_same_time(h, net, week):  # noqa: F811
@@ -231,6 +231,66 @@ def test_no_two_trips_at_the_same_time(h, net, week):  # noqa: F811
         assert not checkins.remove(conn, h.user_id + 1, first)
         assert checkins.remove(conn, h.user_id, first)
     check_in(h, net)
+
+
+def test_tight_but_punctual_is_not_worth_a_question(h, net, week):  # noqa: F811
+    """7 min Umstieg schrumpfen auf 3 und der Anschluss ist pünktlich: vermutlich geklappt, also Ruhe."""
+    week({"120": [0, 0, 4]})
+    night(h)
+    h.run_until(on(6, 10))
+    check_in(h, net)
+    h.run_until(on(9, 45))
+    assert mine(h) == [] and h.confirmed() == []
+    # Wer doch hängen blieb, findet sie in der Suche
+    (r,) = [r for r in past(h, net) if r["planned_dep"][11:16] == "06:00"]
+    assert r["minor"] and r["delay_min"] is None
+
+
+def past(h, net, day=1):  # noqa: F811
+    a, b = net["mex"].stations[0].eva, net["re9"].stations[-1].eva
+    with h.db.connect() as conn:
+        return checkins.past(conn, h.user_id, a, b, (at(0, 0) + day * DAY).date(), h.clock.now())
+
+
+def late_check_in(h, r, answers=None):
+    with h.db.connect() as conn:
+        g = live.find(conn, h.user_id, r["id"], h.clock.now())
+        cid = checkins.check_in(conn, h.user_id, live.choose(g.trips, answers or {}), h.clock.now())
+        return checkins.settle(conn, h.user_id, cid, h.clock.now())
+
+
+def test_search_finds_only_late_trips(h, net, week):  # noqa: F811
+    week({"900": [0, 10, 25]})
+    night(h)
+    h.run_until(on(9, 45))
+    assert past(h, net, day=0) == []  # Montag war alles pünktlich
+    (r,) = past(h, net)
+    assert (r["planned_dep"][11:16], r["planned_arr"][11:16], r["delay_min"]) == ("06:00", "08:31", 25)
+    assert [x["line"] for x in r["trains"]] == ["MEX 12", "RE 200", "RE 9"] and not r["minor"]
+    assert late_check_in(h, r) == {"delay_min": 25, "counts": True}
+    assert mine(h) == [] and past(h, net) == []  # steht jetzt im Monat
+    assert h.confirmed()[0]["arr_delay_min"] == 25
+
+
+def test_search_asks_what_nobody_can_know(h, net, week):  # noqa: F811
+    week(cancelled=["900"])
+    night(h)
+    h.run_until(on(9, 45))
+    (r,) = past(h, net)
+    assert r["delay_min"] == 60 and [x["cancelled"] for x in r["trains"]] == [False, False, True]
+    assert late_check_in(h, r) is None
+    (c,) = mine(h)
+    assert c["state"] == "ask" and h.confirmed() == []
+
+
+def test_easter_and_holidays():
+    from datetime import date
+
+    assert live._easter(2027) == date(2027, 3, 28) and live._easter(2026) == date(2026, 4, 5)
+    assert [live._kind(date(2026, 12, d)) for d in (23, 25, 26, 27)] == [0, 2, 2, 2]
+    # Am 25.12. zuerst der letzte Sonntag, am 28.12. (Mo) der letzte Werktag
+    assert live._sources(date(2026, 12, 25))[0] == date(2026, 12, 20)
+    assert live._sources(date(2026, 12, 28))[0] == date(2026, 12, 24)
 
 
 def test_survives_removed_route(h, net, week):  # noqa: F811

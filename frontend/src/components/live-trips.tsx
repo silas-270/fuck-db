@@ -90,8 +90,10 @@ function Direction({
     { refreshInterval: 30_000 },
   );
   const [more, setMore] = React.useState(false);
-  const main = data?.filter((t) => !t.minor) ?? [];
-  const rest = (data?.length ?? 0) - main.length;
+  // Zuletzt abgefahren zuerst: Eingecheckt wird meist kurz nach dem Einsteigen
+  const all = data?.toReversed() ?? [];
+  const main = all.filter((t) => !t.minor);
+  const rest = all.length - main.length;
   return (
     <div>
       <h2 className="mb-3 text-lg font-semibold">
@@ -107,7 +109,7 @@ function Direction({
         <p className="text-sm text-muted-foreground">Gerade keiner unterwegs</p>
       ) : (
         <ul className="space-y-2.5">
-          {(more ? data : main).map((t, i) => (
+          {(more ? all : main).map((t, i) => (
             <li
               key={t.id}
               className="animate-flap"

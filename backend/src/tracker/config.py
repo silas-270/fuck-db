@@ -113,6 +113,7 @@ class Settings:
     close_timeout: timedelta = timedelta(hours=4)  # ohne echte Ankunft: nach Soll-Ende ohne Fall schließen
     # geschlossene Fahrten löschen; so lange lassen sich Reisen beim Prüfen ändern
     purge_after: timedelta = timedelta(days=40)
+    history_after: timedelta = timedelta(days=14)  # Verlauf der Prognosen, zum Nachspielen echter Tage
     match_window: timedelta = timedelta(hours=6)  # Zuordnung ohne journeyId
     max_requests_per_second: int = 8  # API erlaubt 10/s, etwas Abstand
     tick_seconds: float = 30.0

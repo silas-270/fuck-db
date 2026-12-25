@@ -106,6 +106,7 @@ CREATE TABLE IF NOT EXISTS stop_obs (
     fetched_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS stop_obs_run ON stop_obs(run_id);
+CREATE INDEX IF NOT EXISTS stop_obs_fetched ON stop_obs(fetched_at);
 
 -- Prüfliste: verspätete Reisen über ganze Routen (smart/journeys.py). Ein Schnappschuss ohne Verweise auf
 -- runs, damit eine offene Reise das Aufräumen der Zugdaten übersteht. key = Strecken der Route + erster Zug.

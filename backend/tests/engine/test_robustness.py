@@ -5,6 +5,8 @@ from datetime import timedelta
 
 from conftest import at
 
+from tracker import repo
+
 
 def test_case_survives_api_outage_around_arrival(h, line):
     t = h.world.train(line, "120", at(6, 0), delays=[0, 0, 10, 15, 20, 25, 28])
@@ -170,6 +172,9 @@ def test_punctual_runs_are_kept_trimmed_to_a_and_b(h, line):
             for r in conn.execute("SELECT id, train_number FROM runs")
         }
         sql = "SELECT count(*) FROM stop_obs WHERE run_id = (SELECT id FROM runs WHERE train_number = '175')"
+        assert conn.execute(sql).fetchone()[0] > 0  # Verlauf der Prognosen bleibt 14 Tage zum Nachspielen
+        now, s = h.clock.now(), h.engine.s
+        repo.purge(conn, now - s.purge_after, now + timedelta(days=14) - s.history_after)
         assert conn.execute(sql).fetchone()[0] == 0
     a, b = line.stations[0].eva, line.stations[-1].eva
     assert kept["175"] == sorted([(a, "dep"), (b, "arr")])

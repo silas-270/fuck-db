@@ -77,7 +77,7 @@ class Engine:
                     rep.cases += journeys.refresh(conn, uid, now)
                 checkins.advance(conn, now)
             rep.claims = update_claims(conn, now)
-            rep.purged = repo.purge(conn, now - self.s.purge_after)
+            rep.purged = repo.purge(conn, now - self.s.purge_after, now - self.s.history_after)
             if rep.failed or rep.auth_error:
                 repo.heartbeat_error(
                     conn, "source", "; ".join(f"{k}: {v}" for k, v in sorted(rep.failed.items())), now

@@ -720,14 +720,14 @@ def delete_receipt(conn: sqlite3.Connection, user_id: int, month: str) -> bool:
 # --- Aufräumen --------------------------------------------------------------
 def trim_run(conn: sqlite3.Connection, run_id: int) -> None:
     """Geschlossene Fahrt: nur Abfahrt an A und Ankunft an B bleiben (Anschlüsse der
-    Reisen), Zwischenhalte und Verlauf fliegen raus, damit 40 Tage Aufbewahrung klein bleiben."""
+    Reisen), Zwischenhalte fliegen raus, damit 40 Tage Aufbewahrung klein bleiben.
+    Den Verlauf der Prognosen räumt `purge` später auf."""
     conn.execute(
         "DELETE FROM run_stops WHERE run_id = ? AND NOT ("
         "(kind = 'dep' AND eva = (SELECT from_eva FROM runs WHERE id = ?)) OR "
         "(kind = 'arr' AND eva = (SELECT to_eva FROM runs WHERE id = ?)))",
         (run_id, run_id, run_id),
     )
-    conn.execute("DELETE FROM stop_obs WHERE run_id = ?", (run_id,))
 
 
 def _delete_runs(conn: sqlite3.Connection, run_ids: list[int]) -> None:
@@ -745,7 +745,7 @@ def _delete_orphan_watches(conn: sqlite3.Connection) -> None:
     conn.execute(f"DELETE FROM watches WHERE id IN ({dead})")
 
 
-def purge(conn: sqlite3.Connection, before: datetime) -> int:
+def purge(conn: sqlite3.Connection, before: datetime, history_before: datetime) -> int:
     """Geschlossene Fahrten (vor `before`, bei entfernten Strecken sofort) und
     beendete Strecken löschen."""
     run_ids = [
@@ -758,6 +758,8 @@ def purge(conn: sqlite3.Connection, before: datetime) -> int:
     ]
     _delete_runs(conn, run_ids)
     _delete_orphan_watches(conn)
+    # Verlauf der Prognosen: nur zum Nachspielen echter Tage
+    conn.execute("DELETE FROM stop_obs WHERE fetched_at < ?", (ts(history_before),))
     # Verworfene Reisen nur so lange merken, wie sie aus den Zugdaten wieder entstehen könnten
     conn.execute("DELETE FROM journeys WHERE rejected = 1 AND planned_dep < ?", (ts(before),))
     return len(run_ids)

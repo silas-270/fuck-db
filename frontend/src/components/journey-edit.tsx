@@ -20,6 +20,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const MIN = 20; // darunter kein Fall (backend/src/tracker/claim.py)
@@ -127,7 +128,7 @@ function EditForm({
             {e.starts.length > 1 && (
               <div className="space-y-1.5">
                 <Label htmlFor="journey-start">Eingestiegen in</Label>
-                <Select id="journey-start" value={e.start} onChange={board}>
+                <Select id="journey-start" value={e.start} onChange={(ev) => board(Number(ev.target.value))}>
                   {e.starts.map((x) => (
                     <option key={x.start} value={x.start}>
                       {x.name}
@@ -165,7 +166,7 @@ function EditForm({
                 <Select
                   id="journey-end"
                   value={e.end}
-                  onChange={(v) => setEnd(v)}
+                  onChange={(ev) => setEnd(Number(ev.target.value))}
                 >
                   {e.ends.map((x) => (
                     <option key={x.end} value={x.end}>
@@ -224,7 +225,12 @@ function Trains({
       <Label htmlFor={id} className="text-muted-foreground">
         {label}
       </Label>
-      <Select id={id} value={value} onChange={onChange}>
+      <Select
+        id={id}
+        className="pr-7 pl-2.5 sm:text-sm"
+        value={value ?? ""}
+        onChange={(ev) => onChange(Number(ev.target.value))}
+      >
         {options.map((o) => (
           <option key={o.run_id} value={o.run_id}>
             {hm(o.planned_dep)} {o.line.replace(/\s+/g, "")}
@@ -233,28 +239,5 @@ function Trains({
         ))}
       </Select>
     </div>
-  );
-}
-
-function Select({
-  id,
-  value,
-  onChange,
-  children,
-}: {
-  id: string;
-  value: number | undefined;
-  onChange: (v: number) => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <select
-      id={id}
-      value={value ?? ""}
-      onChange={(ev) => onChange(Number(ev.target.value))}
-      className="h-10 w-full min-w-0 rounded-lg border border-input bg-field px-2.5 text-base outline-none focus-visible:border-primary focus-visible:ring-[3px] sm:text-sm focus-visible:ring-ring dark:scheme-dark"
-    >
-      {children}
-    </select>
   );
 }

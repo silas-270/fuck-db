@@ -154,7 +154,7 @@ function Recover() {
       </button>
     );
   return (
-    <form onSubmit={submit} className="grid gap-2 border-t pt-4">
+    <form onSubmit={submit} className="grid gap-2">
       <Input
         value={code}
         onChange={(e) => setCode(e.target.value)}

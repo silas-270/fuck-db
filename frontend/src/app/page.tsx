@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { AlertTriangle, Plus, Search } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 
 import { dateTime } from "@/lib/format";
 import { health, useStatus } from "@/components/app-shell";
@@ -41,16 +41,14 @@ export default function BoardPage() {
 
       <RunningTrips items={running} />
 
-      <div className="flex flex-wrap gap-2 pt-4">
-        <Button asChild variant="outline" className="flex-1 sm:flex-none">
+      <div className="grid grid-cols-2 gap-3 sm:flex">
+        <Button asChild variant="secondary">
           <Link href="/suche/">
-            <Search />
             Fahrt vergessen?
           </Link>
         </Button>
-        <Button asChild variant="outline" className="flex-1 sm:flex-none">
+        <Button asChild variant="secondary">
           <Link href="/eintragen/">
-            <Plus />
             Selbst eintragen
           </Link>
         </Button>

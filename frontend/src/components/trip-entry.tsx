@@ -11,11 +11,12 @@ import { complete, COUNTS, totalDelay, type Step } from "@/lib/entry";
 import { hm, shiftDay, today } from "@/lib/format";
 import type { Checkin, Routes, Station } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { useStatus } from "@/components/app-shell";
+import { SubTitle, useStatus } from "@/components/app-shell";
 import { FormError } from "@/components/banner";
 import { DelayTile } from "@/components/bits";
 import { DayStepper } from "@/components/day-stepper";
-import { BackTitle, Loading } from "@/components/live-trips";
+import { Loading } from "@/components/live-trips";
+import { Stop } from "@/components/route-picker";
 import { StationPicker } from "@/components/station-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -74,7 +75,7 @@ export function TripEntry({
 
   return (
     <section className="mx-auto max-w-xl sm:pt-4">
-      <BackTitle href="/">Fahrt eintragen</BackTitle>
+      <SubTitle href="/">Fahrt eintragen</SubTitle>
       {ready ? (
         <EntryForm
           start={start}
@@ -191,13 +192,17 @@ function EntryForm({
         ))}
       </datalist>
 
-      <div className="rounded-2xl bg-card p-4 sm:p-5">
-        <StationPicker
-          id="entry-from"
-          label="Von"
-          value={from}
-          onChange={setFrom}
-        />
+      <div className="pt-1">
+        <Stop end>
+          <div className="min-w-0 flex-1">
+            <StationPicker
+              id="entry-from"
+              label="Von"
+              value={from}
+              onChange={setFrom}
+            />
+          </div>
+        </Stop>
         {steps.map((s, i) => (
           <StepFields
             key={s.id}
@@ -214,8 +219,8 @@ function EntryForm({
         ))}
         <Button
           type="button"
-          variant="ghost"
-          className="mt-3 -ml-2.5 text-muted-foreground"
+          variant="secondary"
+          className="ml-6"
           onClick={add}
           disabled={steps.length >= 10}
         >
@@ -224,7 +229,7 @@ function EntryForm({
       </div>
 
       {differs ? (
-        <div className="flex animate-flap items-center gap-3 rounded-2xl bg-card p-4 sm:p-5">
+        <div className="flex animate-flap items-center gap-3">
           <Label htmlFor="entry-planned" className="min-w-0 flex-1 leading-snug">
             Geplante Ankunft{goal && ` in ${goal.name}`}
           </Label>
@@ -249,8 +254,8 @@ function EntryForm({
       ) : (
         <Button
           type="button"
-          variant="ghost"
-          className="text-muted-foreground"
+          variant="secondary"
+          className="w-full px-3 text-sm sm:w-auto"
           onClick={() => setDiffers(true)}
         >
           Anschluss verpasst oder Zug ausgefallen?
@@ -258,8 +263,8 @@ function EntryForm({
       )}
 
       {problem && <FormError>{problem}</FormError>}
-      <div className="flex min-h-11 items-center justify-between gap-3">
-        <span className="flex items-center gap-3 text-sm">
+      <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
+        <span className="flex items-center gap-3 text-sm empty:hidden">
           {late !== null && <DelayTile minutes={late} />}
           {late !== null && late < COUNTS && (
             <span className="text-muted-foreground">
@@ -296,68 +301,88 @@ function StepFields({
 }) {
   const id = (field: string) => `entry-${s.id}-${field}`;
   return (
-    <fieldset className="relative mt-3 min-w-0 animate-flap space-y-3 border-l-2 border-gelb pl-4">
+    <fieldset className="relative min-w-0 animate-flap">
       <legend className="sr-only">Zug {n}</legend>
-      {onRemove && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          className="absolute -top-2 right-0 z-10 text-muted-foreground"
-          aria-label={`Zug ${n} entfernen`}
-          onClick={onRemove}
-        >
-          <X />
-        </Button>
-      )}
-      <div className="grid grid-cols-2 gap-3">
-        <Field id={id("line")} label="Linie">
-          <Input
-            id={id("line")}
-            list="entry-lines"
-            className={PLAIN}
-            maxLength={20}
-            autoComplete="off"
-            autoCapitalize="characters"
-            placeholder="RE9"
-            value={s.line}
-            onChange={(e) => onChange({ line: e.target.value })}
-          />
-        </Field>
-        <Field id={id("dep")} label="Ab">
-          <Time id={id("dep")} value={s.dep} onChange={(dep) => onChange({ dep })} />
-        </Field>
-      </div>
-      <StationPicker
-        id={id("to")}
-        label={last ? "Nach" : "Umstieg in"}
-        value={s.to}
-        onChange={(to) => onChange({ to })}
-      />
-      <div className="grid grid-cols-2 gap-3">
-        <Field id={id("arr")} label="An">
-          <Time id={id("arr")} value={s.arr} onChange={(arr) => onChange({ arr })} />
-        </Field>
-        <Field id={id("delay")} label="Verspätung">
-          <div className="relative">
+      <Ride>
+        <div className="grid grid-cols-2 gap-3">
+          <Field id={id("line")} label="Linie">
             <Input
-              id={id("delay")}
-              inputMode="numeric"
+              id={id("line")}
+              list="entry-lines"
+              className={PLAIN}
+              maxLength={20}
               autoComplete="off"
-              maxLength={4}
-              className="pr-10 tabular-nums"
-              value={s.delay}
-              onChange={(e) =>
-                onChange({ delay: e.target.value.replace(/\D/g, "") })
-              }
+              autoCapitalize="characters"
+              placeholder="RE9"
+              value={s.line}
+              onChange={(e) => onChange({ line: e.target.value })}
             />
-            <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-sm text-muted-foreground">
-              min
-            </span>
-          </div>
-        </Field>
-      </div>
+          </Field>
+          <Field id={id("dep")} label="Ab">
+            <Time id={id("dep")} value={s.dep} onChange={(dep) => onChange({ dep })} />
+          </Field>
+        </div>
+      </Ride>
+      <Stop end={last}>
+        <div className="min-w-0 flex-1">
+          <StationPicker
+            id={id("to")}
+            label={last ? "Nach" : "Umstieg in"}
+            value={s.to}
+            onChange={(to) => onChange({ to })}
+          />
+        </div>
+        {onRemove && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="-mr-2 -ml-2 text-muted-foreground"
+            aria-label={`Zug ${n} entfernen`}
+            onClick={onRemove}
+          >
+            <X />
+          </Button>
+        )}
+      </Stop>
+      <Ride plain={last}>
+        <div className="grid grid-cols-2 gap-3">
+          <Field id={id("arr")} label="An">
+            <Time id={id("arr")} value={s.arr} onChange={(arr) => onChange({ arr })} />
+          </Field>
+          <Field id={id("delay")} label="Verspätung">
+            <div className="relative">
+              <Input
+                id={id("delay")}
+                inputMode="numeric"
+                autoComplete="off"
+                maxLength={4}
+                className="pr-12 tabular-nums"
+                value={s.delay}
+                onChange={(e) =>
+                  onChange({ delay: e.target.value.replace(/\D/g, "") })
+                }
+              />
+              <span className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-sm text-muted-foreground">
+                min
+              </span>
+            </div>
+          </Field>
+        </div>
+      </Ride>
     </fieldset>
+  );
+}
+
+/** Felder zwischen zwei Bahnhöfen, links läuft die Strecke weiter; `plain`: nach dem Ziel ohne sie */
+function Ride({ plain, children }: { plain?: boolean; children: React.ReactNode }) {
+  return (
+    <div className="flex gap-3">
+      <span aria-hidden className="flex w-3 shrink-0 justify-center">
+        {!plain && <span className="-my-4 w-0.5 bg-primary/30" />}
+      </span>
+      <div className="min-w-0 flex-1 pt-2.5 pb-3.5">{children}</div>
+    </div>
   );
 }
 

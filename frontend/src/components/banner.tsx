@@ -7,7 +7,7 @@ const TONE = {
   stoerung: "bg-sev-3 text-white",
 };
 
-/** Hinweis über den Tafeln: gleiche Fläche wie eine Tafel, die Farbe sitzt nur im Schild links.
+/** Hinweis als Ticket: links der farbige Abriss mit dem Zeichen, rechts die Durchsage.
     Mit onClick führt er irgendwohin, sonst ist er eine Durchsage. */
 export function Banner({
   tone,
@@ -23,22 +23,27 @@ export function Banner({
   onClick?: () => void;
 }) {
   const box =
-    "flex w-full animate-in items-center gap-3 rounded-xl border bg-card px-4 py-3.5 text-left duration-300 fade-in-0 slide-in-from-top-1 sm:gap-4 sm:px-5";
+    "group flex w-full animate-in overflow-hidden rounded-2xl text-left duration-300 fade-in-0 slide-in-from-top-1";
   const content = (
     <>
       <span
         className={cn(
-          "flex size-10 shrink-0 items-center justify-center rounded-lg",
+          "cut-r flex w-14 shrink-0 items-center justify-center",
           TONE[tone],
         )}
       >
         <Icon className="size-5" />
       </span>
-      <span className="min-w-0 flex-1">
+      <span className="cut-l flex min-w-0 flex-1 items-center gap-2 bg-card py-3.5 pr-3 pl-4 transition-colors group-[button]:group-hover:bg-accent">
+        <span className="min-w-0 flex-1">
         <span className="block font-semibold text-pretty">{title}</span>
         <span className="block text-sm text-pretty text-muted-foreground">
           {children}
         </span>
+        </span>
+        {onClick && (
+          <ChevronRight className="size-5 shrink-0 text-muted-foreground" />
+        )}
       </span>
     </>
   );
@@ -54,11 +59,10 @@ export function Banner({
       onClick={onClick}
       className={cn(
         box,
-        "transition-colors outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring",
+        "outline-none focus-visible:ring-[3px] focus-visible:ring-ring",
       )}
     >
       {content}
-      <ChevronRight className="size-5 shrink-0 text-muted-foreground" />
     </button>
   );
 }

@@ -39,7 +39,7 @@ export function MockPanel() {
     return (
       <button
         onClick={() => setOpen(true)}
-        className="fixed bottom-4 left-4 z-50 flex h-9 items-center gap-2 rounded-lg border bg-popover px-3 text-sm font-medium shadow-lg"
+        className="fixed bottom-20 left-4 sm:bottom-4 z-50 flex h-9 items-center gap-2 rounded-xl bg-popover px-3 text-sm font-medium shadow-lg"
       >
         <FlaskConical className="size-4 text-primary" /> Mock
       </button>
@@ -61,7 +61,7 @@ export function MockPanel() {
   );
 
   return (
-    <div className="fixed bottom-4 left-4 z-50 w-64 max-w-[calc(100vw-2rem)] rounded-xl border bg-popover p-4 text-sm shadow-xl">
+    <div className="fixed bottom-20 left-4 sm:bottom-4 z-50 w-64 max-w-[calc(100vw-2rem)] rounded-xl bg-popover p-4 text-sm shadow-xl">
       <div className="mb-2 flex items-center justify-between">
         <p className="flex items-center gap-2 font-semibold">
           <FlaskConical className="size-4 text-primary" /> Mock-Daten

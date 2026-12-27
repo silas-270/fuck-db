@@ -5,13 +5,12 @@ import useSWR, { useSWRConfig } from "swr";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { X } from "lucide-react";
 
 import { api } from "@/lib/api";
 import { dayLabel, hm, today } from "@/lib/format";
 import type { CheckedIn, Checkin } from "@/lib/types";
 import { shortName } from "@/components/connection-list";
-import { TripLine } from "@/components/live-trips";
+import { TripTicket } from "@/components/ticket";
 import { QuestionCard } from "@/components/trip-questions";
 import { Button } from "@/components/ui/button";
 
@@ -119,18 +118,16 @@ export function useCheckins() {
 export function RunningTrips({ items }: { items: Checkin[] }) {
   if (!items.length) return null;
   return (
-    <section className="pt-4">
+    <section className="pt-2">
       <h2 className="mb-3 text-lg font-semibold">Eingecheckt</h2>
       <ul className="grid gap-3 lg:grid-cols-2">
         {items.map((c) => (
-          <li key={c.id} className="animate-flap rounded-xl bg-tafel pt-2">
-            <div className="flex items-center justify-between pr-1.5 pl-4 text-sm font-medium text-tafel-foreground/70 sm:pl-5">
-              nach {city(c.to.name)}
-              <Discard c={c} />
-            </div>
-            <div className="-mt-1">
-              <TripLine t={c.trip} />
-            </div>
+          <li key={c.id} className="animate-flap">
+            <TripTicket
+              t={c.trip}
+              title={`nach ${city(c.to.name)}`}
+              strip={<Discard c={c} />}
+            />
           </li>
         ))}
       </ul>
@@ -138,18 +135,18 @@ export function RunningTrips({ items }: { items: Checkin[] }) {
   );
 }
 
+/** Der Streifen unten am Ticket: abreißen, wenn man doch nicht gefahren ist */
 function Discard({ c }: { c: Checkin }) {
   const { busy, run } = useAction();
   return (
     <button
       type="button"
-      title="Doch nicht gefahren"
       aria-label={`Doch nicht nach ${city(c.to.name)} gefahren`}
       disabled={busy}
       onClick={() => run(() => api(`${KEY}/${c.id}`, { method: "DELETE" }))}
-      className="flex size-10 items-center justify-center rounded-lg text-current outline-none hover:text-tafel-foreground focus-visible:ring-[3px] focus-visible:ring-ring disabled:opacity-50"
+      className="flex h-11 w-full items-center justify-center text-sm font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:underline disabled:opacity-50"
     >
-      <X className="size-4" />
+      Doch nicht gefahren
     </button>
   );
 }
@@ -174,7 +171,7 @@ function ArrivalQuestion({ c }: { c: Checkin }) {
     });
   };
   return (
-    <div className="mx-auto max-w-xl">
+    <div className="max-w-xl">
       <QuestionCard
         q={{
           id: String(c.id),
@@ -190,13 +187,12 @@ function ArrivalQuestion({ c }: { c: Checkin }) {
         disabled={busy}
         onPick={pick}
       >
-        <div className="mt-2 -mb-2 flex flex-wrap justify-center gap-x-2">
-          <Button asChild variant="ghost" className="text-muted-foreground">
+        <div className="mt-3 grid grid-cols-[auto_1fr] gap-3">
+          <Button asChild variant="secondary">
             <Link href={`/eintragen/?checkin=${c.id}`}>Anders</Link>
           </Button>
           <Button
-            variant="ghost"
-            className="text-muted-foreground"
+            variant="secondary"
             disabled={busy}
             onClick={() =>
               run(() => api(`${KEY}/${c.id}`, { method: "DELETE" }))

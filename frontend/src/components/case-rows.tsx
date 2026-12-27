@@ -3,9 +3,10 @@ import { Check, X } from "lucide-react";
 import { hm, serviceDate } from "@/lib/format";
 import type { DelayCase } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { BoardRow } from "@/components/board";
-import { DelayTile, LineBadge, Route } from "@/components/bits";
+import { LineBadge, Route } from "@/components/bits";
 import { Legs } from "@/components/journey-legs";
+import { shortName } from "@/components/connection-list";
+import { Delay, Stub, Ticket } from "@/components/ticket";
 import { Button } from "@/components/ui/button";
 
 /** Linke Spalte: Abfahrt groß, Tag darunter */
@@ -84,7 +85,7 @@ export function Decide({
   );
 }
 
-/** Bestätigte Fahrt im Monat, rechts außen Platz für den Papierkorb */
+/** Bestätigte Fahrt im Monat: ein Ticket, auf dem Abriss die Verspätung und darunter der Papierkorb */
 export function MonthRow({
   c,
   children,
@@ -92,25 +93,33 @@ export function MonthRow({
   c: DelayCase;
   children?: React.ReactNode;
 }) {
+  const ends = [c.from_name, c.to_name];
   return (
-    <BoardRow>
-      <DepartureCell dep={c.planned_dep} day={c.service_date} />
-      <div className="min-w-0 flex-1 space-y-1">
-        <p className="text-pretty break-words">
-          <Route from={c.from_name} to={c.to_name} />
-        </p>
-        {c.legs?.length ? (
-          <Legs legs={c.legs} dep={c.planned_dep} />
-        ) : (
-          <div className="flex">
-            <LineBadge name={c.line} />
-          </div>
-        )}
-      </div>
-      <div className="flex shrink-0 items-center gap-1 sm:gap-3">
-        <DelayTile minutes={c.arr_delay_min ?? 0} />
-        {children}
-      </div>
-    </BoardRow>
+    <li className="animate-in duration-200 fade-in-0">
+      <Ticket>
+        <div className="cut-r min-w-0 flex-1 space-y-2 bg-tafel-hi px-4 py-3.5">
+          <p className="text-sm leading-tight text-muted-foreground tabular-nums">
+            {serviceDate(c.service_date)} · {hm(c.planned_dep)}
+          </p>
+          <p className="text-lg leading-tight text-pretty break-words">
+            <Route
+              from={shortName(c.from_name, ends)}
+              to={shortName(c.to_name, ends)}
+            />
+          </p>
+          {c.legs?.length ? (
+            <Legs legs={c.legs} dep={c.planned_dep} />
+          ) : (
+            <div className="flex">
+              <LineBadge name={c.line} />
+            </div>
+          )}
+        </div>
+        <Stub className="gap-1">
+          <Delay minutes={c.arr_delay_min ?? 0} />
+          {children}
+        </Stub>
+      </Ticket>
+    </li>
   );
 }

@@ -14,7 +14,7 @@ export function LineBadge({
   return (
     <span
       className={cn(
-        "inline-flex h-5 items-center rounded-md px-1.5 text-xs font-semibold text-white",
+        "inline-flex h-5 items-center rounded-[5px] px-1.5 text-xs font-semibold text-white",
         className,
       )}
       style={{ backgroundColor: lineColor(name) }}

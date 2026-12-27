@@ -53,7 +53,7 @@ export function RouteMap({ watches }: { watches: Watch[] }) {
   return (
     <div
       ref={box}
-      className="relative h-56 overflow-hidden rounded-xl border bg-card sm:h-72"
+      className="relative h-44 overflow-hidden rounded-2xl bg-card sm:h-72"
     >
       {/* Weiß der Kachel wird zur Fläche, nachts umgekehrt: so trägt die Karte die Farben der Tafel.
           Lädt eine Kachel nicht, bleibt dort einfach die Fläche. */}

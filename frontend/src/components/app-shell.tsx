@@ -4,21 +4,28 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import useSWR from "swr";
-import { CircleUserRound } from "lucide-react";
+import {
+  ArrowLeft,
+  CalendarDays,
+  CircleUserRound,
+  Route as RouteIcon,
+  Ticket,
+} from "lucide-react";
 
 import { minutesSince } from "@/lib/format";
 import type { Status } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Board, BoardSkeleton } from "@/components/board";
-import { LogoMark, Wordmark } from "@/components/logo";
+import { Wordmark } from "@/components/logo";
 
 /** Seitenbreite: nutzt auch ein halbes Browserfenster ganz aus, bleibt auf großen Schirmen lesbar */
 export const WIDTH = "mx-auto max-w-6xl px-4 sm:px-6 lg:px-8";
 
 const NAV = [
-  { href: "/", label: "Tafel" },
-  { href: "/monat/", label: "Monat" },
-  { href: "/strecken/", label: "Routen" },
+  { href: "/", label: "Tafel", icon: Ticket },
+  { href: "/monat/", label: "Monat", icon: CalendarDays },
+  { href: "/strecken/", label: "Routen", icon: RouteIcon },
+  { href: "/konto/", label: "Konto", icon: CircleUserRound },
 ];
 
 export function useStatus() {
@@ -52,19 +59,23 @@ export function health(st: Status): {
   return { ok: true, problem: null, since: tick };
 }
 
-/** Kopfleiste: Logo, Navigation, Konto */
-export function TopBar({ children }: { children?: React.ReactNode }) {
+/** Kopfleiste. Am Handy nur das Logo (navigiert wird unten), ab sm fest und mit Navigation */
+export function TopBar({
+  children,
+  className,
+}: {
+  children?: React.ReactNode;
+  className?: string;
+}) {
   return (
-    <header className="sticky top-0 z-40 border-b bg-card dark:bg-background">
+    <header className={cn("z-40 bg-background sm:sticky sm:top-0", className)}>
       <div className={cn(WIDTH, "flex h-16 items-center gap-1.5 sm:gap-6")}>
         <Link
           href="/"
-          className="flex items-center gap-2 rounded-lg pr-1 outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
+          className="flex items-center rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
           title="F*ckDB"
         >
-          {/* so hoch wie die Navigationsfelder (h-9): 1.5em × 24px = 36px */}
-          <LogoMark className="size-9 sm:hidden" />
-          <Wordmark className="hidden text-2xl sm:inline-flex" />
+          <Wordmark className="text-xl sm:text-2xl" />
         </Link>
         {children}
       </div>
@@ -72,65 +83,73 @@ export function TopBar({ children }: { children?: React.ReactNode }) {
   );
 }
 
+const norm = (p: string) => p.replace(/\/$/, "") || "/";
+/** Unterseiten der Tafel: am Handy eigene Kopfzeile (SubTitle) statt Logo */
+const isSub = (p: string) => /^\/(unterwegs|suche|eintragen)/.test(norm(p));
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { data: status } = useStatus();
-  const norm = (p: string) => p.replace(/\/$/, "") || "/";
+  const sub = isSub(pathname);
+  const isActive = (href: string) =>
+    norm(pathname) === norm(href) || (href === "/" && sub);
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <TopBar>
-        <nav className="flex items-center gap-0.5 sm:gap-1">
-          {NAV.map((n) => {
-            const active =
-              norm(pathname) === norm(n.href) ||
-              (n.href === "/" &&
-                /^\/(unterwegs|suche|eintragen)/.test(norm(pathname)));
-            return (
-              <Link
-                key={n.href}
-                href={n.href}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "flex h-9 items-center gap-1.5 rounded-lg px-2 text-sm font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring sm:gap-2 sm:px-3",
-                  active
-                    ? "bg-accent text-foreground"
-                    : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
-                )}
-              >
-                <span className="trim-caps">{n.label}</span>
-              </Link>
-            );
-          })}
-        </nav>
-        <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
-          {status?.demo && (
-            <span
-              className="rounded-md bg-gelb px-1.5 py-0.5 text-xs font-semibold text-gelb-foreground sm:px-2"
-              title="Simulierte Züge"
+      <TopBar className={cn(sub && "max-sm:hidden")}>
+        <nav className="flex items-center gap-1 max-sm:hidden">
+          {NAV.map((n) => (
+            <Link
+              key={n.href}
+              href={n.href}
+              aria-current={isActive(n.href) ? "page" : undefined}
+              className={cn(
+                "flex h-10 items-center rounded-xl px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring",
+                isActive(n.href)
+                  ? "bg-secondary text-foreground"
+                  : "text-muted-foreground hover:bg-accent hover:text-foreground",
+              )}
             >
-              Demo
-            </span>
-          )}
-          <Link
-            href="/konto/"
-            title="Konto"
-            aria-current={norm(pathname) === "/konto" ? "page" : undefined}
-            className={cn(
-              "-mr-2 flex size-9 items-center justify-center rounded-lg transition-colors outline-none hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring",
-              norm(pathname) === "/konto"
-                ? "bg-accent text-foreground"
-                : "text-muted-foreground",
-            )}
+              <span className="trim-caps">{n.label}</span>
+            </Link>
+          ))}
+        </nav>
+        {status?.demo && (
+          <span
+            className="ml-auto rounded-md bg-gelb px-2 py-0.5 text-xs font-semibold text-gelb-foreground"
+            title="Simulierte Züge"
           >
-            <CircleUserRound className="size-4" />
-            <span className="sr-only">Konto</span>
-          </Link>
-        </div>
+            Demo
+          </span>
+        )}
       </TopBar>
-      <main className={cn(WIDTH, "w-full flex-1 py-6 sm:py-8")}>
+      <main
+        className={cn(
+          WIDTH,
+          "w-full flex-1 pt-3 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:py-8",
+          sub && "max-sm:pt-0",
+        )}
+      >
         {children}
       </main>
+      <nav className="tabbar fixed inset-x-0 bottom-0 z-40 bg-card pb-[env(safe-area-inset-bottom)] sm:hidden">
+        <div className="grid h-16 grid-cols-4">
+          {NAV.map(({ href, label, icon: Icon }) => (
+            <Link
+              key={href}
+              href={href}
+              aria-current={isActive(href) ? "page" : undefined}
+              className={cn(
+                "flex flex-col items-center justify-center gap-1 text-xs font-medium transition-colors outline-none focus-visible:bg-accent",
+                isActive(href) ? "text-primary" : "text-muted-foreground",
+              )}
+            >
+              <Icon className="size-6" strokeWidth={isActive(href) ? 2.25 : 1.75} />
+              {label}
+            </Link>
+          ))}
+        </div>
+      </nav>
     </div>
   );
 }
@@ -140,7 +159,7 @@ export function ShellSkeleton() {
   return (
     <div className="flex min-h-dvh flex-col">
       <TopBar />
-      <main className={cn(WIDTH, "w-full flex-1 py-6 sm:py-8")}>
+      <main className={cn(WIDTH, "w-full flex-1 pt-3 sm:py-8")}>
         <Board title="Monat">
           <BoardSkeleton rows={2} />
         </Board>
@@ -148,6 +167,9 @@ export function ShellSkeleton() {
     </div>
   );
 }
+
+/** Überschrift einer Hauptseite, überall gleich groß */
+export const TITLE = "text-[1.625rem] leading-tight font-bold tracking-tight sm:text-3xl";
 
 /** Seitenkopf: Titel links, höchstens eine Aktion rechts */
 export function PageHeader({
@@ -158,9 +180,34 @@ export function PageHeader({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="mb-5 flex min-h-10 flex-wrap items-center justify-between gap-3 sm:gap-4">
-      <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+    <div className="mb-5 flex min-h-11 items-center justify-between gap-3">
+      <h1 className={cn(TITLE, "min-w-0 break-words")}>{title}</h1>
       {children}
+    </div>
+  );
+}
+
+/** Kopf einer Unterseite. Am Handy die Kopfzeile selbst: fest oben, Pfeil in voller Tippgröße, Titel auf
+    derselben Zeile. Ab sm eine normale Überschrift unter der Leiste. */
+export function SubTitle({
+  href,
+  children,
+}: {
+  href: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="sticky top-0 z-30 -mx-4 mb-3 flex h-16 items-center gap-1 bg-background px-1.5 sm:static sm:mx-0 sm:mb-6 sm:h-auto sm:gap-3 sm:px-0">
+      <Link
+        href={href}
+        aria-label="Zurück"
+        className="flex size-12 shrink-0 items-center justify-center rounded-xl outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring sm:size-10 sm:bg-secondary"
+      >
+        <ArrowLeft className="size-6 sm:size-5" />
+      </Link>
+      <h1 className="text-xl font-semibold tracking-tight sm:text-3xl sm:font-bold">
+        {children}
+      </h1>
     </div>
   );
 }

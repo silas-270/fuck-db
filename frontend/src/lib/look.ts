@@ -7,18 +7,18 @@ export function severity(min: number): {
 } {
   if (min >= 60)
     return {
-      cls: "bg-sev-3 text-white",
+      cls: "bg-sev-3 text-sev-foreground",
       text: "text-sev-3",
       label: "über eine Stunde",
     };
   if (min >= 40)
     return {
-      cls: "bg-sev-2/12 text-sev-2",
+      cls: "bg-sev-2 text-sev-foreground",
       text: "text-sev-2",
       label: "über 40 Minuten",
     };
   return {
-    cls: "bg-sev-1/12 text-sev-1",
+    cls: "bg-sev-1 text-sev-foreground",
     text: "text-sev-1",
     label: "über 20 Minuten",
   };

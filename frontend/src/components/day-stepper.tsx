@@ -21,7 +21,7 @@ export function DayStepper({
   const input = React.useRef<HTMLInputElement>(null);
   const step = (by: number) => onChange(shiftDay(day, by));
   return (
-    <div className="flex h-12 items-center rounded-xl bg-card px-1">
+    <div className="flex h-12 items-center rounded-xl bg-field px-0.5">
       <Button
         variant="ghost"
         size="icon"
@@ -31,7 +31,7 @@ export function DayStepper({
       >
         <ChevronLeft />
       </Button>
-      <div className="relative flex h-10 flex-1 items-center justify-center rounded-lg font-semibold tabular-nums hover:bg-accent has-focus-visible:ring-[3px] has-focus-visible:ring-ring">
+      <div className="relative flex h-11 flex-1 sm:h-10 items-center justify-center rounded-lg font-semibold tabular-nums hover:bg-accent has-focus-visible:ring-[3px] has-focus-visible:ring-ring">
         <span aria-hidden>{dayLabel(day, max)}</span>
         <input
           ref={input}

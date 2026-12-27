@@ -108,7 +108,7 @@ export function StationPicker({
             sideOffset={4}
             onOpenAutoFocus={(e) => e.preventDefault()}
             onCloseAutoFocus={(e) => e.preventDefault()}
-            className="z-50 w-(--radix-popover-trigger-width) overflow-hidden rounded-lg border bg-popover p-1 shadow-xl shadow-black/15 text-popover-foreground data-[state=open]:animate-in data-[state=open]:fade-in-0"
+            className="z-50 w-(--radix-popover-trigger-width) overflow-hidden rounded-xl bg-popover p-1 shadow-xl shadow-black/40 text-popover-foreground data-[state=open]:animate-in data-[state=open]:fade-in-0"
           >
             {isLoading && !list.length ? (
               <p className="px-2 py-1.5 text-sm text-muted-foreground">
@@ -125,7 +125,7 @@ export function StationPicker({
                   onMouseEnter={() => setActive(i)}
                   onClick={() => pick(s)}
                   className={cn(
-                    "flex w-full items-center rounded-md px-2 py-2 text-left text-sm",
+                    "flex w-full items-center rounded-lg px-3 py-3 text-left sm:py-2 sm:text-sm",
                     i === active && "bg-accent text-accent-foreground",
                   )}
                 >

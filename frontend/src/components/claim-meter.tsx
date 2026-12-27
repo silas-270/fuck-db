@@ -89,7 +89,7 @@ export function ClaimSection() {
         />
       ) : error ? (
         // Blättern geht trotzdem; die Störung selbst zeigt die Tafel darunter
-        <section className="rounded-xl bg-tafel px-5 py-3.5 text-tafel-foreground sm:px-6">
+        <section className="on-ticket rounded-2xl bg-tafel px-4 py-1.5 sm:px-5">
           {nav}
         </section>
       ) : (
@@ -125,7 +125,7 @@ export function MonthNav({
     "text-tafel-foreground/70 hover:bg-tafel-foreground/10 hover:text-tafel-foreground";
   return (
     <div className="flex items-center justify-between">
-      <h2 className="font-semibold">{monthLabel(month)}</h2>
+      <h2 className="text-lg font-semibold">{monthLabel(month)}</h2>
       <div className="-mr-2 flex">
         <Button
           variant="ghost"
@@ -162,7 +162,7 @@ function ProfileHint() {
         : null;
   if (!missing) return null;
   return (
-    <p className="px-1 text-xs text-muted-foreground">
+    <p className="text-sm text-muted-foreground">
       Für den Antrag fehlt noch etwas:{" "}
       <Link href="/konto/" className="font-medium text-primary hover:underline">
         {missing}
@@ -212,10 +212,11 @@ export function ClaimMeterCard({
 
   return (
     <section
-      className="space-y-4 rounded-xl bg-tafel px-5 pt-3.5 pb-5 text-tafel-foreground sm:px-6"
+      className="on-ticket overflow-hidden rounded-2xl"
       aria-label={`Entschädigung ${monthLabel(c.month)}`}
     >
-      {nav}
+      {nav && <div className="cut-b bg-tafel-hi px-4 py-1.5 sm:px-5">{nav}</div>}
+      <div className={cn("space-y-5 bg-tafel px-4 pt-5 pb-6 sm:px-5", nav && "cut-t")}>
       <div
         className={cn(
           "flex items-center justify-between gap-x-2 gap-y-3 transition-opacity sm:flex-nowrap",
@@ -243,7 +244,7 @@ export function ClaimMeterCard({
           {canUpload && (
             <Button
               variant="signal"
-              size="sm"
+              size="default"
               onClick={() => setChosen("receipt")}
             >
               <Upload /> Rechnung hochladen
@@ -252,7 +253,7 @@ export function ClaimMeterCard({
           {c.phase === "bereit" && (
             <Button
               variant="signal"
-              size="sm"
+              size="default"
               onClick={() => setChosen("claim")}
             >
               <Mail /> {euro(c.payable_cents)} beantragen
@@ -261,7 +262,7 @@ export function ClaimMeterCard({
           {c.phase === "gesendet" && (
             <Button
               variant="outline"
-              size="sm"
+              size="default"
               className={ghost}
               onClick={() => setChosen("claim")}
             >
@@ -271,7 +272,7 @@ export function ClaimMeterCard({
           {c.receipt && (
             <Button
               variant="outline"
-              size="icon-sm"
+              size="icon"
               className={cn(ghost, "flex-none!")}
               title="Rechnung bearbeiten"
               aria-label="Rechnung bearbeiten"
@@ -285,6 +286,7 @@ export function ClaimMeterCard({
 
       <div className={cn("transition-opacity", stale && "opacity-50")}>
         <Bar c={c} />
+      </div>
       </div>
 
       <ReceiptDialog
@@ -390,16 +392,18 @@ function Bar({ c }: { c: Claim }) {
 
 export function MeterSkeleton({ nav }: { nav?: React.ReactNode }) {
   return (
-    <div className="space-y-4 rounded-xl bg-tafel px-5 pt-3.5 pb-5 text-tafel-foreground sm:px-6">
-      {nav}
+    <div className="on-ticket overflow-hidden rounded-2xl">
+      {nav && <div className="cut-b bg-tafel-hi px-4 py-1.5 sm:px-5">{nav}</div>}
+      <div className={cn("space-y-5 bg-tafel px-4 pt-5 pb-6 sm:px-5", nav && "cut-t")}>
       <Skeleton className="h-10 w-56 bg-tafel-foreground/10 sm:h-12" />
       <Skeleton className="h-7 w-full bg-tafel-foreground/10" />
+      </div>
     </div>
   );
 }
 
 const ghost =
-  "border-tafel-foreground/25 bg-transparent text-tafel-foreground hover:bg-tafel-foreground/10 hover:text-tafel-foreground";
+  "bg-tafel-foreground/12 text-tafel-foreground hover:bg-tafel-foreground/20";
 
 const RECEIPT_TYPES = [
   "application/pdf",
@@ -579,7 +583,7 @@ function FileRow({
   const cls =
     "flex min-w-0 flex-1 items-center gap-2.5 text-left text-sm font-medium";
   return (
-    <div className="flex items-center gap-2 rounded-lg border bg-card py-2 pr-2 pl-3">
+    <div className="flex items-center gap-2 rounded-xl bg-field py-1.5 pr-1.5 pl-3.5">
       {onOpen ? (
         <button
           type="button"
@@ -725,7 +729,7 @@ function ConfirmClaim({
 
   return (
     <>
-      <dl className="divide-y divide-rule rounded-lg border bg-card px-3">
+      <dl className="divide-y divide-foreground/8 rounded-xl bg-field px-3.5">
         {[
           ["Auszahlung auf", maskIban(iban)],
           ["Antwort an", b.replyTo],
@@ -742,7 +746,7 @@ function ConfirmClaim({
         type="button"
         aria-expanded={details}
         onClick={() => setDetails(!details)}
-        className="flex items-center gap-1 rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring"
+        className="flex items-center min-h-11 gap-1 rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring"
       >
         Antrag und Anhänge ansehen
         <ChevronRight
@@ -814,7 +818,7 @@ function ClaimDetails({
           />
         )}
       </div>
-      <div className="max-h-[35vh] space-y-3 overflow-auto rounded-lg border bg-card p-3 leading-relaxed">
+      <div className="max-h-[35vh] space-y-3 overflow-auto rounded-xl bg-field p-3.5 leading-relaxed">
         <p className="text-muted-foreground break-words">
           An {b.pkg.to}
           <br />
@@ -837,7 +841,7 @@ function FileButton({
     <button
       type="button"
       onClick={onClick}
-      className="flex min-w-0 items-center gap-2 rounded-lg border px-3 py-2 text-left hover:bg-accent"
+      className="flex min-w-0 items-center gap-2 rounded-xl bg-field px-3.5 py-3 text-left hover:bg-secondary"
     >
       <FileText className="size-4 shrink-0 text-muted-foreground" />
       <span className="min-w-0 truncate font-medium">{label}</span>

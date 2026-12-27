@@ -12,14 +12,16 @@ import {
   type Answers,
 } from "@/lib/questions";
 import type { LiveTripDetail, Question, Routes } from "@/lib/types";
+import { SubTitle } from "@/components/app-shell";
 import { LineBadge } from "@/components/bits";
 import { ErrorNotice } from "@/components/board";
 import { useCheckIn } from "@/components/checkins";
 import { connections } from "@/components/connection-list";
-import { BackTitle, Loading, TripLine } from "@/components/live-trips";
+import { Loading } from "@/components/live-trips";
+import { Stub, Ticket, TripTicket } from "@/components/ticket";
 import { Button } from "@/components/ui/button";
 
-/** Je offene Frage eine Karte; eine Antwort kann darunter weitere eröffnen. „Weiter“ erst, wenn alles klar ist. */
+/** Je offene Frage ein Block, jede Antwort ein Ticket; eine Antwort kann darunter weitere eröffnen. „Weiter“ erst, wenn alles klar ist. */
 export function TripQuestions({ id }: { id: string }) {
   // Beim Antworten bleibt alles stehen: kein Neuladen im Hintergrund
   const { data, error, mutate } = useSWR<LiveTripDetail>(
@@ -40,11 +42,11 @@ export function TripQuestions({ id }: { id: string }) {
 
   return (
     <section className="mx-auto max-w-xl sm:pt-4">
-      <BackTitle
+      <SubTitle
         href={c ? `/unterwegs/?from=${c.from.eva}&to=${c.to.eva}` : "/"}
       >
         Deine Fahrt
-      </BackTitle>
+      </SubTitle>
       {error && !data ? (
         <ul className="rounded-xl bg-card">
           <ErrorNotice error={error} onRetry={() => mutate()} />
@@ -52,10 +54,8 @@ export function TripQuestions({ id }: { id: string }) {
       ) : !data ? (
         <Loading />
       ) : (
-        <div className="space-y-4">
-          <div className="rounded-xl bg-tafel">
-            <TripLine t={data.trip} />
-          </div>
+        <div className="space-y-6">
+          <TripTicket t={data.trip} />
           {openQuestions(data.questions, answers).map((q) => (
             <QuestionCard
               key={q.id}
@@ -98,46 +98,54 @@ export function QuestionCard({
     <div
       role="group"
       aria-labelledby={title}
-      className="animate-flap rounded-2xl bg-card p-4 sm:p-5"
+      className="animate-flap"
     >
-      <h2 id={title} className="mb-3 text-lg font-semibold text-pretty">
+      <h2 id={title} className="mb-3 text-xl leading-tight font-semibold tracking-tight text-pretty">
         {q.text}
         {q.note && (
-          <span className="block text-sm font-normal text-muted-foreground tabular-nums">
+          <span className="mt-1 block text-sm font-normal tracking-normal text-muted-foreground tabular-nums">
             {q.note}
           </span>
         )}
       </h2>
-      <div className="grid grid-cols-2 gap-2.5">
-        {q.options.map((o) => (
-          <button
-            key={o.id}
-            type="button"
-            disabled={disabled}
-            aria-pressed={value === o.id}
-            onClick={() => onPick(o.id)}
-            className={cn(
-              "flex min-h-20 flex-col items-start justify-center gap-2 rounded-xl px-4 py-3 text-left font-semibold outline-none transition focus-visible:ring-[3px] focus-visible:ring-ring active:scale-[0.98]",
-              value === o.id
-                ? "bg-gelb text-gelb-foreground"
-                : "bg-tafel text-tafel-foreground hover:bg-[oklch(from_var(--tafel)_calc(l+0.04)_calc(c+0.01)_h)]",
-            )}
-          >
-            <span>
-              {o.label}
-              {o.planned_arr && (
-                <span className="block text-sm font-medium tabular-nums opacity-75">
-                  an {hm(o.planned_arr)}
+      <div className="space-y-3">
+        {q.options.map((o) => {
+          const on = value === o.id;
+          return (
+            <Ticket
+              key={o.id}
+              disabled={disabled}
+              aria-pressed={on}
+              onClick={() => onPick(o.id)}
+            >
+              <span
+                className={cn(
+                  "flex min-h-16 min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-3 text-lg leading-tight font-semibold",
+                  o.planned_arr && "cut-r",
+                  on ? "bg-gelb text-gelb-foreground" : "bg-tafel-hi",
+                )}
+              >
+                {o.label}
+                <span className="flex flex-wrap gap-1">
+                  {o.lines.map((l) => (
+                    <LineBadge key={l} name={l} />
+                  ))}
                 </span>
+              </span>
+              {o.planned_arr && (
+                <Stub
+                  className={cn(
+                    "text-lg font-semibold",
+                    on && "bg-gelb text-gelb-foreground",
+                  )}
+                >
+                  <span className="text-xs font-medium opacity-75">an</span>
+                  {hm(o.planned_arr)}
+                </Stub>
               )}
-            </span>
-            <span className="flex flex-wrap gap-1">
-              {o.lines.map((l) => (
-                <LineBadge key={l} name={l} />
-              ))}
-            </span>
-          </button>
-        ))}
+            </Ticket>
+          );
+        })}
       </div>
       {children}
     </div>

@@ -50,7 +50,7 @@ export function RemoveButton({
           variant="ghost"
           size="icon"
           title="Entfernen"
-          className="-mr-2 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+          className="text-muted-foreground hover:text-destructive"
         >
           <Trash2 />
           <span className="sr-only">Entfernen</span>

@@ -136,7 +136,7 @@ export function RoutePicker({
             type="button"
             variant="ghost"
             size="icon"
-            className="-mr-1 text-muted-foreground"
+            className="-mr-2 -ml-2 text-muted-foreground"
             title="Bahnhof entfernen"
             aria-label={`${f.station?.name ?? "Umstieg"} entfernen`}
             onClick={() => draft.remove(f.key)}
@@ -193,7 +193,8 @@ export function RoutePicker({
   );
 }
 
-function Stop({ end, children }: { end?: boolean; children: React.ReactNode }) {
+/** Bahnhof auf dem Linienplan (Punkt links), auch in der Eingabe je Zug */
+export function Stop({ end, children }: { end?: boolean; children: React.ReactNode }) {
   return (
     <div className="flex items-center gap-3">
       <span

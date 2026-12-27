@@ -10,29 +10,31 @@
 /* Palette: zwei Markenfarben, alles andere leitet sich ab.
    Nachtblau (Hue 262) färbt sämtliche Neutraltöne – kein reines Grau.
    Signalgelb (Hue 92) ist die Aktionsfarbe im Dunkeln und das Signal (Zähler, Logo) im Hellen.
-   Flächen trennen sich über Helligkeitsstufen; Rahmen sind immer blau getönt, nie grau.
+   Flächen trennen sich nur über Helligkeit, nichts hat einen Rahmen. Zwei Materialien:
+   Ticket (Nachtblau, perforiert) für alles, was eine Fahrt oder Route ist, und Fläche (card) für den Rest.
 
-   Stufen hell:   Grund 97 · Fläche 100 · Feld 100 · Mulde 95
-   Stufen dunkel: Grund 15 · Fläche 19 · Erhöht 23 · Feld 13 (eingelassen) */
+   Stufen hell:   Grund 96 · Fläche 100 · Feld 94
+   Stufen dunkel: Grund 15 · Fläche 21 · Erhöht 23 · Feld 28 */
 
 :root {
   --radius: 0.625rem;
 
-  --tafel: oklch(0.26 0.06 262); /* Nachtblau: Logo-Grund */
+  --tafel: oklch(0.26 0.06 262); /* Nachtblau: Logo-Grund, Ticket */
+  --tafel-hi: oklch(0.305 0.078 262); /* obere bzw. linke Hälfte des Tickets */
   --tafel-foreground: oklch(0.98 0.005 262);
   --gelb: oklch(0.86 0.165 90); /* Signalgelb */
   --gelb-foreground: oklch(0.24 0.05 262);
 
-  --background: oklch(0.972 0.006 262);
+  --background: oklch(0.96 0.009 262);
   --foreground: oklch(0.22 0.04 262);
   --card: oklch(1 0 0);
   --card-foreground: var(--foreground);
   --popover: oklch(1 0 0);
   --popover-foreground: var(--foreground);
-  --field: oklch(1 0 0);
+  --field: oklch(0.935 0.014 262);
   --primary: oklch(0.3 0.08 262); /* Nachtblau als Knopf */
   --primary-foreground: oklch(0.98 0.005 262);
-  --secondary: oklch(0.95 0.01 262);
+  --secondary: oklch(0.905 0.022 262);
   --secondary-foreground: var(--foreground);
   --muted: oklch(0.95 0.01 262);
   --muted-foreground: oklch(0.5 0.03 262);
@@ -40,8 +42,8 @@
   --accent-foreground: var(--foreground);
   --destructive: oklch(0.55 0.2 27);
   --success: oklch(0.55 0.14 160);
-  --border: oklch(0.91 0.012 262);
-  --rule: oklch(0.945 0.008 262);
+  --border: oklch(0.925 0.012 262);
+  --rule: oklch(0.94 0.01 262);
   --input: oklch(0.86 0.016 262);
   --ring: oklch(0.55 0.15 262 / 40%);
 
@@ -49,6 +51,7 @@
   --sev-1: oklch(0.6 0.15 62);
   --sev-2: oklch(0.57 0.18 42);
   --sev-3: oklch(0.55 0.2 27);
+  --sev-foreground: oklch(1 0 0);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -56,24 +59,25 @@
     --tafel: oklch(0.26 0.06 262);
     --background: oklch(0.15 0.025 262);
     --foreground: oklch(0.95 0.01 262);
-    --card: oklch(0.19 0.03 262);
+    --card: oklch(0.205 0.036 262);
     --popover: oklch(0.23 0.034 262);
-    --field: oklch(0.13 0.022 262); /* Felder liegen eingelassen, dunkler als die Fläche */
+    --field: oklch(0.285 0.045 262);
     --primary: var(--gelb); /* nachts: gelbe Knöpfe auf Blau */
     --primary-foreground: var(--gelb-foreground);
-    --secondary: oklch(0.24 0.034 262);
+    --secondary: oklch(0.29 0.05 262);
     --muted: oklch(0.24 0.034 262);
     --muted-foreground: oklch(0.72 0.03 262);
     --accent: oklch(0.25 0.036 262);
     --destructive: oklch(0.68 0.18 27);
     --success: oklch(0.75 0.14 160);
-    --border: oklch(0.34 0.085 262); /* Kante in gesättigtem Nachtblau, kein Grau */
-    --rule: oklch(0.25 0.05 262); /* Trennlinie zwischen Zeilen: dasselbe Blau, leiser */
+    --border: oklch(0.27 0.05 262);
+    --rule: oklch(0.265 0.045 262); /* Trennlinie zwischen Zeilen */
     --input: oklch(0.36 0.09 262);
     --ring: oklch(0.86 0.165 90 / 45%);
     --sev-1: oklch(0.8 0.14 72);
     --sev-2: oklch(0.75 0.16 50);
-    --sev-3: oklch(0.66 0.2 27);
+    --sev-3: oklch(0.68 0.19 27);
+    --sev-foreground: oklch(0.2 0.05 262);
   }
 }
 
@@ -101,12 +105,14 @@
   --color-destructive: var(--destructive);
   --color-success: var(--success);
   --color-tafel: var(--tafel);
+  --color-tafel-hi: var(--tafel-hi);
   --color-tafel-foreground: var(--tafel-foreground);
   --color-gelb: var(--gelb);
   --color-gelb-foreground: var(--gelb-foreground);
   --color-sev-1: var(--sev-1);
   --color-sev-2: var(--sev-2);
   --color-sev-3: var(--sev-3);
+  --color-sev-foreground: var(--sev-foreground);
   --color-border: var(--border);
   --color-rule: var(--rule);
   --color-input: var(--input);
@@ -127,6 +133,62 @@
    Skalierung bis zu 1 px neben die Mitte (Wort neben Zähler oder Punkt). Nur für Blöcke/Flex-Kinder. */
 @utility trim-caps {
   text-box: trim-both cap alphabetic;
+}
+
+/* Auf dem Ticket ist es immer Nacht: dieselben Farbnamen, dort für dunkelblauen Grund */
+@utility on-ticket {
+  --foreground: var(--tafel-foreground);
+  --muted-foreground: oklch(0.78 0.035 262);
+  --secondary: oklch(0.4 0.085 262);
+  --secondary-foreground: var(--tafel-foreground);
+  --accent: oklch(0.36 0.08 262);
+  --accent-foreground: var(--tafel-foreground);
+  --primary: var(--gelb);
+  --primary-foreground: var(--gelb-foreground);
+  --destructive: oklch(0.75 0.15 27);
+  --ring: oklch(0.86 0.165 90 / 60%);
+  color: var(--tafel-foreground);
+}
+
+/* Perforation: Zwei Ticketteile liegen aneinander, jedes ist an der gemeinsamen Kante gelocht und an deren
+   Enden ausgekerbt. Echte Löcher (Maske), darum auf jedem Grund richtig. cut-b oben/links, cut-t unten/rechts. */
+@utility cut-b {
+  mask:
+    radial-gradient(circle at 0 100%, #0000 6.5px, #000 7px),
+    radial-gradient(circle at 100% 100%, #0000 6.5px, #000 7px),
+    radial-gradient(circle at 50% 100%, #0000 1.25px, #000 1.75px) 0 0 / 7px
+      100% round;
+  mask-composite: intersect;
+}
+@utility cut-t {
+  mask:
+    radial-gradient(circle at 0 0, #0000 6.5px, #000 7px),
+    radial-gradient(circle at 100% 0, #0000 6.5px, #000 7px),
+    radial-gradient(circle at 50% 0, #0000 1.25px, #000 1.75px) 0 0 / 7px 100%
+      round;
+  mask-composite: intersect;
+}
+@utility cut-r {
+  mask:
+    radial-gradient(circle at 100% 0, #0000 6.5px, #000 7px),
+    radial-gradient(circle at 100% 100%, #0000 6.5px, #000 7px),
+    radial-gradient(circle at 100% 50%, #0000 1.25px, #000 1.75px) 0 0 / 100%
+      7px round;
+  mask-composite: intersect;
+}
+@utility cut-l {
+  mask:
+    radial-gradient(circle at 0 0, #0000 6.5px, #000 7px),
+    radial-gradient(circle at 0 100%, #0000 6.5px, #000 7px),
+    radial-gradient(circle at 0 50%, #0000 1.25px, #000 1.75px) 0 0 / 100% 7px
+      round;
+  mask-composite: intersect;
+}
+
+/* Handy: Beim Tippen gehört der Platz über der Tastatur dem Formular, nicht der Navigation */
+html:has(input:not([type="checkbox"], [type="file"], [type="date"]):focus)
+  .tabbar {
+  display: none;
 }
 
 /* Fallblatt: Zahl klappt beim Wechsel kurz von oben herein */

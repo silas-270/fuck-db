@@ -9,7 +9,7 @@ import { api } from "@/lib/api";
 import type { RouteIdea, Routes, Watch } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { PageHeader, useStatus } from "@/components/app-shell";
-import { Board, BoardSkeleton, Count, ErrorNotice, Notice } from "@/components/board";
+import { Board, BoardSkeleton, ErrorNotice, Notice } from "@/components/board";
 import { AddRouteDialog, routeBody } from "@/components/add-route-dialog";
 import { groupWays, RouteRow, RouteTitle } from "@/components/route-rows";
 import { RemoveButton } from "@/components/remove-button";
@@ -43,18 +43,18 @@ export default function RoutesPage() {
           </div>
         )}
         {suggestions.length > 0 && (
-          <Board title="Vorschläge aus deinen Strecken">
+          <Board tickets title="Vorschläge">
             {suggestions.map((s) => (
               <RouteRow
                 key={s.stops.map((x) => x.eva).join()}
                 ways={[s]}
-                actions={() => <SuggestionActions s={s} onDone={refresh} />}
+                footer={<SuggestionActions s={s} onDone={refresh} />}
               />
             ))}
           </Board>
         )}
         {(error || !routes || routes.length > 0 || !suggestions.length) && (
-          <Board title={<>Überwacht {!!routes?.length && <Count n={routes.length} />}</>}>
+          <Board tickets={!!routes?.length} title="Überwacht">
             {error ? (
               <ErrorNotice error={error} onRetry={() => mutate()} />
             ) : !routes ? (
@@ -79,7 +79,7 @@ export default function RoutesPage() {
           </Board>
         )}
       </div>
-      <p className="mt-3 px-1 text-xs text-muted-foreground">
+      <p className="mt-4 text-sm text-muted-foreground">
         Überwacht werden alle Nahverkehrszüge auf deinen Routen. Die Linien sind nur ein Hinweis.
       </p>
     </>
@@ -101,7 +101,7 @@ function SuggestionActions({ s, onDone }: { s: RouteIdea; onDone: () => void }) 
     }
   }
   return (
-    <div className="flex w-full items-center gap-2 sm:w-auto">
+    <div className="flex w-full items-center gap-2">
       <Button onClick={take} busy={busy} className="flex-1 sm:flex-none">
         Übernehmen
       </Button>

@@ -2,35 +2,38 @@
 
 import * as React from "react";
 import { flushSync } from "react-dom";
-import { Megaphone, RotateCw } from "lucide-react";
+import { RotateCw } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
-/** Eine Tafel: Kopfzeile mit Titel und höchstens einer Aktion, darunter Zeilen mit feinen Trennlinien. Überall dieselbe Form. */
+/** Ein Abschnitt: Überschrift mit höchstens einer Aktion, darunter Zeilen auf einer Fläche.
+    `tickets`: Jede Zeile ist selbst ein Ticket, dann ohne Fläche und mit Abstand. */
 export function Board({
   title,
   aside,
   children,
   className,
   busy,
+  tickets,
 }: {
   title: React.ReactNode;
   aside?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
   busy?: boolean;
+  tickets?: boolean;
 }) {
   return (
     <section
       className={cn(
-        "scroll-mt-20 overflow-hidden rounded-xl border bg-card", // Platz für die feste Kopfleiste
+        "scroll-mt-4 sm:scroll-mt-20", // Platz für die feste Kopfleiste
         className,
       )}
     >
-      <header className="flex min-h-14 items-center justify-between gap-3 border-b px-4 py-1.5 sm:px-5">
-        <h2 className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 font-semibold">
+      <header className="flex mb-3 items-center justify-between gap-3">
+        <h2 className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-lg font-semibold">
           {title}
         </h2>
         {aside}
@@ -38,7 +41,10 @@ export function Board({
       <ul
         aria-busy={busy || undefined}
         className={cn(
-          "divide-y divide-rule transition-opacity",
+          "transition-opacity",
+          tickets
+            ? "space-y-3"
+            : "divide-y divide-rule overflow-hidden rounded-2xl bg-card",
           busy && "pointer-events-none opacity-50",
         )}
       >
@@ -105,12 +111,12 @@ export function LongList<T>({
     if (board && board.getBoundingClientRect().top < 0) board.scrollIntoView();
   }
 
-  const button = "h-12 flex-1 rounded-none text-muted-foreground";
+  const button = "h-12 flex-1 text-muted-foreground";
   return (
     <>
       {items.slice(0, shown).map(children)}
       {(more || less || offerRest) && (
-        <li ref={footer} className="flex divide-x divide-rule">
+        <li ref={footer} className="flex">
           {less && (
             <Button variant="ghost" className={button} onClick={collapse}>
               Weniger zeigen
@@ -180,7 +186,7 @@ export function BoardSkeleton({
   );
 }
 
-/** Durchsage statt Leerzustand mit Icon-Kreis */
+/** Leere Liste: ein Satz, kein Bild */
 export function Notice({
   title,
   children,
@@ -190,7 +196,6 @@ export function Notice({
 }) {
   return (
     <li className="flex items-start gap-3 px-4 py-6 sm:px-5">
-      <Megaphone className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
       <div className="space-y-0.5 text-sm">
         <p className="font-medium text-pretty">{title}</p>
         {children && (
@@ -210,7 +215,6 @@ export function ErrorNotice({
 }) {
   return (
     <li className="flex items-start gap-3 px-4 py-6 sm:px-5">
-      <Megaphone className="mt-0.5 size-4 shrink-0 text-destructive" />
       <div className="min-w-0 flex-1 space-y-0.5 text-sm">
         <p className="font-medium text-pretty">
           Laden hat nicht geklappt

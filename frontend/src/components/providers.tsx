@@ -18,7 +18,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       <AuthGate>
         {isPublicPath(pathname) ? children : <AppShell>{children}</AppShell>}
       </AuthGate>
-      <Toaster position="bottom-right" />
+      <Toaster position="top-center" />
       <MockPanel />
     </SWRConfig>
   );

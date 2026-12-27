@@ -32,8 +32,8 @@ export function FileDrop({
         if (f) onFile(f);
       }}
       className={cn(
-        "flex cursor-pointer flex-col items-center gap-3 rounded-lg border border-dashed border-muted-foreground/50 px-4 py-7 text-center transition-colors hover:bg-accent has-focus-visible:ring-[3px] has-focus-visible:ring-ring",
-        over && "border-primary bg-accent",
+        "flex cursor-pointer flex-col items-center gap-3 rounded-xl bg-field px-4 py-7 text-center transition-colors hover:bg-secondary has-focus-visible:ring-[3px] has-focus-visible:ring-ring",
+        over && "ring-2 ring-primary",
       )}
     >
       <input
@@ -46,9 +46,7 @@ export function FileDrop({
           if (f) onFile(f);
         }}
       />
-      <span className="flex size-10 items-center justify-center rounded-lg bg-gelb text-gelb-foreground">
-        <Upload className="size-5" />
-      </span>
+      <Upload className="size-6" />
       <span>
         <span className="block text-sm font-semibold">{label}</span>
         <span className="block text-xs text-muted-foreground">{hint}</span>

@@ -51,7 +51,7 @@ export default function AccountPage() {
         <ProfileBoard />
         {me?.is_admin && <Invites />}
       </div>
-      <div className="mt-10 border-t pt-6">
+      <div className="mt-8">
         <DeleteAccount />
       </div>
     </>
@@ -76,7 +76,7 @@ function DeleteAccount() {
       <DialogTrigger asChild>
         <Button
           variant="ghost"
-          className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+          className="-ml-2.5 text-destructive hover:text-destructive"
         >
           <Trash2 /> Konto löschen
         </Button>

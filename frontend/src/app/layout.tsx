@@ -11,9 +11,12 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
+  viewportFit: "cover",
+  // Tastatur verkleinert die Seite: Dialoge am unteren Rand bleiben darüber
+  interactiveWidget: "resizes-content",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#1a1d26" },
+    { media: "(prefers-color-scheme: light)", color: "#eff2f7" },
+    { media: "(prefers-color-scheme: dark)", color: "#050b16" },
   ],
 };
 

@@ -5,17 +5,17 @@ import useSWR from "swr";
 import Link from "next/link";
 
 import { ApiError } from "@/lib/api";
-import { hm, shiftDay, today } from "@/lib/format";
+import { shiftDay, today } from "@/lib/format";
 import type { PastTrip, Routes, Station } from "@/lib/types";
-import { cn } from "@/lib/utils";
-import { useStatus } from "@/components/app-shell";
-import { LineBadge } from "@/components/bits";
+import { SubTitle, useStatus } from "@/components/app-shell";
 import { ErrorNotice } from "@/components/board";
 import { useCheckIn } from "@/components/checkins";
 import { connections, shortName } from "@/components/connection-list";
 import { DayStepper } from "@/components/day-stepper";
-import { BackTitle, Loading } from "@/components/live-trips";
+import { Loading } from "@/components/live-trips";
+import { TripTicket } from "@/components/ticket";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
 
 const KEPT = 39; // so viele Tage zurück gibt es Zugdaten (config.py: purge_after)
 
@@ -35,7 +35,7 @@ export function TripSearch({ from, to }: { from: string; to: string }) {
 
   return (
     <section className="sm:pt-4">
-      <BackTitle href="/">Welche Fahrt fehlt?</BackTitle>
+      <SubTitle href="/">Welche Fahrt fehlt?</SubTitle>
       {error && !data ? (
         <ul className="rounded-xl bg-card">
           <ErrorNotice error={error} onRetry={() => mutate()} />
@@ -48,25 +48,19 @@ export function TripSearch({ from, to }: { from: string; to: string }) {
             <>
               <div className="grid gap-3 lg:grid-cols-2 lg:gap-8">
                 {all.length > 1 && (
-                  <div className="flex flex-wrap gap-2">
+                  <Select
+                    aria-label="Verbindung"
+                    className="font-semibold"
+                    value={key(c)}
+                    onChange={(e) => setPicked(e.target.value)}
+                  >
                     {all.map((x) => (
-                      <button
-                        key={key(x)}
-                        type="button"
-                        aria-pressed={x === c}
-                        onClick={() => setPicked(key(x))}
-                        className={cn(
-                          "min-h-12 rounded-xl px-4 text-left text-sm font-semibold outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring",
-                          x === c
-                            ? "bg-gelb text-gelb-foreground"
-                            : "bg-card hover:bg-accent",
-                        )}
-                      >
+                      <option key={key(x)} value={key(x)}>
                         {shortName(x.from.name, names)} –{" "}
                         {shortName(x.to.name, names)}
-                      </button>
+                      </option>
                     ))}
-                  </div>
+                  </Select>
                 )}
                 <DayStepper
                   day={day}
@@ -95,7 +89,7 @@ export function TripSearch({ from, to }: { from: string; to: string }) {
               </div>
             </>
           )}
-          <Button asChild variant="outline" className="w-full sm:w-auto">
+          <Button asChild variant="secondary" className="w-full sm:w-auto">
             <Link
               href={
                 c
@@ -145,16 +139,16 @@ function Direction({
       ) : !data ? (
         <Loading />
       ) : (
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           {main.length === 0 && !more && (
             <p className="text-sm text-muted-foreground">
               Keine Verspätung ab 20 min
             </p>
           )}
-          <ul className="space-y-2.5">
+          <ul className="space-y-3">
             {(more ? data : main).map((t) => (
               <li key={t.id} className="animate-flap">
-                <PastRow t={t} disabled={busy} onClick={() => checkIn(t.id)} />
+                <TripTicket t={t} disabled={busy} onClick={() => checkIn(t.id)} />
               </li>
             ))}
           </ul>
@@ -170,45 +164,5 @@ function Direction({
         </div>
       )}
     </div>
-  );
-}
-
-/** Eine vergangene Verbindung: Zeiten wie geplant, Verspätung am Ziel, darunter die Züge */
-function PastRow({
-  t,
-  disabled,
-  onClick,
-}: {
-  t: PastTrip;
-  disabled: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      className="flex w-full items-center gap-3 rounded-xl bg-tafel px-4 py-3 text-left text-tafel-foreground outline-none transition hover:bg-[oklch(from_var(--tafel)_calc(l+0.04)_calc(c+0.01)_h)] focus-visible:ring-[3px] focus-visible:ring-ring active:scale-[0.98] sm:px-5"
-    >
-      <span className="min-w-0 flex-1 space-y-2">
-        <span className="block text-lg leading-tight font-semibold tabular-nums">
-          {hm(t.planned_dep)} – {hm(t.planned_arr)}
-        </span>
-        <span className="flex flex-wrap gap-1">
-          {t.trains.map((x, i) => (
-            <LineBadge
-              key={i}
-              name={x.line}
-              className={cn(x.cancelled && "line-through decoration-2 opacity-60")}
-            />
-          ))}
-        </span>
-      </span>
-      {t.delay_min !== null && (
-        <span className="text-xl font-bold text-gelb tabular-nums">
-          +{t.delay_min}
-        </span>
-      )}
-    </button>
   );
 }

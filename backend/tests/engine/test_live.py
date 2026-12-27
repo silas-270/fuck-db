@@ -97,6 +97,12 @@ def test_follows_the_connection(h, net, week):  # noqa: F811
         "08:31",
     )  # RE 9 fehlt noch auf der Tafel
     assert (r["progress"], r["delay_min"], r["ask"]) == (0, None, False)
+    # je Zug bis zur Abfahrt des nächsten: 6:30 und 7:05 von 6:00 bis 8:31
+    assert [(x["line"], round(x["until"] * 151)) for x in r["segments"]] == [
+        ("MEX 12", 30),
+        ("RE 200", 65),
+        ("RE 9", 151),
+    ]
     seen = {}
     for m in ((6, 10), (6, 26), (6, 40), (7, 0), (7, 30), (8, 50)):
         h.run_until(on(*m))

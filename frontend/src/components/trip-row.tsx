@@ -35,6 +35,7 @@ type Trip = {
   delay_min: number | null;
   /** wie weit die Fahrt ist, 0 bis 1; fehlt bei vergangenen */
   progress?: number;
+  segments?: { line: string; cancelled: boolean; until: number }[];
 };
 
 /** Eine Fahrt, links und rechts gleich gebaut: Abfahrt, in der Mitte die Züge über ihrer Strecke, Ankunft mit
@@ -99,28 +100,40 @@ export function TripRow({
 const trainColor = (x?: { line: string; cancelled: boolean }) =>
   !x || x.cancelled ? "var(--muted-foreground)" : lineColor(x.line);
 
-/** Strecke in der Linienfarbe, wie auf dem Netzplan. Unterwegs: gefahren voll, der Rest blass.
-    Vergangen: je Zug ein Stück. */
+/** Strecke wie auf dem Netzplan: je Zug ein Stück in seiner Linienfarbe, gefahren voll, der Rest blass.
+    Bei vergangenen Fahrten sind die Stücke gleich lang. */
 function Track({ t }: { t: Trip }) {
-  if (t.progress === undefined)
-    return (
-      <span className="flex h-1 gap-0.5 overflow-hidden rounded-full">
-        {t.trains.map((x, i) => (
+  const done = t.progress ?? 1;
+  const parts =
+    t.progress === undefined
+      ? t.trains.map((x, i) => ({ ...x, until: (i + 1) / t.trains.length }))
+      : (t.segments ?? [
+          { ...(t.trains.find((x) => !x.cancelled) ?? { line: "", cancelled: true }), until: 1 },
+        ]);
+  return (
+    <span className="flex h-1 gap-0.5 overflow-hidden rounded-full">
+      {parts.map((x, i) => {
+        const from = i ? parts[i - 1].until : 0;
+        const length = x.until - from;
+        if (length <= 0) return null;
+        const color = trainColor(x);
+        return (
           <span
             key={i}
-            className="flex-1"
-            style={{ backgroundColor: trainColor(x) }}
-          />
-        ))}
-      </span>
-    );
-  const color = trainColor(t.trains.find((x) => !x.cancelled));
-  return (
-    <span className="h-1 overflow-hidden rounded-full bg-foreground/12">
-      <span
-        className="block h-full rounded-full"
-        style={{ width: `${t.progress * 100}%`, backgroundColor: color }}
-      />
+            className="relative min-w-0"
+            style={{ flex: `${length} 1 0%` }}
+          >
+            <span className="absolute inset-0 opacity-30" style={{ backgroundColor: color }} />
+            <span
+              className="absolute inset-y-0 left-0"
+              style={{
+                width: `${Math.min(1, Math.max(0, (done - from) / length)) * 100}%`,
+                backgroundColor: color,
+              }}
+            />
+          </span>
+        );
+      })}
     </span>
   );
 }

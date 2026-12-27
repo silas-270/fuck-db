@@ -190,14 +190,33 @@ def _position(trip: Trip, now: datetime) -> list[int]:
     return [max(0, len(trip.actual) - 1)]
 
 
+def _train(trip: Trip, i: int) -> dict:
+    """Zug auf Abschnitt i: der tatsächliche, wenn er schon feststeht; fällt der geplante aus, dieser"""
+    plan = trip.planned[i]
+    gone = plan.dep_cancelled or plan.arr_cancelled
+    run = plan if gone or i >= len(trip.actual) else trip.actual[i]
+    return {"line": run.line, "cancelled": gone}
+
+
+def _segments(trip: Trip, dep: datetime, arr: datetime) -> list[dict]:
+    """Alle Züge der Verbindung mit ihrem Ende auf dem Balken (0 bis 1). Der nächste beginnt, wo er abfährt,
+    die Umsteigezeit gehört also zum Zug davor."""
+    out: list[dict] = []
+    at = 0.0
+    for i, plan in enumerate(trip.planned):
+        run = trip.actual[i] if i < len(trip.actual) else plan
+        if i:
+            at = min(1.0, max(at, (run.dep - dep) / (arr - dep)))
+            if same_train(trip.planned[i - 1], plan):
+                continue
+            out[-1]["until"] = at
+        out.append({**_train(trip, i), "until": 1.0})
+    return out
+
+
 def view(trip: Trip, now: datetime) -> dict:
     """Eine Zeile der Auswahl (LiveTrip im Frontend), noch ohne id und ohne Frage"""
-    trains = []
-    for i in _position(trip, now):
-        plan = trip.planned[i]
-        gone = plan.dep_cancelled or plan.arr_cancelled
-        run = plan if gone or i >= len(trip.actual) else trip.actual[i]
-        trains.append({"line": run.line, "cancelled": gone})
+    trains = [_train(trip, i) for i in _position(trip, now)]
     last = trip.actual[-1] if len(trip.actual) == len(trip.planned) else None
     # Prognose am Ziel nur, wenn sie wirklich auf der Tafel steht
     known = last is not None and last.id > 0 and last.arr_type in ("REAL", "PREVIEW") and last.actual_arr
@@ -209,6 +228,7 @@ def view(trip: Trip, now: datetime) -> dict:
         "trains": trains,
         "delay_min": delay,
         "progress": min(1.0, max(0.0, (now - dep) / (arr - dep))),
+        "segments": _segments(trip, dep, arr),
     }
 
 

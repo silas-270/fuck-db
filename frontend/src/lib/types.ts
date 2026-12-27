@@ -83,6 +83,9 @@ export type LiveTrip = {
   delay_min: number | null;
   /** wie weit die Verbindung ist, 0 bis 1 */
   progress: number;
+  /** alle Züge der Verbindung, `until`: wo sie auf dem Weg enden (0 bis 1). Sind noch mehrere Wege möglich:
+      die des frühesten. Fehlt bei Fahrten, die vor dieser Angabe gespeichert wurden. */
+  segments?: { line: string; cancelled: boolean; until: number }[];
   /** Vor dem Einchecken ist noch etwas offen (LiveTripDetail.questions) */
   ask: boolean;
   /** Schon abgefahren, aber ein späterer Zug war genauso früh da: steht hinten */

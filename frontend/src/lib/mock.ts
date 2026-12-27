@@ -707,6 +707,11 @@ function liveTrip(from: string, to: string, dep: number): LiveTripDetail | null 
       trains,
       delay_min: progress > 0 ? [0, 24, 63, 6][hour % 4] : null,
       progress,
+      segments: way.lines.map((l, i) => ({
+        line: lineOf(l),
+        cancelled: cancelled && i === k,
+        until: (i + 1) / n,
+      })),
       ask: questions.length > 0,
       minor: false,
     },

@@ -6,6 +6,7 @@ import pytest
 
 from tracker import claim, euform
 from tracker.clock import berlin
+from tracker.config import Profile
 from tracker.smart.manual import Invalid, Step, journey
 
 R, W, U, M = ("1", "Reutlingen Hbf"), ("2", "Wendlingen"), ("3", "Ulm Hbf"), ("4", "München Hbf")
@@ -23,30 +24,39 @@ def step(line, dep, to, arr, delay=None):
 def rows(j):
     c = {**j, "id": 1, "service_date": j["planned_dep"][:10], "train_number": "", "coupled": []}
     k = claim.evaluate("2026-12", [c], claim.Price(6300, "regulaer"))
-    return k, "\n".join([euform.case_row(1, c), *euform.train_rows(c)])
+    (row,) = euform.appendix(k, Profile.demo())["rows"]
+    return k, row
 
 
 def test_one_train():
     j = journey(DAY, R, [step("MEX 18", "07:00", U, "08:10", 25)], None, NOW)
     assert (j["arr_delay_min"], j["planned_arr"][11:16], j["actual_arr"][11:16]) == (25, "08:10", "08:35")
-    k, text = rows(j)
+    k, row = rows(j)
     assert k.total_min == 25
-    assert text == "01) 08.12. MEX 18: Reutlingen Hbf 07:00 -> Ulm Hbf 08:10/08:35 +25"
+    assert row == {
+        "date": "Di, 08.12.",
+        "route": "Reutlingen Hbf – Ulm Hbf",
+        "planned": "08:10",
+        "actual": "08:35",
+        "delay": "25 min",
+        "details": ["Zug: 07:00 MEX 18", "Zeiten selbst notiert"],
+    }
 
 
 def test_missed_connection_counts_against_the_original_plan():
     steps = [step("MEX18", "07:00", W, "07:22", 12), step("RE200", "08:30", U, "08:56", 0)]
     j = journey(DAY, R, steps, t("07:56"), NOW)
     assert j["arr_delay_min"] == 60 and j["planned"] == []
-    text = rows(j)[1]
-    assert "geplant: Ulm Hbf an 07:56" in text and "Grund" not in text
-    assert "MEX18: Reutlingen Hbf 07:00/– -> Wendlingen 07:22/07:34" in text
+    row = rows(j)[1]
+    assert (row["planned"], row["actual"]) == ("07:56", "08:56")
+    # Die geplanten Züge sind unbekannt: kein Grund, nichts behaupten
+    assert row["details"] == ["Gefahren: 07:00 MEX18, ab Wendlingen 08:30 RE200", "Zeiten selbst notiert"]
 
 
 def test_unknown_delay_on_the_way_stays_empty():
     steps = [step("MEX18", "07:00", W, "07:22"), step("RE200", "07:30", U, "07:56", 30)]
     j = journey(DAY, R, steps, None, NOW)
-    assert j["legs"][0]["actual_arr"] is None and "07:22/–" in rows(j)[1]
+    assert j["legs"][0]["actual_arr"] is None and rows(j)[1]["actual"] == "08:26"
 
 
 def test_over_midnight():

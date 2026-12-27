@@ -72,7 +72,7 @@ function Direction({
   return (
     <div>
       <h2 className="mb-3 text-lg font-semibold">
-        <span className="text-muted-foreground">nach</span> {name}
+        Nach {name}
       </h2>
       {error && !data ? (
         <ul className="rounded-xl bg-card">

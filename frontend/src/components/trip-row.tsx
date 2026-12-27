@@ -37,19 +37,37 @@ type Trip = {
   progress?: number;
 };
 
-/** Eine Fahrt: Abfahrt, Strecke, Ankunft; darunter die Züge und, bei der Ankunft, die Verspätung */
-export function TripLine({ t }: { t: Trip }) {
+/** Eine Fahrt, links und rechts gleich gebaut: Abfahrt, in der Mitte die Züge über ihrer Strecke, Ankunft mit
+    der Verspätung darunter. `ends`: Bahnhöfe unter den Zeiten, wo sie sonst nirgends stehen. */
+export function TripLine({ t, ends }: { t: Trip; ends?: [string, string] }) {
   return (
-    <span className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-2.5 text-xl leading-none font-semibold tabular-nums">
-      {hm(t.planned_dep)}
-      <Track t={t} />
-      {hm(t.planned_arr)}
-      <span className="col-span-2 flex flex-wrap gap-1">
-        {t.trains.map((x, i) => (
-          <TrainBadge key={i} {...x} />
-        ))}
+    <span className="block">
+      <span className="grid grid-cols-[auto_1fr_auto] items-center gap-x-3 text-xl leading-none font-semibold tabular-nums">
+        {hm(t.planned_dep)}
+        <span className="flex min-w-0 flex-col gap-1.5">
+          {/* ab drei Zügen am Handy enger, damit sie in einer Zeile bleiben */}
+          <span className={cn("flex flex-wrap justify-center gap-1", t.trains.length > 2 && "max-sm:gap-0.5")}>
+            {t.trains.map((x, i) => (
+              <TrainBadge
+                key={i}
+                {...x}
+                className={t.trains.length > 2 ? "max-sm:px-1 max-sm:text-[0.625rem]" : undefined}
+              />
+            ))}
+          </span>
+          <Track t={t} />
+        </span>
+        <span className="flex flex-col items-end gap-1">
+          {hm(t.planned_arr)}
+          <Delay minutes={t.delay_min} className="text-base leading-none" />
+        </span>
       </span>
-      <Delay minutes={t.delay_min} className="justify-self-end text-lg leading-5" />
+      {ends && (
+        <span className="mt-1.5 flex justify-between gap-4 text-sm text-muted-foreground">
+          <span className="min-w-0 truncate">{ends[0]}</span>
+          <span className="min-w-0 truncate">{ends[1]}</span>
+        </span>
+      )}
     </span>
   );
 }
@@ -70,7 +88,7 @@ export function TripRow({
         type="button"
         disabled={disabled}
         onClick={onClick}
-        className="block w-full px-4 py-4 text-left outline-none transition-colors hover:bg-accent focus-visible:bg-accent active:bg-accent"
+        className="block w-full min-h-16 px-4 py-3 text-left outline-none transition-colors hover:bg-accent focus-visible:bg-accent active:bg-accent"
       >
         <TripLine t={t} />
       </button>
@@ -114,10 +132,23 @@ function Track({ t }: { t: Trip }) {
   );
 }
 
-function TrainBadge({ line, cancelled }: { line: string; cancelled: boolean }) {
-  if (!cancelled) return <LineBadge name={line} />;
+function TrainBadge({
+  line,
+  cancelled,
+  className,
+}: {
+  line: string;
+  cancelled: boolean;
+  className?: string;
+}) {
+  if (!cancelled) return <LineBadge name={line} className={className} />;
   return (
-    <span className="inline-flex h-5 items-center rounded-[5px] bg-foreground/12 px-1.5 text-xs font-semibold text-muted-foreground line-through decoration-2">
+    <span
+      className={cn(
+        "inline-flex h-5 items-center rounded-[5px] bg-foreground/12 px-1.5 text-xs font-semibold text-muted-foreground line-through decoration-2",
+        className,
+      )}
+    >
       {line.replace(/\s+/g, "")}
       <span className="sr-only"> fällt aus</span>
     </span>

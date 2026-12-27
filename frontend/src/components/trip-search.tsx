@@ -128,7 +128,7 @@ function Direction({
   return (
     <div>
       <h2 className="mb-3 text-lg font-semibold">
-        <span className="text-muted-foreground">nach</span> {name}
+        Nach {name}
       </h2>
       {error instanceof ApiError && error.status === 409 ? (
         <p className="text-sm text-muted-foreground">{error.message}</p>

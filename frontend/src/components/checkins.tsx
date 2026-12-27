@@ -118,38 +118,35 @@ export function useCheckins() {
 export function RunningTrips({ items }: { items: Checkin[] }) {
   if (!items.length) return null;
   return (
-    <section className="pt-2">
-      <h2 className="mb-3 text-lg font-semibold">Eingecheckt</h2>
-      <ul className="grid gap-3 lg:grid-cols-2">
-        {items.map((c) => (
-          <li key={c.id} className="animate-flap">
-            <div className="on-tafel rounded-2xl bg-tafel px-4 pt-4 pb-1">
-              <h3 className="mb-3.5 text-lg leading-tight font-semibold">
-                <span className="text-muted-foreground">nach</span>{" "}
-                {city(c.to.name)}
-              </h3>
-              <TripLine t={c.trip} />
-              <Discard c={c} />
-            </div>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <div className="grid gap-5 pt-2 lg:grid-cols-2">
+      {items.map((c) => (
+        <section key={c.id}>
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <h2 className="text-lg font-semibold">Eingecheckt</h2>
+            <Discard c={c} />
+          </div>
+          <div className="on-tafel animate-flap rounded-2xl bg-tafel px-4 py-3.5">
+            <TripLine t={c.trip} ends={[city(c.from.name), city(c.to.name)]} />
+          </div>
+        </section>
+      ))}
+    </div>
   );
 }
 
 function Discard({ c }: { c: Checkin }) {
   const { busy, run } = useAction();
   return (
-    <button
-      type="button"
+    <Button
+      variant="secondary"
+      size="sm"
+      className="px-3 text-sm"
       aria-label={`Doch nicht nach ${city(c.to.name)} gefahren`}
-      disabled={busy}
+      busy={busy}
       onClick={() => run(() => api(`${KEY}/${c.id}`, { method: "DELETE" }))}
-      className="mt-1 flex h-11 items-center text-sm font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:underline disabled:opacity-50"
     >
       Doch nicht gefahren
-    </button>
+    </Button>
   );
 }
 

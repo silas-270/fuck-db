@@ -258,7 +258,7 @@ function EntryForm({
           className="w-full px-3 text-sm sm:w-auto"
           onClick={() => setDiffers(true)}
         >
-          Anschluss verpasst oder Zug ausgefallen?
+          Anschluss verpasst oder Ausfall?
         </Button>
       )}
 

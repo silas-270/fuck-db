@@ -44,12 +44,12 @@ export default function BoardPage() {
       <div className="grid grid-cols-2 gap-3 sm:flex">
         <Button asChild variant="secondary">
           <Link href="/suche/">
-            Fahrt vergessen?
+            Fahrt suchen
           </Link>
         </Button>
         <Button asChild variant="secondary">
           <Link href="/eintragen/">
-            Selbst eintragen
+            Eintragen
           </Link>
         </Button>
       </div>

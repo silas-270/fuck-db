@@ -102,11 +102,11 @@ function SuggestionActions({ s, onDone }: { s: RouteIdea; onDone: () => void }) 
   }
   return (
     <div className="flex w-full items-center gap-2">
-      <Button onClick={take} busy={busy} className="flex-1 sm:flex-none">
+      <Button onClick={take} busy={busy} className="flex-1 max-sm:px-2 max-sm:text-sm sm:flex-none">
         Übernehmen
       </Button>
       <AddRouteDialog initial={s} onAdded={onDone}>
-        <Button variant="outline" className="flex-1 sm:flex-none">
+        <Button variant="outline" className="flex-1 max-sm:px-2 max-sm:text-sm sm:flex-none">
           Anpassen
         </Button>
       </AddRouteDialog>

@@ -6,7 +6,8 @@ import { cn } from "@/lib/utils";
 import { LineBadge, Route } from "@/components/bits";
 import { Legs } from "@/components/journey-legs";
 import { shortName } from "@/components/connection-list";
-import { Delay, Stub, Ticket } from "@/components/ticket";
+import { Delay } from "@/components/trip-row";
+import { BoardRow } from "@/components/board";
 import { Button } from "@/components/ui/button";
 
 /** Linke Spalte: Abfahrt groß, Tag darunter */
@@ -85,7 +86,8 @@ export function Decide({
   );
 }
 
-/** Bestätigte Fahrt im Monat: ein Ticket, auf dem Abriss die Verspätung und darunter der Papierkorb */
+/** Bestätigte Fahrt im Monat: links der Tag wie im Kalender (den Monat zeigt die Leiste), rechts die Verspätung
+    und Platz für den Papierkorb */
 export function MonthRow({
   c,
   children,
@@ -94,32 +96,35 @@ export function MonthRow({
   children?: React.ReactNode;
 }) {
   const ends = [c.from_name, c.to_name];
+  const [weekday, date] = serviceDate(c.service_date).split(" ");
   return (
-    <li className="animate-in duration-200 fade-in-0">
-      <Ticket>
-        <div className="cut-r min-w-0 flex-1 space-y-2 bg-tafel-hi px-4 py-3.5">
-          <p className="text-sm leading-tight text-muted-foreground tabular-nums">
-            {serviceDate(c.service_date)} · {hm(c.planned_dep)}
-          </p>
-          <p className="text-lg leading-tight text-pretty break-words">
-            <Route
-              from={shortName(c.from_name, ends)}
-              to={shortName(c.to_name, ends)}
-            />
-          </p>
+    <BoardRow className="gap-3 py-3.5 pr-2">
+      <p className="w-9 shrink-0 text-center" title={`${weekday} ${date}`}>
+        <span className="block text-xs text-muted-foreground">{weekday}</span>
+        <span className="block text-2xl leading-tight font-semibold tabular-nums">
+          {Number(c.service_date.slice(8))}
+        </span>
+      </p>
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <p className="leading-snug text-pretty break-words">
+          <Route
+            from={shortName(c.from_name, ends)}
+            to={shortName(c.to_name, ends)}
+          />
+        </p>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-muted-foreground tabular-nums">
+          {hm(c.planned_dep)}
           {c.legs?.length ? (
             <Legs legs={c.legs} dep={c.planned_dep} />
           ) : (
-            <div className="flex">
-              <LineBadge name={c.line} />
-            </div>
+            <LineBadge name={c.line} />
           )}
         </div>
-        <Stub className="gap-1">
-          <Delay minutes={c.arr_delay_min ?? 0} />
-          {children}
-        </Stub>
-      </Ticket>
-    </li>
+      </div>
+      <div className="flex shrink-0 items-center">
+        <Delay minutes={c.arr_delay_min} className="mr-1 text-xl" />
+        {children}
+      </div>
+    </BoardRow>
   );
 }

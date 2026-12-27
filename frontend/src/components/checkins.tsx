@@ -10,7 +10,7 @@ import { api } from "@/lib/api";
 import { dayLabel, hm, today } from "@/lib/format";
 import type { CheckedIn, Checkin } from "@/lib/types";
 import { shortName } from "@/components/connection-list";
-import { TripTicket } from "@/components/ticket";
+import { TripLine } from "@/components/trip-row";
 import { QuestionCard } from "@/components/trip-questions";
 import { Button } from "@/components/ui/button";
 
@@ -123,11 +123,14 @@ export function RunningTrips({ items }: { items: Checkin[] }) {
       <ul className="grid gap-3 lg:grid-cols-2">
         {items.map((c) => (
           <li key={c.id} className="animate-flap">
-            <TripTicket
-              t={c.trip}
-              title={`nach ${city(c.to.name)}`}
-              strip={<Discard c={c} />}
-            />
+            <div className="on-tafel rounded-2xl bg-tafel px-4 pt-4 pb-1">
+              <h3 className="mb-3.5 text-lg leading-tight font-semibold">
+                <span className="text-muted-foreground">nach</span>{" "}
+                {city(c.to.name)}
+              </h3>
+              <TripLine t={c.trip} />
+              <Discard c={c} />
+            </div>
           </li>
         ))}
       </ul>
@@ -135,7 +138,6 @@ export function RunningTrips({ items }: { items: Checkin[] }) {
   );
 }
 
-/** Der Streifen unten am Ticket: abreißen, wenn man doch nicht gefahren ist */
 function Discard({ c }: { c: Checkin }) {
   const { busy, run } = useAction();
   return (
@@ -144,7 +146,7 @@ function Discard({ c }: { c: Checkin }) {
       aria-label={`Doch nicht nach ${city(c.to.name)} gefahren`}
       disabled={busy}
       onClick={() => run(() => api(`${KEY}/${c.id}`, { method: "DELETE" }))}
-      className="flex h-11 w-full items-center justify-center text-sm font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:underline disabled:opacity-50"
+      className="mt-1 flex h-11 items-center text-sm font-medium text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:text-foreground focus-visible:underline disabled:opacity-50"
     >
       Doch nicht gefahren
     </button>

@@ -8,22 +8,19 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
-/** Ein Abschnitt: Überschrift mit höchstens einer Aktion, darunter Zeilen auf einer Fläche.
-    `tickets`: Jede Zeile ist selbst ein Ticket, dann ohne Fläche und mit Abstand. */
+/** Ein Abschnitt: Überschrift mit höchstens einer Aktion, darunter Zeilen auf einer Fläche. */
 export function Board({
   title,
   aside,
   children,
   className,
   busy,
-  tickets,
 }: {
   title: React.ReactNode;
   aside?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
   busy?: boolean;
-  tickets?: boolean;
 }) {
   return (
     <section
@@ -41,10 +38,7 @@ export function Board({
       <ul
         aria-busy={busy || undefined}
         className={cn(
-          "transition-opacity",
-          tickets
-            ? "space-y-3"
-            : "divide-y divide-rule overflow-hidden rounded-2xl bg-card",
+          "divide-y divide-rule overflow-hidden rounded-2xl bg-card transition-opacity",
           busy && "pointer-events-none opacity-50",
         )}
       >

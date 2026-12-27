@@ -43,7 +43,7 @@ export default function RoutesPage() {
           </div>
         )}
         {suggestions.length > 0 && (
-          <Board tickets title="Vorschläge">
+          <Board title="Vorschläge">
             {suggestions.map((s) => (
               <RouteRow
                 key={s.stops.map((x) => x.eva).join()}
@@ -54,7 +54,7 @@ export default function RoutesPage() {
           </Board>
         )}
         {(error || !routes || routes.length > 0 || !suggestions.length) && (
-          <Board tickets={!!routes?.length} title="Überwacht">
+          <Board title="Überwacht">
             {error ? (
               <ErrorNotice error={error} onRetry={() => mutate()} />
             ) : !routes ? (

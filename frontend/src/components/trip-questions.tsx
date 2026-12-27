@@ -18,10 +18,10 @@ import { ErrorNotice } from "@/components/board";
 import { useCheckIn } from "@/components/checkins";
 import { connections } from "@/components/connection-list";
 import { Loading } from "@/components/live-trips";
-import { Stub, Ticket, TripTicket } from "@/components/ticket";
+import { TripLine } from "@/components/trip-row";
 import { Button } from "@/components/ui/button";
 
-/** Je offene Frage ein Block, jede Antwort ein Ticket; eine Antwort kann darunter weitere eröffnen. „Weiter“ erst, wenn alles klar ist. */
+/** Je offene Frage ein Block, jede Antwort eine Fläche; eine Antwort kann darunter weitere eröffnen. „Weiter“ erst, wenn alles klar ist. */
 export function TripQuestions({ id }: { id: string }) {
   // Beim Antworten bleibt alles stehen: kein Neuladen im Hintergrund
   const { data, error, mutate } = useSWR<LiveTripDetail>(
@@ -55,7 +55,9 @@ export function TripQuestions({ id }: { id: string }) {
         <Loading />
       ) : (
         <div className="space-y-6">
-          <TripTicket t={data.trip} />
+          <div className="rounded-2xl bg-card px-4 py-4">
+            <TripLine t={data.trip} />
+          </div>
           {openQuestions(data.questions, answers).map((q) => (
             <QuestionCard
               key={q.id}
@@ -112,19 +114,20 @@ export function QuestionCard({
         {q.options.map((o) => {
           const on = value === o.id;
           return (
-            <Ticket
+            <button
               key={o.id}
+              type="button"
               disabled={disabled}
               aria-pressed={on}
               onClick={() => onPick(o.id)}
+              className={cn(
+                "flex min-h-16 w-full items-center gap-3 rounded-2xl px-4 py-3 text-left text-lg leading-tight font-semibold outline-none transition focus-visible:ring-[3px] focus-visible:ring-ring active:scale-[0.98]",
+                on
+                  ? "bg-gelb text-gelb-foreground"
+                  : "bg-card hover:bg-accent",
+              )}
             >
-              <span
-                className={cn(
-                  "flex min-h-16 min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-3 text-lg leading-tight font-semibold",
-                  o.planned_arr && "cut-r",
-                  on ? "bg-gelb text-gelb-foreground" : "bg-tafel-hi",
-                )}
-              >
+              <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2">
                 {o.label}
                 <span className="flex flex-wrap gap-1">
                   {o.lines.map((l) => (
@@ -133,17 +136,12 @@ export function QuestionCard({
                 </span>
               </span>
               {o.planned_arr && (
-                <Stub
-                  className={cn(
-                    "text-lg font-semibold",
-                    on && "bg-gelb text-gelb-foreground",
-                  )}
-                >
-                  <span className="text-xs font-medium opacity-75">an</span>
+                <span className="shrink-0 tabular-nums">
+                  <span className="text-sm font-medium opacity-70">an</span>{" "}
                   {hm(o.planned_arr)}
-                </Stub>
+                </span>
               )}
-            </Ticket>
+            </button>
           );
         })}
       </div>

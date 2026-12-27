@@ -89,7 +89,7 @@ export function ClaimSection() {
         />
       ) : error ? (
         // Blättern geht trotzdem; die Störung selbst zeigt die Tafel darunter
-        <section className="on-ticket rounded-2xl bg-tafel px-4 py-1.5 sm:px-5">
+        <section className="on-tafel rounded-2xl bg-tafel px-4 py-1.5 sm:px-5">
           {nav}
         </section>
       ) : (
@@ -212,11 +212,11 @@ export function ClaimMeterCard({
 
   return (
     <section
-      className="on-ticket overflow-hidden rounded-2xl"
+      className="on-tafel space-y-3 rounded-2xl bg-tafel px-4 pt-2 pb-6 sm:px-5"
       aria-label={`Entschädigung ${monthLabel(c.month)}`}
     >
-      {nav && <div className="cut-b bg-tafel-hi px-4 py-1.5 sm:px-5">{nav}</div>}
-      <div className={cn("space-y-5 bg-tafel px-4 pt-5 pb-6 sm:px-5", nav && "cut-t")}>
+      {nav}
+      <div className="space-y-5">
       <div
         className={cn(
           "flex items-center justify-between gap-x-2 gap-y-3 transition-opacity sm:flex-nowrap",
@@ -392,9 +392,9 @@ function Bar({ c }: { c: Claim }) {
 
 export function MeterSkeleton({ nav }: { nav?: React.ReactNode }) {
   return (
-    <div className="on-ticket overflow-hidden rounded-2xl">
-      {nav && <div className="cut-b bg-tafel-hi px-4 py-1.5 sm:px-5">{nav}</div>}
-      <div className={cn("space-y-5 bg-tafel px-4 pt-5 pb-6 sm:px-5", nav && "cut-t")}>
+    <div className="on-tafel space-y-3 rounded-2xl bg-tafel px-4 pt-2 pb-6 sm:px-5">
+      {nav}
+      <div className="space-y-5">
       <Skeleton className="h-10 w-56 bg-tafel-foreground/10 sm:h-12" />
       <Skeleton className="h-7 w-full bg-tafel-foreground/10" />
       </div>

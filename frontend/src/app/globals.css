@@ -10,8 +10,8 @@
 /* Palette: zwei Markenfarben, alles andere leitet sich ab.
    Nachtblau (Hue 262) färbt sämtliche Neutraltöne – kein reines Grau.
    Signalgelb (Hue 92) ist die Aktionsfarbe im Dunkeln und das Signal (Zähler, Logo) im Hellen.
-   Flächen trennen sich nur über Helligkeit, nichts hat einen Rahmen. Zwei Materialien:
-   Ticket (Nachtblau, perforiert) für alles, was eine Fahrt oder Route ist, und Fläche (card) für den Rest.
+   Flächen trennen sich nur über Helligkeit, nichts hat einen Rahmen. Nachtblau (tafel) tragen
+   nur die Verbindungen der Startseite, die laufende Fahrt und der Stand des Monats, der Rest liegt auf card.
 
    Stufen hell:   Grund 96 · Fläche 100 · Feld 94
    Stufen dunkel: Grund 15 · Fläche 21 · Erhöht 23 · Feld 28 */
@@ -135,8 +135,8 @@
   text-box: trim-both cap alphabetic;
 }
 
-/* Auf dem Ticket ist es immer Nacht: dieselben Farbnamen, dort für dunkelblauen Grund */
-@utility on-ticket {
+/* Auf Nachtblau ist es immer Nacht: dieselben Farbnamen, dort für dunklen Grund */
+@utility on-tafel {
   --foreground: var(--tafel-foreground);
   --muted-foreground: oklch(0.78 0.035 262);
   --secondary: oklch(0.4 0.085 262);
@@ -147,11 +147,14 @@
   --primary-foreground: var(--gelb-foreground);
   --destructive: oklch(0.75 0.15 27);
   --ring: oklch(0.86 0.165 90 / 60%);
+  --sev-1: oklch(0.8 0.14 72);
+  --sev-2: oklch(0.75 0.16 50);
+  --sev-3: oklch(0.7 0.18 27);
   color: var(--tafel-foreground);
 }
 
 /* Perforation: Zwei Ticketteile liegen aneinander, jedes ist an der gemeinsamen Kante gelocht und an deren
-   Enden ausgekerbt. Echte Löcher (Maske), darum auf jedem Grund richtig. cut-b oben/links, cut-t unten/rechts. */
+   Enden ausgekerbt. Echte Löcher (Maske), darum auf jedem Grund richtig. cut-b oben, cut-t unten. */
 @utility cut-b {
   mask:
     radial-gradient(circle at 0 100%, #0000 6.5px, #000 7px),
@@ -168,23 +171,6 @@
       round;
   mask-composite: intersect;
 }
-@utility cut-r {
-  mask:
-    radial-gradient(circle at 100% 0, #0000 6.5px, #000 7px),
-    radial-gradient(circle at 100% 100%, #0000 6.5px, #000 7px),
-    radial-gradient(circle at 100% 50%, #0000 1.25px, #000 1.75px) 0 0 / 100%
-      7px round;
-  mask-composite: intersect;
-}
-@utility cut-l {
-  mask:
-    radial-gradient(circle at 0 0, #0000 6.5px, #000 7px),
-    radial-gradient(circle at 0 100%, #0000 6.5px, #000 7px),
-    radial-gradient(circle at 0 50%, #0000 1.25px, #000 1.75px) 0 0 / 100% 7px
-      round;
-  mask-composite: intersect;
-}
-
 /* Handy: Beim Tippen gehört der Platz über der Tastatur dem Formular, nicht der Navigation */
 html:has(input:not([type="checkbox"], [type="file"], [type="date"]):focus)
   .tabbar {

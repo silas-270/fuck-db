@@ -13,7 +13,7 @@ import { useCheckIn } from "@/components/checkins";
 import { connections, shortName } from "@/components/connection-list";
 import { DayStepper } from "@/components/day-stepper";
 import { Loading } from "@/components/live-trips";
-import { TripTicket } from "@/components/ticket";
+import { TripRow } from "@/components/trip-row";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 
@@ -145,11 +145,14 @@ function Direction({
               Keine Verspätung ab 20 min
             </p>
           )}
-          <ul className="space-y-3">
+          <ul className="divide-y divide-rule overflow-hidden rounded-2xl bg-card empty:hidden">
             {(more ? data : main).map((t) => (
-              <li key={t.id} className="animate-flap">
-                <TripTicket t={t} disabled={busy} onClick={() => checkIn(t.id)} />
-              </li>
+              <TripRow
+                key={t.id}
+                t={t}
+                disabled={busy}
+                onClick={() => checkIn(t.id)}
+              />
             ))}
           </ul>
           {rest > 0 && !more && (

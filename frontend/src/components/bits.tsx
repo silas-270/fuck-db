@@ -68,9 +68,15 @@ export function Route({
   to: string;
   both?: boolean;
 }) {
+  const [first, ...rest] = to.split(" ");
   return (
     <span className="font-semibold">
-      {from} <RouteArrow both={both} /> {to}
+      {from}{" "}
+      {/* Umbruch vor dem Pfeil, nie dahinter */}
+      <span className="whitespace-nowrap">
+        <RouteArrow both={both} /> {first}
+      </span>
+      {rest.length > 0 && ` ${rest.join(" ")}`}
     </span>
   );
 }

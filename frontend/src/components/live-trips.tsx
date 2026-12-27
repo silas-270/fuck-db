@@ -10,7 +10,7 @@ import { SubTitle } from "@/components/app-shell";
 import { ErrorNotice } from "@/components/board";
 import { useCheckIn } from "@/components/checkins";
 import { connections, shortName } from "@/components/connection-list";
-import { TripTicket } from "@/components/ticket";
+import { TripRow } from "@/components/trip-row";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -83,29 +83,24 @@ function Direction({
       ) : data.length === 0 ? (
         <p className="text-sm text-muted-foreground">Gerade keiner unterwegs</p>
       ) : (
-        <ul className="space-y-3">
-          {(more ? all : main).map((t, i) => (
-            <li
+        <ul className="divide-y divide-rule overflow-hidden rounded-2xl bg-card">
+          {(more ? all : main).map((t) => (
+            <TripRow
               key={t.id}
-              className="animate-flap"
-              style={{ animationDelay: `${i * 50}ms`, animationFillMode: "backwards" }}
-            >
-              <TripTicket
-                t={t}
-                disabled={busy}
-                onClick={() =>
-                  t.ask
-                    ? router.push(`/unterwegs/fahrt/?id=${t.id}`)
-                    : checkIn(t.id)
-                }
-              />
-            </li>
+              t={t}
+              disabled={busy}
+              onClick={() =>
+                t.ask
+                  ? router.push(`/unterwegs/fahrt/?id=${t.id}`)
+                  : checkIn(t.id)
+              }
+            />
           ))}
           {rest > 0 && !more && (
             <li>
               <Button
                 variant="ghost"
-                className="w-full text-muted-foreground"
+                className="h-12 w-full rounded-none text-muted-foreground"
                 onClick={() => setMore(true)}
               >
                 Nicht dabei? {rest} weitere
@@ -120,10 +115,8 @@ function Direction({
 
 export function Loading() {
   return (
-    <div className="space-y-3" aria-busy>
-      <Skeleton className="h-20 rounded-2xl" />
-      <Skeleton className="h-20 rounded-2xl" />
-      <Skeleton className="h-20 rounded-2xl" />
+    <div aria-busy>
+      <Skeleton className="h-60 rounded-2xl" />
     </div>
   );
 }

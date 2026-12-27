@@ -47,7 +47,6 @@ export function MonthBoard() {
   return (
     <Board
       busy={stale}
-      tickets={n > 0}
       title={
         <>
           Bestätigt

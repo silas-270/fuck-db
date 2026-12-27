@@ -100,7 +100,7 @@ export function TripRow({
 const trainColor = (x?: { line: string; cancelled: boolean }) =>
   !x || x.cancelled ? "var(--muted-foreground)" : lineColor(x.line);
 
-/** Strecke wie auf dem Netzplan: je Zug ein Stück in seiner Linienfarbe, gefahren voll, der Rest blass.
+/** Strecke wie auf dem Netzplan: je Zug ein Stück in seiner Linienfarbe, nur so weit, wie schon gefahren.
     Bei vergangenen Fahrten sind die Stücke gleich lang. */
 function Track({ t }: { t: Trip }) {
   const done = t.progress ?? 1;
@@ -123,7 +123,6 @@ function Track({ t }: { t: Trip }) {
             className="relative min-w-0"
             style={{ flex: `${length} 1 0%` }}
           >
-            <span className="absolute inset-0 opacity-30" style={{ backgroundColor: color }} />
             <span
               className="absolute inset-y-0 left-0"
               style={{

@@ -22,8 +22,6 @@ const buttonVariants = cva(
         ghost:
           "hover:bg-accent hover:text-accent-foreground disabled:opacity-35",
         signal: `bg-gelb text-gelb-foreground hover:bg-gelb/90 ${OFF}`,
-        // KI: Nachtblau mit gelbem Zeichen, wie das Logo
-        ai: "bg-tafel text-gelb hover:bg-tafel/80",
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {

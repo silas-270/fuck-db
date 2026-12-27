@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 import re
 from concurrent.futures import ThreadPoolExecutor
@@ -12,6 +13,7 @@ from typing import Annotated, Literal
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
 from tracker import claim, euform, package, repo
@@ -27,6 +29,8 @@ from tracker.smart.suggest import MAX_STOPS, suggest_routes
 from tracker.source.base import Source, SourceError
 from tracker.web import auth, profile, send
 from tracker.web.auth import User
+
+log = logging.getLogger(__name__)
 
 MONTH = re.compile(r"^\d{4}-\d{2}$")
 
@@ -144,6 +148,17 @@ def create_app(
     app.state.settings = settings
     app.state.db = db
     app.state.clock = clock
+
+    @app.middleware("http")
+    async def crash(request: Request, call_next) -> Response:
+        """Abstürze innerhalb der CORS-Middleware beantworten: Ohne deren Header meldet der Browser nur einen
+        Netzwerkfehler, und es sieht aus, als wäre das Backend nicht erreichbar."""
+        try:
+            return await call_next(request)
+        except Exception:
+            log.exception("Fehler bei %s %s", request.method, request.url.path)
+            return JSONResponse({"detail": "Interner Fehler"}, 500)
+
     app.add_middleware(GZipMiddleware, minimum_size=2000, compresslevel=5)  # Prüfliste: mehrere MB
     app.add_middleware(  # Frontend liegt auf einer anderen Origin (GitHub Pages)
         CORSMiddleware,

@@ -176,6 +176,12 @@ def _full(trip: Trip) -> bool:
     return len(trip.planned) == len(trip.route.edges)
 
 
+def _known(trip: Trip) -> bool:
+    """Alle Ankünfte laut Fahrplan bekannt? Sonst ist planned_arr nur der letzte Halt, der schon auf der Tafel
+    steht, schlimmstenfalls die Abfahrt selbst. Die Verbindung erscheint, sobald die Ankunft da ist."""
+    return all(r.has_arr for r in trip.planned)
+
+
 def _arr(trip: Trip) -> datetime:
     return trip.planned[-1].planned_arr
 
@@ -198,6 +204,13 @@ def _train(trip: Trip, i: int) -> dict:
     return {"line": run.line, "cancelled": gone}
 
 
+def _share(at: datetime, dep: datetime, arr: datetime) -> float:
+    """Wie weit `at` zwischen Abfahrt und Ankunft liegt, 0 bis 1"""
+    if arr <= dep:  # eingecheckte Fahrt, deren Ankunft von der Tafel verschwunden ist
+        return 0.0
+    return min(1.0, max(0.0, (at - dep) / (arr - dep)))
+
+
 def _segments(trip: Trip, dep: datetime, arr: datetime) -> list[dict]:
     """Alle Züge der Verbindung mit ihrem Ende auf dem Balken (0 bis 1). Der nächste beginnt, wo er abfährt,
     die Umsteigezeit gehört also zum Zug davor."""
@@ -206,7 +219,7 @@ def _segments(trip: Trip, dep: datetime, arr: datetime) -> list[dict]:
     for i, plan in enumerate(trip.planned):
         run = trip.actual[i] if i < len(trip.actual) else plan
         if i:
-            at = min(1.0, max(at, (run.dep - dep) / (arr - dep)))
+            at = max(at, _share(run.dep, dep, arr))
             if same_train(trip.planned[i - 1], plan):
                 continue
             out[-1]["until"] = at
@@ -227,7 +240,7 @@ def view(trip: Trip, now: datetime) -> dict:
         "planned_arr": to_berlin(_arr(trip)).isoformat(),
         "trains": trains,
         "delay_min": delay,
-        "progress": min(1.0, max(0.0, (now - dep) / (arr - dep))),
+        "progress": _share(now, dep, arr),
         "segments": _segments(trip, dep, arr),
     }
 
@@ -308,7 +321,7 @@ def _starts(tt: Timetable, routes: list[Route], lo: datetime, hi: datetime) -> t
         for first in tt.window(route.edges[0].watch_id, lo, hi):
             if first.id > 0 and first.serves and not first.dropped:
                 trip = plan_trip(tt, route, first)
-                if _full(trip):
+                if _full(trip) and _known(trip):
                     trips.append(trip)
 
     def late(t: Trip) -> bool:

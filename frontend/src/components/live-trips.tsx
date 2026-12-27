@@ -70,7 +70,7 @@ function Direction({
   const main = all.filter((t) => !t.minor);
   const rest = all.length - main.length;
   return (
-    <div>
+    <div className="min-w-0">
       <h2 className="mb-3 text-lg font-semibold">
         Nach {name}
       </h2>

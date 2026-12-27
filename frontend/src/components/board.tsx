@@ -213,7 +213,7 @@ export function ErrorNotice({
         <p className="font-medium text-pretty">
           Laden hat nicht geklappt
         </p>
-        <p className="text-muted-foreground break-words">{error.message}</p>
+        <p className="text-muted-foreground wrap-anywhere">{error.message}</p>
       </div>
       {onRetry && (
         <Button variant="outline" size="sm" onClick={onRetry}>

@@ -102,7 +102,7 @@ export function MonthRow({
       <p className="w-9 shrink-0 text-center" title={`${weekday} ${date}`}>
         <span className="block text-xs text-muted-foreground">{weekday}</span>
         <span className="block text-2xl leading-tight font-semibold tabular-nums">
-          {Number(c.service_date.slice(8))}
+          {c.service_date.slice(8)}
         </span>
       </p>
       <div className="min-w-0 flex-1 space-y-1.5">

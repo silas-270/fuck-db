@@ -32,7 +32,7 @@ export function FileDrop({
         if (f) onFile(f);
       }}
       className={cn(
-        "flex cursor-pointer flex-col items-center gap-3 rounded-xl bg-field px-4 py-7 text-center transition-colors hover:bg-secondary has-focus-visible:ring-[3px] has-focus-visible:ring-ring",
+        "flex cursor-pointer flex-col items-center gap-3 rounded-xl bg-field px-4 py-7 text-center transition-colors hover:bg-secondary has-focus-visible:focus-ring",
         over && "ring-2 ring-primary",
       )}
     >

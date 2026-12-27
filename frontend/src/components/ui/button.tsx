@@ -9,7 +9,7 @@ const OFF =
   "not-aria-busy:disabled:bg-foreground/7 not-aria-busy:disabled:text-muted-foreground/70";
 
 const buttonVariants = cva(
-  "relative inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl text-[0.9375rem] sm:text-sm font-semibold whitespace-nowrap transition-[background-color,color,transform] outline-none select-none active:translate-y-px focus-visible:ring-[3px] focus-visible:ring-ring disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "relative inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl text-[0.9375rem] sm:text-sm font-semibold whitespace-nowrap transition-[background-color,color,transform] outline-none select-none active:translate-y-px focus-visible:focus-ring focus-visible:outline-offset-2 disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {

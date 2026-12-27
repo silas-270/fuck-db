@@ -31,7 +31,7 @@ export function DayStepper({
       >
         <ChevronLeft />
       </Button>
-      <div className="relative flex h-11 flex-1 sm:h-10 items-center justify-center rounded-lg font-semibold tabular-nums hover:bg-accent has-focus-visible:ring-[3px] has-focus-visible:ring-ring">
+      <div className="relative flex h-11 flex-1 sm:h-10 items-center justify-center rounded-lg font-semibold tabular-nums hover:bg-accent has-focus-visible:focus-ring">
         <span aria-hidden>{dayLabel(day, max)}</span>
         <input
           ref={input}

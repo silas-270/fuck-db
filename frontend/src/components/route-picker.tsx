@@ -228,7 +228,7 @@ function Between({
             title="Umstieg einfügen"
             aria-label="Umstieg einfügen"
             // Tippfläche größer als der Kreis (after)
-            className="absolute top-1/2 left-1/2 flex size-5 -translate-1/2 items-center justify-center rounded-full border-2 border-primary bg-popover text-primary transition-colors outline-none after:absolute after:-inset-2.5 hover:bg-primary hover:text-primary-foreground focus-visible:ring-[3px] focus-visible:ring-ring"
+            className="absolute top-1/2 left-1/2 flex size-5 -translate-1/2 items-center justify-center rounded-full border-2 border-primary bg-popover text-primary transition-colors outline-none after:absolute after:-inset-2.5 hover:bg-primary hover:text-primary-foreground focus-visible:focus-ring focus-visible:outline-offset-2"
           >
             <Plus className="size-3" strokeWidth={3.5} />
           </button>

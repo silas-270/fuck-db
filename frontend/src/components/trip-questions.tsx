@@ -121,7 +121,7 @@ export function QuestionCard({
               aria-pressed={on}
               onClick={() => onPick(o.id)}
               className={cn(
-                "flex min-h-16 w-full items-center gap-3 rounded-2xl px-4 py-3 text-left text-lg leading-tight font-semibold outline-none transition focus-visible:ring-[3px] focus-visible:ring-ring active:scale-[0.98]",
+                "flex min-h-16 w-full items-center gap-3 rounded-2xl px-4 py-3 text-left text-lg leading-tight font-semibold outline-none transition focus-visible:focus-ring focus-visible:outline-offset-2 active:scale-[0.98]",
                 on
                   ? "bg-gelb text-gelb-foreground"
                   : "bg-card hover:bg-accent",

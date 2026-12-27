@@ -746,7 +746,7 @@ function ConfirmClaim({
         type="button"
         aria-expanded={details}
         onClick={() => setDetails(!details)}
-        className="flex items-center min-h-11 gap-1 rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring"
+        className="flex items-center min-h-11 gap-1 rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:focus-ring focus-visible:outline-offset-2"
       >
         Antrag und Anhänge ansehen
         <ChevronRight

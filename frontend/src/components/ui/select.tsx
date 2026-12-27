@@ -10,7 +10,7 @@ function Select({ className, ...props }: React.ComponentProps<"select">) {
       <select
         data-slot="select"
         className={cn(
-          "h-12 w-full min-w-0 appearance-none truncate rounded-xl bg-field pr-9 pl-3.5 text-base outline-none focus-visible:ring-[3px] focus-visible:ring-ring sm:h-11 dark:scheme-dark",
+          "h-12 w-full min-w-0 appearance-none truncate rounded-xl bg-field pr-9 pl-3.5 text-base outline-none focus-visible:focus-ring sm:h-11 dark:scheme-dark",
           className,
         )}
         {...props}

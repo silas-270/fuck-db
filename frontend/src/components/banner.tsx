@@ -59,7 +59,7 @@ export function Banner({
       onClick={onClick}
       className={cn(
         box,
-        "transition-colors outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring",
+        "transition-colors outline-none hover:bg-accent focus-visible:focus-ring",
       )}
     >
       {content}

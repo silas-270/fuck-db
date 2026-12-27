@@ -45,7 +45,7 @@
   --border: oklch(0.925 0.012 262);
   --rule: oklch(0.94 0.01 262);
   --input: oklch(0.86 0.016 262);
-  --ring: oklch(0.55 0.15 262 / 40%);
+  --ring: oklch(0.55 0.15 262 / 75%);
 
   /* Verspätung nach Schwere: 20–39, 40–59, ab 60 */
   --sev-1: oklch(0.6 0.15 62);
@@ -73,7 +73,7 @@
     --border: oklch(0.27 0.05 262);
     --rule: oklch(0.265 0.045 262); /* Trennlinie zwischen Zeilen */
     --input: oklch(0.36 0.09 262);
-    --ring: oklch(0.86 0.165 90 / 45%);
+    --ring: oklch(0.86 0.165 90 / 75%);
     --sev-1: oklch(0.8 0.14 72);
     --sev-2: oklch(0.75 0.16 50);
     --sev-3: oklch(0.68 0.19 27);
@@ -129,6 +129,11 @@
   }
 }
 
+/* Tastaturfokus: eine feine Linie, überall dieselbe. Abstand je Element über outline-offset-* */
+@utility focus-ring {
+  outline: 1.5px solid var(--ring);
+}
+
 /* Text nach Versalhöhe statt Zeilenhöhe zentrieren: ohne das rundet der Browser Rubik je nach
    Skalierung bis zu 1 px neben die Mitte (Wort neben Zähler oder Punkt). Nur für Blöcke/Flex-Kinder. */
 @utility trim-caps {
@@ -146,7 +151,7 @@
   --primary: var(--gelb);
   --primary-foreground: var(--gelb-foreground);
   --destructive: oklch(0.75 0.15 27);
-  --ring: oklch(0.86 0.165 90 / 60%);
+  --ring: oklch(0.86 0.165 90 / 75%);
   --sev-1: oklch(0.8 0.14 72);
   --sev-2: oklch(0.75 0.16 50);
   --sev-3: oklch(0.7 0.18 27);

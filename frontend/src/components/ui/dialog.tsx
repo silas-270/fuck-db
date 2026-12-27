@@ -116,7 +116,7 @@ function DialogContent({
         data-slot="dialog-content"
         className={cn(
           // Handy: Blatt am unteren Rand, in Daumenreichweite. Ab sm ein Fenster in der Mitte.
-          "fixed inset-x-0 bottom-0 z-50 grid max-h-[calc(100dvh-2rem)] w-full gap-5 overflow-y-auto overscroll-contain rounded-t-3xl bg-popover p-5 pt-9 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl shadow-black/20 duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-bottom-8 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom-8",
+          "fixed inset-x-0 bottom-0 z-50 grid outline-none max-h-[calc(100dvh-2rem)] w-full gap-5 overflow-y-auto overscroll-contain rounded-t-3xl bg-popover p-5 pt-9 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl shadow-black/20 duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-bottom-8 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom-8",
           "sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:max-w-lg sm:-translate-1/2 sm:rounded-2xl sm:p-6",
           className,
         )}
@@ -134,7 +134,7 @@ function DialogContent({
         {/* Kreuz nur im Fenster; am Handy bleibt es für Screenreader */}
         <DialogPrimitive.Close
           ref={close}
-          className="text-muted-foreground transition-colors max-sm:sr-only sm:absolute sm:top-3 sm:right-3 sm:flex sm:size-10 sm:items-center sm:justify-center sm:rounded-xl sm:hover:bg-accent sm:hover:text-foreground sm:focus-visible:ring-[3px] sm:focus-visible:ring-ring [&_svg]:size-5"
+          className="text-muted-foreground outline-none transition-colors max-sm:sr-only sm:absolute sm:top-3 sm:right-3 sm:flex sm:size-10 sm:items-center sm:justify-center sm:rounded-xl sm:hover:bg-accent sm:hover:text-foreground sm:focus-visible:focus-ring sm:focus-visible:outline-offset-2 [&_svg]:size-5"
         >
           <XIcon />
           <span className="sr-only">Schließen</span>

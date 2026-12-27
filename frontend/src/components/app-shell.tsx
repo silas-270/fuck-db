@@ -72,7 +72,7 @@ export function TopBar({
       <div className={cn(WIDTH, "flex h-16 items-center gap-1.5 sm:gap-6")}>
         <Link
           href="/"
-          className="flex items-center rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
+          className="flex items-center rounded-sm outline-none focus-visible:focus-ring focus-visible:outline-offset-4"
           title="F*ckDB"
         >
           <Wordmark className="text-xl sm:text-2xl" />
@@ -104,7 +104,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               href={n.href}
               aria-current={isActive(n.href) ? "page" : undefined}
               className={cn(
-                "flex h-10 items-center rounded-xl px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring",
+                "flex h-10 items-center rounded-xl px-3 text-sm font-medium transition-colors outline-none focus-visible:focus-ring focus-visible:outline-offset-2",
                 isActive(n.href)
                   ? "bg-secondary text-foreground"
                   : "text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -201,7 +201,7 @@ export function SubTitle({
       <Link
         href={href}
         aria-label="Zurück"
-        className="flex size-12 shrink-0 items-center justify-center rounded-xl outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring sm:size-10 sm:bg-secondary"
+        className="flex size-12 shrink-0 items-center justify-center rounded-xl outline-none hover:bg-accent focus-visible:focus-ring focus-visible:outline-offset-2 sm:size-10 sm:bg-secondary"
       >
         <ArrowLeft className="size-6 sm:size-5" />
       </Link>

@@ -22,7 +22,7 @@ export function ConnectionTicket({
       type="button"
       onClick={onClick}
       aria-label={`${from} ${both ? "und" : "nach"} ${to}`}
-      className="on-tafel flex h-full w-full flex-col overflow-hidden rounded-2xl text-left outline-none transition hover:brightness-115 focus-visible:ring-[3px] focus-visible:ring-ring active:scale-[0.98]"
+      className="on-tafel flex h-full w-full flex-col overflow-hidden rounded-2xl text-left outline-none transition hover:brightness-115 focus-visible:focus-ring focus-visible:-outline-offset-4 active:scale-[0.98]"
     >
       <span className={cn(half, "cut-b bg-tafel-hi")}>
         <span className="min-w-0 break-words">{from}</span>

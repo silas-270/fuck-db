@@ -767,6 +767,9 @@ function ConfirmClaim({
           </label>
         </>
       )}
+      <p className="text-sm text-muted-foreground">
+        Im Formular erklärst du, dass alle Angaben stimmen.
+      </p>
       <Button onClick={send} busy={busy} className="w-full">
         <KeyRound /> Mit Passkey senden
       </Button>

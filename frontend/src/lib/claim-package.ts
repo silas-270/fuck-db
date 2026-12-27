@@ -84,20 +84,28 @@ async function fetchTemplate(): Promise<ArrayBuffer | null> {
   return res.arrayBuffer();
 }
 
-/** EU-Formular ausfüllen. Wie auf dem Server: Werte setzen, Darstellung macht der PDF-Betrachter
- *  (NeedAppearances), damit auch Namen mit Sonderzeichen gehen. */
+/** EU-Formular ausfüllen. Die Darstellung kommt fest ins PDF, sonst sähe jemand mit einem einfachen Betrachter
+ *  leere Felder und Kästchen. Zeichen, die die Schrift nicht hat (z. B. ł), überlassen wir dem Betrachter
+ *  (NeedAppearances). */
 export async function fillForm(
   template: ArrayBuffer,
   fields: Record<string, string>,
 ): Promise<Uint8Array<ArrayBuffer>> {
   const doc = await PDFDocument.load(template);
   const form = doc.getForm();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
   for (const [name, value] of Object.entries(fields)) {
     const f = form.getField(name); // wirft, wenn die Vorlage das Feld nicht hat: lieber laut scheitern
     if (f instanceof PDFCheckBox) {
-      if (value !== "/Off") f.check();
+      if (value !== "/Off") {
+        f.check();
+        f.defaultUpdateAppearances(); // Haken als Linie statt aus einer Schrift, die fehlen kann
+      }
     } else if (f instanceof PDFTextField) {
       f.setText(value);
+      try {
+        f.updateAppearances(font);
+      } catch {}
     } else throw new Error(`Feld ${name}: unbekannter Typ`);
   }
   form.acroForm.dict.set(PDFName.of("NeedAppearances"), PDFBool.True);

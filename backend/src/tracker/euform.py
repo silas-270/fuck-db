@@ -85,6 +85,24 @@ def deviation(c: dict) -> tuple[str, int] | None:
     return None
 
 
+def reason_fields(claim: Claim) -> dict[str, str]:
+    """Abschnitt 1 und 3.3.5: Ausfall und verpasster Anschluss, soweit die Zugdaten sie belegen. Verspätet war
+    jede Reise."""
+    out = {"Motivi della richiesta 1": "/Yes"}
+    found = [
+        (kind, c["planned"][i]["from_name"])
+        for c in claim.cases
+        for kind, i in [deviation(c) or ("", 0)]
+        if kind
+    ]
+    if any(kind == "ausgefallen" for kind, _ in found):
+        out["Motivi della richiesta 2"] = "/Yes"
+    if stations := {name for kind, name in found if kind == "verpasst"}:
+        out["Motivi della richiesta 3"] = "/Yes"
+        out["Viaggio effettivo 5"] = stations.pop() if len(stations) == 1 else SEE
+    return out
+
+
 def short_reason(c: dict) -> str:
     """Für Abschnitt 6: Grund und, ohne Umstieg, der stattdessen genutzte Zug"""
     dev = deviation(c)
@@ -229,7 +247,7 @@ def form_values(
     first, last = _period(claim.month)
     street_name, number = street or street_parts(p.street)
     return {
-        "Motivi della richiesta 1": "/Yes",  # 1. Verspätung
+        **reason_fields(claim),  # 1. und 3.3.5
         "Nome dell'impresa ferroviaria 1": operators(claim) or SEE,  # 3.1
         "Viaggio previsto 1": f"{first:%d.%m.}-{last:%d.%m.%Y}",  # 3.2.1
         "Viaggio previsto 2": SEE,
@@ -237,7 +255,7 @@ def form_values(
         "Viaggio previsto 4": SEE,
         "Scheduled journey 5": SEE,
         "Viaggio previsto 6": SEE,
-        "Viaggio previsto 7": f"Deutschland-Ticket, Vertragsnr. {p.contract_number}",  # 3.2.7
+        "Viaggio previsto 7": f"{p.contract_number} (Deutschland-Ticket)",  # 3.2.7
         "Viaggio previsto 8": f"{euro(claim.price_cents)} (Monatspreis, Rechnung anbei)",  # 3.2.8
         "Viaggio effettivo 1": SEE,
         "Viaggio effettivo 2": SEE,

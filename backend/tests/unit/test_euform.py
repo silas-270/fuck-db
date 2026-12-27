@@ -24,7 +24,7 @@ def test_form_fields():
     assert v.get("Selezionare una delle 3 opzioni 1", "/Off") == "/Off"
     assert v["Nome dell'impresa ferroviaria 1"] == "Arverio Baden-Württemberg, SWEG Bahn Stuttgart"
     assert v["Viaggio previsto 1"] == "01.12.-31.12.2026"
-    assert v["Viaggio previsto 7"] == "Deutschland-Ticket, Vertragsnr. D-TICKET-0000"
+    assert v["Viaggio previsto 7"] == "D-TICKET-0000 (Deutschland-Ticket)"
     assert v["Viaggio previsto 8"].startswith("63,00 €")
     assert (v["Nome 1"], v["Nome 2"]) == ("Erika", "Mustermann")
     assert (v["Indirizzo 6"], v["Indirizzo 2"], v["Indirizzo 4"]) == ("Musterstraße", "1", "12345")
@@ -85,14 +85,26 @@ def test_journey_with_changes_lists_planned_and_used_trains():
     assert "RE 200 202 (Arverio): Wendlingen 07:00/07:00 -> Ulm 07:27/07:27" in text
     assert "Anschluss RE 200 200 in Wendlingen verpasst (Ankunft dort 06:33, Abfahrt des Anschlusses " in text
     assert euform.operators(cl) == "SWEG, Arverio"
+    missed = {
+        "Motivi della richiesta 1": "/Yes",
+        "Motivi della richiesta 3": "/Yes",
+        "Viaggio effettivo 5": "Wendlingen",
+    }
+    assert euform.reason_fields(cl) == missed
+    assert missed.items() <= euform.read_values(euform.fill(cl, PROFILE, date(2027, 1, 1), "a.txt")).items()
 
     # Der Anschluss fuhr selbst so spät, dass er erreichbar war: nichts behaupten
     waited = {**first, "actual_dep": "2026-12-07T06:50:00+01:00"}
     cl = journey([mex, waited], [late, second], 30)
     assert "verpasst" not in euform.section6(cl, "a.txt") + euform.appendix(cl, PROFILE)
+    assert euform.reason_fields(cl) == {"Motivi della richiesta 1": "/Yes"}
     # Anschluss ausgefallen, nicht verpasst
     cl = journey([mex, {**first, "cancelled": True}], [late, second], 30)
     assert "+30, RE 200 200 ausgefallen" in euform.section6(cl, "a.txt")
+    assert euform.reason_fields(cl) == {
+        "Motivi della richiesta 1": "/Yes",
+        "Motivi della richiesta 2": "/Yes",
+    }
 
 
 def test_cancelled_train_row_names_the_planned_train():

@@ -10,7 +10,9 @@ import { euro, monthLabel } from "@/lib/format";
 import type { Claim, Journey } from "@/lib/types";
 import { useMonth } from "@/lib/use-month";
 import { JourneyPreview } from "@/components/journey-rows";
+import { BoardSkeleton } from "@/components/board";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Dialog,
   DialogClose,
@@ -38,15 +40,17 @@ export function MonthAi() {
   }>();
 
   async function suggest() {
+    setFound(undefined);
     setBusy(true);
+    setOpen(true);
     try {
       const [journeys, claim] = await Promise.all([
         api<Journey[]>(`/api/review/recommend?month=${month}`),
         api<Claim>(`/api/claim?month=${month}`),
       ]);
       setFound({ month, journeys, claim });
-      setOpen(true);
     } catch (e) {
+      setOpen(false);
       toast.error("Hat nicht geklappt", { description: (e as Error).message });
     } finally {
       setBusy(false);
@@ -78,23 +82,24 @@ export function MonthAi() {
   return (
     <>
       <Button
-        variant="ai"
+        variant="ghost"
         size="icon-sm"
+        className="bg-card text-muted-foreground"
         onClick={suggest}
-        busy={busy}
         title="Fahrten vorschlagen"
         aria-label="Fahrten vorschlagen"
       >
         <Sparkles className="fill-current" />
       </Button>
-      {found && (
-        <SuggestionDialog
-          {...found}
-          open={open}
-          onOpenChange={setOpen}
-          onAccept={() => accept(found)}
-        />
-      )}
+      <SuggestionDialog
+        month={found?.month ?? month}
+        journeys={found?.journeys}
+        claim={found?.claim}
+        loading={busy}
+        open={open}
+        onOpenChange={setOpen}
+        onAccept={() => (found ? accept(found) : Promise.resolve())}
+      />
     </>
   );
 }
@@ -104,18 +109,48 @@ export function SuggestionDialog({
   month,
   journeys,
   claim,
+  loading = false,
   open,
   onOpenChange,
   onAccept,
 }: {
   month: string;
-  journeys: Journey[];
-  claim: Claim;
+  journeys?: Journey[];
+  claim?: Claim;
+  loading?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onAccept: () => Promise<unknown>;
 }) {
   const [busy, setBusy] = React.useState(false);
+
+  if (loading || !journeys || !claim)
+    return (
+      <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
+        <DialogContent
+          className="grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden"
+          aria-describedby={undefined}
+        >
+          <DialogHeader>
+            <DialogTitle className="pr-10">Bist du so gefahren?</DialogTitle>
+            <div className="flex items-center gap-3">
+              <Skeleton className="h-2 flex-1 rounded-full" />
+              <Skeleton className="h-3.5 w-20 shrink-0" />
+            </div>
+          </DialogHeader>
+          <ul className="divide-y divide-rule overflow-y-auto overscroll-contain rounded-xl border bg-card">
+            <BoardSkeleton rows={3} />
+          </ul>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="outline">Abbrechen</Button>
+            </DialogClose>
+            <Button disabled>Übernehmen</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    );
+
   const n = journeys.length;
 
   if (n === 0)
@@ -157,11 +192,11 @@ export function SuggestionDialog({
         className="grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden"
         aria-describedby={undefined}
       >
-        <DialogHeader className="pr-10">
-          <DialogTitle>Bist du so gefahren?</DialogTitle>
+        <DialogHeader>
+          <DialogTitle className="pr-10">Bist du so gefahren?</DialogTitle>
           <div className="flex items-center gap-3">
             <div
-              className="h-2 flex-1 overflow-hidden rounded-full bg-muted"
+              className="h-2 flex-1 overflow-hidden rounded-full bg-muted dark:bg-secondary"
               role="progressbar"
               aria-label="Fortschritt zum Monatsziel"
               aria-valuemin={0}

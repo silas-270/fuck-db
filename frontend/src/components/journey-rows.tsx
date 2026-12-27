@@ -49,10 +49,9 @@ export function JourneyPreview({ j }: { j: Journey }) {
     <BoardRow>
       <DepartureCell dep={j.planned_dep} day={j.planned_dep.slice(0, 10)} />
       <div className="min-w-0 flex-1 space-y-1.5">
-        <p className="text-pretty break-words">
+        <p className="pt-0.5 leading-tight text-pretty break-words">
           <Route from={j.from_name} to={j.to_name} />
         </p>
-        <Legs legs={j.legs} dep={j.planned_dep} />
         {j.hint && (
           <p className="text-sm text-muted-foreground">{HINT[j.hint]}</p>
         )}

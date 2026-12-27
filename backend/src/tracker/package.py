@@ -1,9 +1,9 @@
 """Antrag als Paket für den Browser (ACCOUNTS.md, Schritt 4).
 
-Das Profil kennt nur der Browser. Der Server erzeugt deshalb Betreff, Begleittext, Anlage und die Werte des
-EU-Formulars mit Platzhaltern wie {{iban}}; der Browser setzt das entschlüsselte Profil ein, füllt das PDF
-aus, zeigt alles an und lässt den Passkey den Hash der fertigen Sendung signieren (digest). Beim Versand
-rechnet der Server denselben Hash über das, was ankommt, und verschickt nur bei gültiger Signatur.
+Das Profil kennt nur der Browser. Der Server erzeugt deshalb Betreff, Begleittext, Inhalt der Anlage und die
+Werte des EU-Formulars mit Platzhaltern wie {{iban}}; der Browser setzt das entschlüsselte Profil ein, macht
+die beiden PDFs, zeigt alles an und lässt den Passkey den Hash der fertigen Sendung signieren (digest). Beim
+Versand rechnet der Server denselben Hash über das, was ankommt, und verschickt nur bei gültiger Signatur.
 """
 
 from __future__ import annotations
@@ -52,7 +52,7 @@ PLACEHOLDER = Profile(
 def build(c: Claim, today: date, receipt: dict | None, to: str) -> dict:
     """Alles für den Antrag eines Monats, mit Platzhaltern statt Profil. receipt: Name und sha256."""
     names = claims.attachment_names(c.month, receipt["filename"] if receipt else None)
-    text = claims.render(c, PLACEHOLDER, names["receipt"], mask_iban=False)
+    text = claims.render(c, PLACEHOLDER, names["receipt"])
     return {
         "month": c.month,
         "to": to,
@@ -69,7 +69,7 @@ def build(c: Claim, today: date, receipt: dict | None, to: str) -> dict:
                 street=(ph("street_name"), ph("house_number")),
             ),
         },
-        "appendix": {"name": names["appendix"], "text": euform.appendix(c, PLACEHOLDER)},
+        "appendix": {"name": names["appendix"], "content": euform.appendix(c, PLACEHOLDER)},
         "receipt": None if receipt is None else {"name": receipt["filename"], "sha256": receipt["sha256"]},
         "placeholders": list(FIELDS),
     }

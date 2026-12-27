@@ -51,7 +51,17 @@ class SendIn(BaseModel):
     subject: str = Field(max_length=300)
     body: str = Field(max_length=TEXT_MAX)
     form_pdf: str  # Base64
-    appendix: str = Field(max_length=TEXT_MAX)
+    appendix_pdf: str  # Base64
+
+
+def decode_pdf(data: str, what: str) -> bytes:
+    try:
+        pdf = base64.b64decode(data, validate=True)
+    except binascii.Error as e:
+        raise HTTPException(422, f"{what} ungültig") from e
+    if not pdf.startswith(b"%PDF-") or len(pdf) > PDF_MAX:
+        raise HTTPException(422, f"{what} ist kein PDF oder zu groß")
+    return pdf
 
 
 def router(settings: Settings, db: Database, clock: Clock, mailer: mail.Mailer | None) -> APIRouter:
@@ -104,12 +114,8 @@ def router(settings: Settings, db: Database, clock: Clock, mailer: mail.Mailer |
             raise HTTPException(422, "Name ungültig")
         if not body.subject.startswith(claim.SUBJECT_PREFIX) or "\n" in body.subject:
             raise HTTPException(422, "Betreff ungültig")
-        try:
-            pdf = base64.b64decode(body.form_pdf, validate=True)
-        except binascii.Error as e:
-            raise HTTPException(422, "Formular ungültig") from e
-        if not pdf.startswith(b"%PDF-") or len(pdf) > PDF_MAX:
-            raise HTTPException(422, "Formular ist kein PDF oder zu groß")
+        pdf = decode_pdf(body.form_pdf, "Formular")
+        appendix = decode_pdf(body.appendix_pdf, "Fahrtenübersicht")
 
         with db.connect() as conn:
             receipt = repo.receipt_file(conn, user.id, body.month)
@@ -117,10 +123,9 @@ def router(settings: Settings, db: Database, clock: Clock, mailer: mail.Mailer |
         if receipt is None:
             raise HTTPException(409, "Rechnung fehlt")
         names = claim.attachment_names(body.month, receipt["filename"])
-        appendix = body.appendix.encode("utf-8")
         files = [
             (names["form"], "application/pdf", pdf),
-            (names["appendix"], "text/plain", appendix),
+            (names["appendix"], "application/pdf", appendix),
             (receipt["filename"], receipt["content_type"], receipt["data"]),
         ]
         digest = package.digest(

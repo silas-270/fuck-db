@@ -798,7 +798,7 @@ function ClaimDetails({
         />
         <FileButton
           label="Fahrten"
-          onClick={() => openBlob(b.appendix, "text/plain;charset=utf-8")}
+          onClick={() => openBlob(b.appendix, "application/pdf")}
         />
         <FileButton
           label="Alles drucken"

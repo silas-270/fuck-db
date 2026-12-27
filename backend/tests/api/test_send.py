@@ -5,6 +5,7 @@ pypdf füllen, Hash rechnen, mit dem Software-Passkey signieren.
 """
 
 import base64
+import json
 from datetime import timedelta
 
 import pytest
@@ -112,8 +113,8 @@ def prepare(c, *, cc=True, tamper=None, key=None, month="2026-12"):
         "sender_name": PROFILE.full_name,
         "subject": fill_in(p["subject"]),
         "body": fill_in(p["body"]),
-        "appendix": fill_in(p["appendix"]["text"]),
     }
+    trips = b"%PDF-fahrten"  # zeichnet sonst der Browser (trips-pdf.ts)
     digest = package.digest(
         month=month,
         to=p["to"],
@@ -124,7 +125,7 @@ def prepare(c, *, cc=True, tamper=None, key=None, month="2026-12"):
         body=sent["body"],
         attachments=[
             (p["form"]["name"], package.sha256(pdf)),
-            (p["appendix"]["name"], package.sha256(sent["appendix"])),
+            (p["appendix"]["name"], package.sha256(trips)),
             (p["receipt"]["name"], p["receipt"]["sha256"]),
         ],
     )
@@ -135,6 +136,7 @@ def prepare(c, *, cc=True, tamper=None, key=None, month="2026-12"):
         "challenge_id": o["challenge_id"],
         "credential": cred,
         "form_pdf": base64.b64encode(pdf).decode(),
+        "appendix_pdf": base64.b64encode(trips).decode(),
     }
     if tamper:
         body.update(tamper)
@@ -146,9 +148,10 @@ def test_package_with_profile_equals_server_rendering(web, h):
     p = web.get("/api/claim/package", params={"month": "2026-12"}).json()
     with h.db.connect() as conn:
         c = month_claim(conn, h.user_id, "2026-12")
-    text = claim.render(c, PROFILE, "Rechnung.pdf", mask_iban=False)
+    text = claim.render(c, PROFILE, "Rechnung.pdf")
     assert fill_in(p["subject"]) == text["subject"] and fill_in(p["body"]) == text["body"]
-    assert fill_in(p["appendix"]["text"]) == euform.appendix(c, PROFILE)
+    content = json.dumps(p["appendix"]["content"], ensure_ascii=False)
+    assert json.loads(fill_in(content)) == euform.appendix(c, PROFILE)
     real = euform.form_values(c, PROFILE, JAN.date(), p["appendix"]["name"], mask_iban=False)
     assert {k: fill_in(v) for k, v in p["form"]["fields"].items()} == real
     assert p["receipt"] == {"name": "Rechnung.pdf", "sha256": package.sha256(b"%PDF-receipt")}
@@ -163,10 +166,10 @@ def test_signed_claim_is_sent_once(web, mailer, h):
     assert msg["From"] == "Erika Mustermann <antrag@gmail.example>"
     assert msg["Subject"].startswith("Fahrgastrechte: EU-Antragsformular")
     files = {a.get_filename(): a.get_content() for a in msg.iter_attachments()}
-    assert set(files) == {"EU-Antragsformular-2026-12.pdf", "Aufstellung-2026-12.txt", "Rechnung.pdf"}
+    assert set(files) == {"EU-Antragsformular-2026-12.pdf", "Fahrten-2026-12.pdf", "Rechnung.pdf"}
     form = euform.read_values(files["EU-Antragsformular-2026-12.pdf"])
     assert form["Estremi del pagamento 1"] == "DE02120300000000202051" and form["Nome 2"] == "Mustermann"
-    assert "IBAN DE02120300000000202051" in msg.get_body().get_content()
+    assert "DE02120300000000202051" not in msg.get_body().get_content()  # steht nur im Formular
 
     c = web.get("/api/claim", params={"month": "2026-12"}).json()
     assert c["phase"] == "gesendet" and c["sent_at"]
@@ -185,7 +188,7 @@ def test_without_cc(web, mailer):
         {"body": "Bitte an DE89370400440532013000 überweisen"},  # Text verändert
         {"reply_to": "angreifer@example.org"},
         {"cc": False},
-        {"appendix": "anders"},
+        {"appendix_pdf": base64.b64encode(b"%PDF-1.7 andere Fahrten").decode()},
         {"form_pdf": base64.b64encode(b"%PDF-1.7 anderes Formular").decode()},
     ],
 )

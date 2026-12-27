@@ -268,57 +268,40 @@ def _hm(iso: str | None) -> str:
 def attachment_names(month: str, receipt_name: str | None) -> dict[str, str | None]:
     return {
         "form": f"EU-Antragsformular-{month}.pdf",
-        "appendix": f"Aufstellung-{month}.txt",
+        "appendix": f"Fahrten-{month}.pdf",
         "receipt": receipt_name,
     }
 
 
-def render(claim: Claim, profile: Profile, receipt_name: str | None = None, mask_iban: bool = True) -> dict:
+def render(claim: Claim, profile: Profile, receipt_name: str | None = None) -> dict:
     """Betreff und Begleittext der Mail. Ohne LLM, nur aus den Fällen und dem Profil.
 
-    Der eigentliche Antrag ist das ausgefüllte EU-Formular im Anhang (euform.py), dazu die Aufstellung
-    und die Rechnung. `mask_iban`: für die Anzeige im Dashboard; der Versand setzt die volle IBAN ein.
+    Kurz und freundlich: Der eigentliche Antrag ist das EU-Formular im Anhang (euform.py), dazu die Fahrten
+    und die Rechnung. Die IBAN steht nur im Formular.
     """
     p = profile
-    first, last = month_start(claim.month), month_start(next_month(claim.month))
-    last_day = date.fromordinal(last.toordinal() - 1)
     n = len(claim.cases)
-    files = attachment_names(claim.month, receipt_name)
     capped = claim.raw_cents > claim.cap_cents
-    amount = (
-        f"{claim.total_min} Minuten ergeben {claim.units} volle Stunden zu je {euro(RATE_CENTS)}, "
-        f"also {euro(claim.raw_cents)}"
-        + (
-            f", begrenzt auf 25 % des gezahlten Preises von {euro(claim.price_cents)}: "
-            f"{euro(claim.payable_cents)}."
-            if capped
-            else "."
-        )
-    )
-    iban = p.iban_masked if mask_iban else p.iban
     lines = [
         "Sehr geehrte Damen und Herren,",
         "",
-        f"anbei mein Antrag auf Entschädigung für wiederholte Verspätungen mit meinem Deutschland-Ticket "
-        f"(Vertragsnummer {p.contract_number}) im Geltungszeitraum {first:%d.%m.%Y} bis {last_day:%d.%m.%Y}, "
-        "nach Teil C Nr. 8.1 und 8.2 der Tarifbedingungen für Zeitkarten im Deutschlandtarif (in Verbindung "
-        "mit Nr. 1.6 der Tarifbedingungen für das Deutschland-Ticket).",
+        f"im {month_name(claim.month)} bin ich mit meinem Deutschland-Ticket (Vertragsnummer "
+        f"{p.contract_number}) {'einmal' if n == 1 else f'{n}-mal'} mindestens {MIN_CASE_MIN} Minuten zu "
+        f"spät am Ziel angekommen, zusammen {claim.total_min} Minuten. Dafür beantrage ich eine "
+        f"Entschädigung von {euro(claim.payable_cents)}.",
         "",
-        f"Es geht um {n} {'Reise' if n == 1 else 'Reisen'} im Nahverkehr, die jeweils mindestens "
-        f"{MIN_CASE_MIN} Minuten verspätet an meinem Reiseziel angekommen sind, zusammen "
-        f"{claim.total_min} Minuten. {amount}",
-        f"Ich beantrage daher eine Entschädigung von {euro(claim.payable_cents)} als Überweisung "
-        f"auf das Konto von {p.holder}, IBAN {iban}.",
+        f"Nach Teil C Nr. 8.1 des Deutschlandtarifs werden bei Zeitkarten Verspätungen ab {MIN_CASE_MIN} "
+        f"Minuten zusammengerechnet. Je volle {UNIT_MIN} Minuten gibt es {euro(RATE_CENTS)}"
+        + (f", höchstens {CAP_PERCENT} % des Ticketpreises." if capped else "."),
         "",
-        "Im Anhang:",
-        f"- {files['form']}: das ausgefüllte EU-Antragsformular",
-        f"- {files['appendix']}: die Aufstellung aller Reisen mit geplanten und genutzten Zügen",
-        f"- {files['receipt'] or 'Rechnung (fehlt noch)'}: die Rechnung über den gezahlten Preis von "
-        f"{euro(claim.price_cents)}, da das Deutschland-Ticket keinen Preisaufdruck hat",
+        "Im Anhang finden Sie das ausgefüllte EU-Formular, eine Übersicht aller Fahrten mit Zügen und Zeiten "
+        "und die Rechnung für mein Ticket. Bitte überweisen Sie den Betrag auf das Konto im Formular.",
+        "",
+        "Falls noch etwas fehlt, melden Sie sich gern. Vielen Dank für die Bearbeitung!",
         "",
         "Mit freundlichen Grüßen",
-        "",
         p.full_name,
+        "",
         p.street,
         f"{p.zip} {p.city}",
         p.email,
@@ -327,5 +310,7 @@ def render(claim: Claim, profile: Profile, receipt_name: str | None = None, mask
         "to": TO,
         "subject": f"{SUBJECT_PREFIX} – Deutschland-Ticket {p.contract_number}, {month_name(claim.month)}",
         "body": "\n".join(lines) + "\n",
-        "attachments": [{"kind": k, "name": v} for k, v in files.items()],
+        "attachments": [
+            {"kind": k, "name": v} for k, v in attachment_names(claim.month, receipt_name).items()
+        ],
     }

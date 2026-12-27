@@ -50,7 +50,7 @@ Dashboard, drei Seiten:
   Hochladen keinen Preis einträgt, behält den bisherigen.
   Sobald die Obergrenze erreicht oder der Monat vorbei ist (Anspruch über 4 €), steht der Antrag bereit: Mail an
   EUAntragFGR@deutschebahn.com mit dem ausgefüllten **EU-Antragsformular** (Abschnitt 4 „wiederholte Verspätungen,
-  Zeitfahrkarte“, Fahrten in Abschnitt 6), der Aufstellung aller Fahrten als Text und der Rechnung.
+  Zeitfahrkarte“, Summe in Abschnitt 6), der Tabelle aller Fahrten als PDF und der Rechnung.
 
 `GET /api/delays?month=YYYY-MM` liefert die bestätigten Fälle, `GET /api/claim` den Anspruch, `GET /api/claim/package`
 den Antrag mit Platzhaltern statt Profil (Browser füllt aus), `GET /api/claim/template` das leere EU-Formular,

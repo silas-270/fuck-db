@@ -27,6 +27,8 @@ import type {
   Watch,
 } from "@/lib/types";
 import { ApiError } from "@/lib/api";
+import { monthLabel } from "@/lib/format";
+import type { TripsContent } from "@/lib/trips-pdf";
 
 const MOCK_KEY = "tracker.mock";
 const SCENARIO_KEY = "tracker.mock.scenario";
@@ -530,53 +532,58 @@ function draftFor(month: string, sc: Scenario) {
           timeZone: "Europe/Berlin",
         })
       : "–";
-  const lines = counted.map(
-    (k, i) =>
-      `${String(i + 1).padStart(2)}. ${new Date(k.service_date).toLocaleDateString("de-DE")}, ${k.line} (Zug ${k.train_number})\n` +
-      `    ${k.from_name} ab ${hm(k.planned_dep)} → ${k.to_name}: planmäßig an ${hm(k.planned_arr)}, tatsächlich an ${hm(k.actual_arr)}, ${k.arr_delay_min} Minuten verspätet`,
-  );
+  const appendix: TripsContent = {
+    title: `Verspätete Fahrten im ${monthLabel(month)}`,
+    facts: [
+      ["Name", `${p.first_name} ${p.last_name}`],
+      ["Ticket", `Deutschland-Ticket, Vertragsnummer ${p.contract_number}`],
+    ],
+    rows: counted.map((k) => ({
+      date: new Date(k.service_date).toLocaleDateString("de-DE", {
+        weekday: "short",
+        day: "2-digit",
+        month: "2-digit",
+      }),
+      route: `${k.from_name} – ${k.to_name}`,
+      planned: hm(k.planned_arr),
+      actual: hm(k.actual_arr),
+      delay: `${k.arr_delay_min} min`,
+      details: [`Zug: ${hm(k.planned_dep)} ${k.line} (${k.train_number})`],
+    })),
+    total: `${c.total_min} min`,
+    sums: [["Beantragte Entschädigung", eur(c.payable_cents)]],
+    source: null,
+    quote: "Beispieldaten aus dem Mock-Modus",
+    quote_source: "",
+  };
   const r = receipts.get(month);
   return {
     to: "EUAntragFGR@deutschebahn.com",
     subject: `Fahrgastrechte: EU-Antragsformular – Deutschland-Ticket ${p.contract_number}, ${month}`,
     attachments: [
       { kind: "form", name: `EU-Antragsformular-${month}.pdf` },
-      { kind: "appendix", name: `Aufstellung-${month}.txt` },
+      { kind: "appendix", name: `Fahrten-${month}.pdf` },
       { kind: "receipt", name: r?.filename ?? null },
     ],
+    appendix,
     body: [
       "Sehr geehrte Damen und Herren,",
       "",
-      `als Inhaber eines Deutschland-Tickets (Vertragsnummer ${p.contract_number}) beantrage ich die Entschädigung nach Teil C Nr. 8.1 und 8.2 der Tarifbedingungen für Zeitkarten im Deutschlandtarif.`,
-      "",
-      ...lines,
-      "",
-      `Zusammen sind das ${c.total_min} Minuten Verspätung, ${c.units} volle Stunden zu je ${eur(RATE)}.`,
-      `Ich beantrage daher eine Entschädigung von ${eur(c.payable_cents)}.`,
-      "",
-      `Kontoinhaber: ${p.account_holder}`,
-      `IBAN: ${p.iban}`,
+      `im ${monthLabel(month)} bin ich mit meinem Deutschland-Ticket (Vertragsnummer ${p.contract_number}) ${c.cases}-mal mindestens 20 Minuten zu spät am Ziel angekommen, zusammen ${c.total_min} Minuten. Dafür beantrage ich eine Entschädigung von ${eur(c.payable_cents)}.`,
       "",
       "Mit freundlichen Grüßen",
-      "",
       `${p.first_name} ${p.last_name}`,
     ].join("\n"),
   };
 }
 
-/** Dateien im Mock: Rechnung aus dem Speicher, Aufstellung als Text; ein ausgefülltes Formular gibt es nur echt */
+/** Dateien im Mock: die Rechnung aus dem Speicher; ein ausgefülltes Formular gibt es nur echt */
 export function mockFileUrl(path: string): string {
   let m: RegExpMatchArray | null;
   if ((m = path.match(/^\/api\/receipts\/(\d{4}-\d{2})\/file$/))) {
     const r = receipts.get(m[1]);
     if (!r) throw new ApiError(404, "Keine Rechnung für diesen Monat");
     return URL.createObjectURL(r.blob);
-  }
-  if ((m = path.match(/^\/api\/claim\/appendix\?month=(\d{4}-\d{2})$/))) {
-    const text = draftFor(m[1], getScenario()).body;
-    return URL.createObjectURL(
-      new Blob([text], { type: "text/plain;charset=utf-8" }),
-    );
   }
   throw new ApiError(
     404,
@@ -1089,7 +1096,7 @@ export async function mockApi<T>(
       subject: d.subject,
       body: d.body,
       form: { name: `EU-Antragsformular-${month}.pdf`, fields: {} },
-      appendix: { name: `Aufstellung-${month}.txt`, text: d.body },
+      appendix: { name: `Fahrten-${month}.pdf`, content: d.appendix },
       receipt: r ? { name: r.filename, sha256: "0".repeat(64) } : null,
       placeholders: [],
     } as T;

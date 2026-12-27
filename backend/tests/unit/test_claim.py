@@ -107,18 +107,15 @@ def test_render_text():
     assert m["to"] == "EUAntragFGR@deutschebahn.com"
     assert m["subject"].startswith("Fahrgastrechte: EU-Antragsformular") and "Dezember 2026" in m["subject"]
     body = m["body"]
-    assert "Geltungszeitraum 01.12.2026 bis 31.12.2026" in body
-    assert "Teil C Nr. 8.1 und 8.2" in body
-    assert "660 Minuten ergeben 11 volle Stunden zu je 1,50 €, also 16,50 €, begrenzt auf 25 %" in body
-    assert "Entschädigung von 15,75 €" in body
+    assert "im Dezember 2026" in body and "11-mal mindestens 20 Minuten zu spät" in body
+    assert "zusammen 660 Minuten. Dafür beantrage ich eine Entschädigung von 15,75 €." in body
+    assert "Teil C Nr. 8.1" in body and "höchstens 25 % des Ticketpreises" in body
     assert [a["name"] for a in m["attachments"]] == [
         "EU-Antragsformular-2026-12.pdf",
-        "Aufstellung-2026-12.txt",
+        "Fahrten-2026-12.pdf",
         "Rechnung Dez.pdf",
     ]
-    assert PROFILE.iban not in body and PROFILE.iban_masked in body
-    assert PROFILE.iban in claim.render(c, PROFILE, mask_iban=False)["body"]
-    assert "Rechnung (fehlt noch)" in claim.render(c, PROFILE)["body"]
+    assert PROFILE.iban not in body  # steht nur im Formular
 
 
 def test_exclusion_hints():

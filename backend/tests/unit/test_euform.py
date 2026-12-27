@@ -17,7 +17,7 @@ def claim_with(n: int):
 
 def test_form_fields():
     c = claim_with(4)
-    v = euform.read_values(euform.fill(c, PROFILE, date(2027, 1, 1), "Aufstellung-2026-12.txt"))
+    v = euform.read_values(euform.fill(c, PROFILE, date(2027, 1, 1), "Fahrten-2026-12.pdf"))
     assert v["Motivi della richiesta 1"] == "/Yes"  # Verspätung
     assert v["Specificare la richiesta/le richieste 2"] == "/Yes"  # Entschädigung
     assert v["Selezionare una delle 3 opzioni 3"] == "/Yes"  # wiederholt, Zeitfahrkarte
@@ -36,19 +36,26 @@ def test_form_fields():
     assert full["Estremi del pagamento 1"] == PROFILE.iban
 
 
-def test_section6_fits_and_points_to_appendix():
-    short = euform.section6(claim_with(5), "Aufstellung-2026-12.txt")
-    assert "05) 05.12. MEX 18 19004: Reutlingen Hbf 07:04 -> Wendlingen (Neckar) 07:40/08:05 +29" in short
-    assert "Anlage" not in short
-    long = euform.section6(claim_with(60), "Aufstellung-2026-12.txt")
-    assert len(long) <= euform.SECTION6_MAX
-    assert long.endswith("vollständige Aufstellung aller 60 Reisen in der Anlage Aufstellung-2026-12.txt")
+def test_section6_lists_trips_only_if_readable():
+    short = euform.section6(claim_with(5), "Fahrten-2026-12.pdf")
+    assert "05.12. Reutlingen Hbf – Wendlingen (Neckar), an 08:05 statt 07:40, 29 min" in short
+    long = euform.section6(claim_with(30), "Fahrten-2026-12.pdf")
+    assert len(long.splitlines()) <= euform.SECTION6_LINES and "05.12." not in long
+    assert long.endswith("Alle 30 Reisen mit Zügen, Zeiten und Gründen: siehe Anlage Fahrten-2026-12.pdf")
+    assert max(map(len, (short, long))) <= euform.SECTION6_MAX
 
 
 def test_appendix_lists_all():
-    text = euform.appendix(claim_with(30), PROFILE)
-    assert text.count("\n30) ") == 1 and "(SWEG Bahn Stuttgart)" in text
-    assert "Beantragte Entschädigung: 15,75 €" in text
+    a = euform.appendix(claim_with(30), PROFILE)
+    assert len(a["rows"]) == 30 and a["sums"][-1] == ["Beantragte Entschädigung", "15,75 €"]
+    assert euform.appendix(claim_with(5), PROFILE)["rows"][4] == {
+        "date": "Sa, 05.12.",
+        "route": "Reutlingen Hbf – Wendlingen (Neckar)",
+        "planned": "07:40",
+        "actual": "08:05",
+        "delay": "29 min",
+        "details": ["Zug: 07:04 MEX 18 (19004)"],
+    }
 
 
 def test_street_parts():
@@ -71,19 +78,17 @@ def journey(planned: list[dict], legs: list[dict], delay: int):
 
 
 def test_journey_with_changes_lists_planned_and_used_trains():
-    """Eine Zeile je Reise; bei Umstiegen nennt die Anlage die geplanten Anschlüsse (Bitte der DB)."""
+    """Bei Umstiegen nennt die Anlage die geplanten Anschlüsse (Bitte der DB)"""
     mex = train("MEX 12", "120", "Reutlingen", "Wendlingen", "06:00", "06:23")
     late = {**mex, "actual_arr": "2026-12-07T06:33:00+01:00"}
     first = train("RE 200", "200", "Wendlingen", "Ulm", "06:30", "06:57", operator="Arverio")
     second = train("RE 200", "202", "Wendlingen", "Ulm", "07:00", "07:27", operator="Arverio")
     cl = journey([mex, first], [late, second], 30)
-    row = "01) 07.12.: Reutlingen 06:00 -> Ulm 06:57/07:27 +30"
-    six = euform.section6(cl, "a.txt")
-    assert row + ", Anschluss RE 200 200 in Wendlingen verpasst" in six and "Anlage a.txt" in six
-    text = euform.appendix(cl, PROFILE)
-    assert row + "\n" in text and "RE 200 200 (Arverio): Wendlingen 06:30 -> Ulm 06:57\n" in text
-    assert "RE 200 202 (Arverio): Wendlingen 07:00/07:00 -> Ulm 07:27/07:27" in text
-    assert "Anschluss RE 200 200 in Wendlingen verpasst (Ankunft dort 06:33, Abfahrt des Anschlusses " in text
+    assert euform.details(cl.cases[0]) == [
+        "Anschluss in Wendlingen verpasst: Ankunft 06:33 statt 06:23, Anschluss fuhr 06:30",
+        "Geplant: 06:00 MEX 12 (120), ab Wendlingen 06:30 RE 200 (200)",
+        "Gefahren: 06:00 MEX 12 (120), ab Wendlingen 07:00 RE 200 (202)",
+    ]
     assert euform.operators(cl) == "SWEG, Arverio"
     missed = {
         "Motivi della richiesta 1": "/Yes",
@@ -91,30 +96,36 @@ def test_journey_with_changes_lists_planned_and_used_trains():
         "Viaggio effettivo 5": "Wendlingen",
     }
     assert euform.reason_fields(cl) == missed
-    assert missed.items() <= euform.read_values(euform.fill(cl, PROFILE, date(2027, 1, 1), "a.txt")).items()
+    assert missed.items() <= euform.read_values(euform.fill(cl, PROFILE, date(2027, 1, 1), "a.pdf")).items()
 
     # Der Anschluss fuhr selbst so spät, dass er erreichbar war: nichts behaupten
     waited = {**first, "actual_dep": "2026-12-07T06:50:00+01:00"}
     cl = journey([mex, waited], [late, second], 30)
-    assert "verpasst" not in euform.section6(cl, "a.txt") + euform.appendix(cl, PROFILE)
+    assert "verpasst" not in str(euform.appendix(cl, PROFILE))
     assert euform.reason_fields(cl) == {"Motivi della richiesta 1": "/Yes"}
     # Anschluss ausgefallen, nicht verpasst
     cl = journey([mex, {**first, "cancelled": True}], [late, second], 30)
-    assert "+30, RE 200 200 ausgefallen" in euform.section6(cl, "a.txt")
+    assert euform.details(cl.cases[0])[0] == "Zug ausgefallen: RE 200 (200) um 06:30 ab Wendlingen"
     assert euform.reason_fields(cl) == {
         "Motivi della richiesta 1": "/Yes",
         "Motivi della richiesta 2": "/Yes",
     }
 
 
-def test_cancelled_train_row_names_the_planned_train():
-    """Zur geplanten Abfahrt gehört der geplante Zug, nicht der später genutzte"""
+def test_cancelled_train_is_named_once():
     plan = train("MEX 18", "19021", "Reutlingen", "Wendlingen", "07:04", "07:40", cancelled=True)
     used = train("MEX 18", "19023", "Reutlingen", "Wendlingen", "08:04", "08:40")
     cl = journey([plan], [used], 60)
-    row = "MEX 18 19021: Reutlingen 07:04 -> Wendlingen 07:40/08:40 +60, ausgefallen, genutzt MEX 18 19023"
-    six = euform.section6(cl, "a.txt")
-    assert row in six and "Anlage a.txt" in six
-    text = euform.appendix(cl, PROFILE)
-    assert "01) 07.12. MEX 18 19021 (SWEG): Reutlingen 07:04" in text
-    assert "Grund: MEX 18 19021 ab Reutlingen 07:04 ausgefallen" in text
+    assert euform.details(cl.cases[0]) == [
+        "Zug ausgefallen: MEX 18 (19021) um 07:04",
+        "Gefahren: 08:04 MEX 18 (19023)",
+    ]
+    assert euform.appendix(cl, PROFILE)["source"].endswith("DB InfraGO AG.")
+
+
+def test_trips_entered_by_hand_do_not_claim_db_data():
+    """Selbst eingetragene Fahrten: keine Zugnummer, und die Zeiten stammen nicht von der Bahn"""
+    own = train("Bus", "", "Reutlingen", "Wendlingen", "07:04", "07:40", actual_dep=None)
+    cl = journey([own], [own], 30)
+    assert euform.details(cl.cases[0]) == ["Zug: 07:04 Bus", "Zeiten selbst notiert"]
+    assert euform.appendix(cl, PROFILE)["source"] is None

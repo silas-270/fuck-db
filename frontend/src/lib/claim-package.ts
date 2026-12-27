@@ -6,6 +6,7 @@
 import {
   PDFBool,
   PDFCheckBox,
+  PDFDict,
   PDFDocument,
   PDFName,
   PDFTextField,
@@ -15,6 +16,7 @@ import {
 import { api, API_URL, getToken } from "@/lib/api";
 import { isMock } from "@/lib/mock";
 import { getPasskey } from "@/lib/passkey";
+import { tripsPdf, type TripsContent } from "@/lib/trips-pdf";
 import { b64url, type ProfileData } from "@/lib/vault";
 
 const enc = new TextEncoder();
@@ -25,7 +27,7 @@ export type ClaimPackage = {
   subject: string;
   body: string;
   form: { name: string; fields: Record<string, string> };
-  appendix: { name: string; text: string };
+  appendix: { name: string; content: TripsContent };
   receipt: { name: string; sha256: string } | null;
   placeholders: string[];
 };
@@ -34,7 +36,7 @@ export type BuiltClaim = {
   pkg: ClaimPackage;
   subject: string;
   body: string;
-  appendix: string;
+  appendix: Uint8Array<ArrayBuffer>;
   pdf: Uint8Array<ArrayBuffer>;
   replyTo: string;
   senderName: string;
@@ -75,6 +77,17 @@ export function fillIn(text: string, values: Record<string, string>): string {
   return out;
 }
 
+/** fillIn für alle Texte in einem verschachtelten Wert */
+function fillDeep<T>(x: T, values: Record<string, string>): T {
+  if (typeof x === "string") return fillIn(x, values) as T;
+  if (Array.isArray(x)) return x.map((y) => fillDeep(y, values)) as T;
+  if (x && typeof x === "object")
+    return Object.fromEntries(
+      Object.entries(x).map(([k, y]) => [k, fillDeep(y, values)]),
+    ) as T;
+  return x;
+}
+
 async function fetchTemplate(): Promise<ArrayBuffer | null> {
   if (isMock()) return null; // Mock: kein echtes Formular
   const res = await fetch(`${API_URL}/api/claim/template`, {
@@ -85,8 +98,8 @@ async function fetchTemplate(): Promise<ArrayBuffer | null> {
 }
 
 /** EU-Formular ausfüllen. Die Darstellung kommt fest ins PDF, sonst sähe jemand mit einem einfachen Betrachter
- *  leere Felder und Kästchen. Zeichen, die die Schrift nicht hat (z. B. ł), überlassen wir dem Betrachter
- *  (NeedAppearances). */
+ *  leere Felder und Kästchen. Nur bei Zeichen, die die Schrift nicht hat (z. B. ł), soll der Betrachter selbst
+ *  zeichnen (NeedAppearances): Manche verlieren dabei die Kreuze. */
 export async function fillForm(
   template: ArrayBuffer,
   fields: Record<string, string>,
@@ -94,6 +107,7 @@ export async function fillForm(
   const doc = await PDFDocument.load(template);
   const form = doc.getForm();
   const font = await doc.embedFont(StandardFonts.Helvetica);
+  let redraw = false;
   for (const [name, value] of Object.entries(fields)) {
     const f = form.getField(name); // wirft, wenn die Vorlage das Feld nicht hat: lieber laut scheitern
     if (f instanceof PDFCheckBox) {
@@ -103,12 +117,23 @@ export async function fillForm(
       }
     } else if (f instanceof PDFTextField) {
       f.setText(value);
+      if (f.isMultiline()) f.setFontSize(10); // Abschnitt 6: die Vorlage sieht winzige 8 pt vor
       try {
         f.updateAppearances(font);
-      } catch {}
+      } catch {
+        redraw = true;
+      }
     } else throw new Error(`Feld ${name}: unbekannter Typ`);
   }
-  form.acroForm.dict.set(PDFName.of("NeedAppearances"), PDFBool.True);
+  form.acroForm.dict.set(
+    PDFName.of("NeedAppearances"),
+    redraw ? PDFBool.True : PDFBool.False,
+  );
+  // Die Felder verweisen auf diese Schrift; ohne den Eintrag findet sie ein Betrachter beim Bearbeiten nicht
+  form.acroForm.dict
+    .lookupMaybe(PDFName.of("DR"), PDFDict)
+    ?.lookupMaybe(PDFName.of("Font"), PDFDict)
+    ?.set(PDFName.of(font.name), font.ref);
   return (await doc.save({
     updateFieldAppearances: false,
   })) as Uint8Array<ArrayBuffer>;
@@ -130,7 +155,7 @@ export async function buildClaim(
     pkg,
     subject: fillIn(pkg.subject, v),
     body: fillIn(pkg.body, v),
-    appendix: fillIn(pkg.appendix.text, v),
+    appendix: await tripsPdf(fillDeep(pkg.appendix.content, v)),
     pdf: template ? await fillForm(template, fields) : enc.encode("%PDF-mock"),
     replyTo: profile.email,
     senderName: `${profile.first_name} ${profile.last_name}`.trim(),
@@ -144,28 +169,9 @@ export async function printable(
   if (isMock()) throw new Error("Im Mock-Modus gibt es kein Formular");
   // Seiten kommen ans ausgefüllte Formular; beim Kopieren in ein neues Dokument gingen die Felder verloren
   const doc = await PDFDocument.load(b.pdf);
-  const font = await doc.embedFont(StandardFonts.Courier);
-  const [w, h, margin, size, lead] = [595, 842, 40, 8, 11];
-  const known = new Set(font.getCharacterSet());
-  const width = Math.floor(
-    (w - 2 * margin) / font.widthOfTextAtSize("m", size),
-  );
-  const lines = b.appendix.split("\n").flatMap((l) => {
-    const t = [...l].map((c) => (known.has(c.codePointAt(0)!) ? c : "?"));
-    const out = [];
-    for (let i = 0; i === 0 || i < t.length; i += width)
-      out.push(t.slice(i, i + width).join(""));
-    return out;
-  });
-  const perPage = Math.floor((h - 2 * margin) / lead);
-  for (let i = 0; i < lines.length; i += perPage) {
-    const page = doc.addPage([w, h]);
-    lines
-      .slice(i, i + perPage)
-      .forEach((l, k) =>
-        page.drawText(l, { x: margin, y: h - margin - k * lead, size, font }),
-      );
-  }
+  const trips = await PDFDocument.load(b.appendix);
+  for (const p of await doc.copyPages(trips, trips.getPageIndices()))
+    doc.addPage(p);
   if (b.pkg.receipt) await addReceipt(doc, b.pkg.month);
   return (await doc.save({
     updateFieldAppearances: false,
@@ -272,7 +278,7 @@ export async function sendClaim(
       subject: b.subject,
       body: b.body,
       form_pdf: toBase64(b.pdf),
-      appendix: b.appendix,
+      appendix_pdf: toBase64(b.appendix),
     }),
   });
 }

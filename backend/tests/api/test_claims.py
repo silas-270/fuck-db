@@ -142,14 +142,14 @@ def test_package_only_when_prepared_and_without_profile(client, h):
     update(h, h.clock.now())
     p = client.get("/api/claim/package", params={"month": "2026-12"}).json()
     assert p["to"] == "EUAntragFGR@deutschebahn.com" and "15,75 €" in p["body"]
-    assert "IBAN {{iban}}" in p["body"] and "{{contract_number}}" in p["subject"]
+    assert "{{iban}}" not in p["body"] and "{{contract_number}}" in p["subject"]
     assert p["receipt"] is None  # Rechnung fehlt
     f = p["form"]["fields"]
     assert (
         f["Selezionare una delle 3 opzioni 3"] == "/Yes" and "11 Reisen" in f["Informazioni supplementari 1"]
     )
     assert f["Estremi del pagamento 1"] == "{{iban}}" and f["Indirizzo 2"] == "{{house_number}}"
-    assert "Beantragte Entschädigung: 15,75 €" in p["appendix"]["text"]
+    assert p["appendix"]["content"]["sums"][-1] == ["Beantragte Entschädigung", "15,75 €"]
     assert p["form"]["name"] == "EU-Antragsformular-2026-12.pdf"
     t = client.get("/api/claim/template")
     assert t.status_code == 200 and t.content.startswith(b"%PDF")

@@ -99,8 +99,8 @@ export function TripRow({
 const trainColor = (x?: { line: string; cancelled: boolean }) =>
   !x || x.cancelled ? "var(--muted-foreground)" : lineColor(x.line);
 
-/** Strecke in der Linienfarbe, wie auf dem Netzplan. Unterwegs: gefahren voll, der Rest blass, am Übergang
-    der Zug. Vergangen: je Zug ein Stück. */
+/** Strecke in der Linienfarbe, wie auf dem Netzplan. Unterwegs: gefahren voll, der Rest blass.
+    Vergangen: je Zug ein Stück. */
 function Track({ t }: { t: Trip }) {
   if (t.progress === undefined)
     return (
@@ -115,18 +115,11 @@ function Track({ t }: { t: Trip }) {
       </span>
     );
   const color = trainColor(t.trains.find((x) => !x.cancelled));
-  const at = `${t.progress * 100}%`;
   return (
-    <span className="relative h-3" style={{ color }}>
-      <span className="absolute inset-x-0 top-1 h-1 rounded-full bg-foreground/12" />
+    <span className="h-1 overflow-hidden rounded-full bg-foreground/12">
       <span
-        className="absolute top-1 left-0 h-1 rounded-full bg-current"
-        style={{ width: at }}
-      />
-      {/* um den eigenen Anteil zurück: bleibt an beiden Enden auf der Strecke */}
-      <span
-        className="absolute top-0 size-3 rounded-full border-3 border-current bg-white"
-        style={{ left: at, transform: `translateX(-${at})` }}
+        className="block h-full rounded-full"
+        style={{ width: `${t.progress * 100}%`, backgroundColor: color }}
       />
     </span>
   );

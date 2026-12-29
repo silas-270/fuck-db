@@ -215,6 +215,20 @@ def test_assumed_train_that_does_not_run_today(h, net, week):  # noqa: F811
     assert mine(h) == [] and h.confirmed() == []
 
 
+def test_search_loads_past_days_only_once(h, net, week, monkeypatch):  # noqa: F811
+    """Ein vergangener Tag braucht keinen angenommenen Fahrplan. Den zu laden, machte die Suche zäh."""
+    week()
+    night(h)
+    h.run_until(on(11, 0))
+    h.clock.advance(2 * DAY)
+    loads, load = [], live.load_runs
+    monkeypatch.setattr(live, "load_runs", lambda *a: loads.append(a) or load(*a))
+    a, b = net["mex"].stations[0].eva, net["re9"].stations[-1].eva
+    with h.db.connect() as conn:
+        _, found = live.trips_on(conn, h.user_id, a, b, on(0).date(), h.clock.now())
+    assert [g.trips[0].first.train_number for g in found] == ["120"] and len(loads) == 1
+
+
 def test_better_later_start_wins(h, net, week):  # noqa: F811
     """Zwei MEX erreichen denselben RE 200: Sobald der spätere fährt, zählt nur er."""
     week()

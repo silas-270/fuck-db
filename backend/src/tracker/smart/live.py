@@ -73,11 +73,16 @@ def _sources(day: date) -> list[date]:
     return sorted(before, key=lambda d: _kind(d) != _kind(day))
 
 
-def _assumed(conn: sqlite3.Connection, user_id: int, days: Iterable[date], now: datetime) -> list[Run]:
-    """Fahrplan dieser Tage aus früheren Fahrten, je Strecke von einem einzigen Tag"""
+def _assumed(
+    conn: sqlite3.Connection, user_id: int, days: Iterable[date], now: datetime, only: set[int] | None = None
+) -> list[Run]:
+    """Fahrplan dieser Tage aus früheren Fahrten, je Strecke von einem einzigen Tag.
+    `only`: nur diese Strecken"""
     watches = {
         r[0] for r in conn.execute("SELECT id FROM watches WHERE active = 1 AND user_id = ?", (user_id,))
     }
+    if only is not None:
+        watches &= only
     cache: dict[date, list[Run]] = {}
     today = to_berlin(now).date()
 
@@ -148,7 +153,10 @@ def timetable(
     real = load_runs(conn, user_id, since, until)
     first, last = to_berlin(since).date(), to_berlin(until).date()
     days = [first + timedelta(days=n) for n in range((last - first).days + 1)]
-    assumed = _assumed(conn, user_id, days, now)
+    # Liegt alles in der Vergangenheit, braucht nur eine fehlende Ankunft den angenommenen Fahrplan. Ihn zu
+    # laden ist mit Abstand das Teuerste hier.
+    only = None if until > now + BOARD else {r.watch_id for r in real if r.has_dep and not r.has_arr}
+    assumed = _assumed(conn, user_id, days, now, only)
     plan, there, runs = _by_watch(assumed), _by_watch(real), []
     for r in real:
         if r.has_dep and not r.has_arr:

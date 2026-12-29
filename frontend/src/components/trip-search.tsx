@@ -19,6 +19,16 @@ import { Select } from "@/components/ui/select";
 
 const KEPT = 39; // so viele Tage zurück gibt es Zugdaten (config.py: purge_after)
 
+/** Folgt `value`, sobald es kurz stillsteht: Beim Blättern über mehrere Tage zählt nur der letzte. */
+function useSettled(value: string) {
+  const [settled, setSettled] = React.useState(value);
+  React.useEffect(() => {
+    const t = setTimeout(() => setSettled(value), 300);
+    return () => clearTimeout(t);
+  }, [value]);
+  return settled;
+}
+
 /** Einchecken vergessen: Verbindung und Tag wählen, dann die Fahrt antippen */
 export function TripSearch({ from, to }: { from: string; to: string }) {
   const { data: status } = useStatus();
@@ -26,6 +36,7 @@ export function TripSearch({ from, to }: { from: string; to: string }) {
   const [picked, setPicked] = React.useState<string>();
   const [chosenDay, setDay] = React.useState<string>();
   const day = chosenDay ?? now;
+  const ready = useSettled(day) === day;
 
   const { data, error, mutate } = useSWR<Routes>("/api/routes");
   const all = connections(data?.routes ?? []);
@@ -75,6 +86,7 @@ export function TripSearch({ from, to }: { from: string; to: string }) {
                   from={c.from}
                   to={c.to}
                   day={day}
+                  ready={ready}
                   name={shortName(c.to.name, names)}
                 />
                 {c.both && (
@@ -83,6 +95,7 @@ export function TripSearch({ from, to }: { from: string; to: string }) {
                     from={c.to}
                     to={c.from}
                     day={day}
+                    ready={ready}
                     name={shortName(c.from.name, names)}
                   />
                 )}
@@ -110,17 +123,19 @@ function Direction({
   from,
   to,
   day,
+  ready,
   name,
 }: {
   from: Station;
   to: Station;
   day: string;
+  ready: boolean;
   name: string;
 }) {
   const { checkIn, busy } = useCheckIn();
   const [more, setMore] = React.useState(false);
   const { data, error, mutate } = useSWR<PastTrip[], Error>(
-    `/api/past?from=${from.eva}&to=${to.eva}&day=${day}`,
+    ready ? `/api/past?from=${from.eva}&to=${to.eva}&day=${day}` : null,
   );
   const main = data?.filter((t) => !t.minor) ?? [];
   const rest = (data?.length ?? 0) - main.length;

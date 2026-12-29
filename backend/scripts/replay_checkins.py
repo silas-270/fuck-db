@@ -156,9 +156,9 @@ def replay(path: Path, first: date, last: date) -> list[dict]:
     live.load_runs = load
     real_assumed, guessed = live._assumed, {}
 
-    def assumed(conn, uid, days, now):  # hängt nur an den Tagen und `now`
-        if (key := tuple(days)) not in guessed:
-            guessed[key] = real_assumed(conn, uid, days, now)
+    def assumed(conn, uid, days, now, only=None):  # hängt nur an Tagen, Strecken und `now`
+        if (key := (tuple(days), None if only is None else frozenset(only))) not in guessed:
+            guessed[key] = real_assumed(conn, uid, days, now, only)
         return guessed[key]
 
     live._assumed = assumed

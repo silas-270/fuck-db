@@ -141,15 +141,18 @@ WHERE r.planned_start IS NOT NULL AND r.planned_end IS NOT NULL AND r.planned_st
 """
 
 
-def dropped_trains(conn: sqlite3.Connection, user_id: int, since: datetime) -> dict[tuple[int, str], list]:
+def dropped_trains(
+    conn: sqlite3.Connection, user_id: int, since: datetime, until: datetime | None = None
+) -> dict[tuple[int, str], list]:
     """Ausfälle je Strecke und Zugnummer: an welchen Tagen"""
     out: dict[tuple[int, str], list] = defaultdict(list)
     for r in conn.execute(
         "SELECT DISTINCT r.watch_id, r.train_number, r.service_date FROM runs r "
         "JOIN run_stops s ON s.run_id = r.id AND s.cancelled = 1 "
         "AND ((s.eva = r.from_eva AND s.kind = 'dep') OR (s.eva = r.to_eva AND s.kind = 'arr')) "
-        "WHERE r.planned_start >= ? AND r.watch_id IN (SELECT id FROM watches WHERE user_id = ?)",
-        (ts(since), user_id),
+        "WHERE r.planned_start >= ? AND r.planned_start <= ? "
+        "AND r.watch_id IN (SELECT id FROM watches WHERE user_id = ?)",
+        (ts(since), ts(until) if until else "9999", user_id),
     ):
         out[r["watch_id"], r["train_number"]].append(date.fromisoformat(r["service_date"]))
     return out
@@ -191,7 +194,10 @@ def load_runs(
                 coupled=tuple(coupled),
             )
         )
-    cancelled = dropped_trains(conn, user_id, since - timedelta(days=7))
+    if not any(r.dep_cancelled or r.arr_cancelled for r in out):
+        return out
+    week = timedelta(days=7)
+    cancelled = dropped_trains(conn, user_id, since - week, until + week if until else None)
     for r in out:
         if r.dep_cancelled or r.arr_cancelled:
             day = to_berlin(r.planned_dep).date()
